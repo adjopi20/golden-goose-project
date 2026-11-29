@@ -231,9 +231,15 @@ def test_encrypted_key_and_wrong_type_fail_safely(tmp_path):
 def test_no_secret_or_raw_response_in_errors(tmp_path, status, error):
     _, api, private = credentials(tmp_path)
     http = FakeHTTP(status, {'code': -2015, 'msg': 'DO_NOT_LEAK'}, error)
-    client = BinanceFuturesReadOnly(api_key_file=api, private_key_file=private, session=http)
+    from utils.engine.adapters.binance_rest_budget import RestBudget, RestDeferred
+
+    budget = tmp_path / "budget.sqlite"
+    budget.touch()
+    client = BinanceFuturesReadOnly(api_key_file=api, private_key_file=private,
+                                    session=http, budget=RestBudget(budget))
     client.offset = 0
-    with pytest.raises(PreflightError) as exc:
+    expected = RestDeferred if status in (429, 503) or error else PreflightError
+    with pytest.raises(expected) as exc:
         client.get('/fapi/v3/account')
     assert 'DO_NOT_LEAK' not in str(exc.value) and 'A' * 64 not in str(exc.value)
     assert len(http.calls) == 1

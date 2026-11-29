@@ -9,7 +9,7 @@ import shutil
 import pandas as pd
 import pytest
 
-from live_trading.burst_runtime import HOUR, MINUTE
+from live_trading.burst_runtime import HOUR, MINUTE, portfolio_models
 from live_trading.live_model.quiet_breakout.ethusdc.strategy import EthFuturesExecutor, Strategy as EthStable
 from live_trading.live_model.quiet_breakout.hypeusdt.strategy import (
     QuietAdditionExecutor, QuietFuturesExecutor, Stable, TailDependent,
@@ -701,6 +701,7 @@ def test_add_margin_uses_weighted_fills_and_defers_incomplete_history(tmp_path, 
         assert Decimal("1020") < price < Decimal("1021")
         plan = json.loads(store.active()["plan"])
         plan["entry_leverage"] = 5
+        plan["actual_entry_price"] = "999.99428947368421052631578947"
         store.db.execute("UPDATE sessions SET plan=? WHERE session=?",
                          (json.dumps(plan), store.active()["session"]))
         account = object.__new__(CoordinatedBurstAccount)
@@ -715,3 +716,115 @@ def test_add_margin_uses_weighted_fills_and_defers_incomplete_history(tmp_path, 
             account._reserved_margin(store.asset, include_local=True)
     finally:
         store.close()
+
+
+# The same offline lifecycle contract applies automatically to new portfolio entries.
+@pytest.mark.parametrize("model_id", tuple(portfolio_models()))
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_registered_futures_conformance(tmp_path, monkeypatch, model_id, direction):
+    from contextlib import closing
+    from live_trading.burst_runtime import portfolio_models, verify_futures_portfolio
+
+    portfolio = portfolio_models()
+    verify_futures_portfolio(portfolio)
+    group, model, engine = portfolio[model_id]
+    config = model.execution_config(100, True)
+    config.setdefault("risk_fraction", .01)
+    config["portfolio_group"] = group
+    venue = PortfolioVenue()
+    lane = FakeVenue()
+    venue.lanes[model.SYMBOL] = lane
+    venue.assets[model.SYMBOL] = model.MARGIN_ASSET
+    clock = [NOW]
+    monkeypatch.setattr("time.time", lambda: clock[0] / 1000)
+    one = Decimal(1) if direction == "long" else Decimal(-1)
+    path = tmp_path / model.DATABASE
+    original_fill = lane.fill
+
+    def weighted_fill(cid, quantity=None, price=None, **kwargs):
+        row = lane.orders[cid]
+        if cid.endswith("-entry") and not row["executedQty"].strip("0."):
+            total = Decimal(quantity or row["origQty"])
+            first = Decimal(".001")
+            px = Decimal("1000") - one * Decimal(".01")
+            original_fill(cid, str(first), str(px), terminal=False)
+            original_fill(cid, str(total-first), "1000", terminal=True)
+            lane.entry_price = Decimal(row["avgPrice"])
+        else:
+            original_fill(cid, quantity, price, **kwargs)
+        for f in lane.fills:
+            old_pnl, old_fee = Decimal(f["realizedPnl"]), Decimal(f["commission"])
+            pnl, fee = old_pnl.quantize(Decimal(".00000001")), old_fee.quantize(Decimal(".00000001"))
+            lane.wallet += (pnl-old_pnl)-(fee-old_fee)
+            f.update(realizedPnl=str(pnl), commission=str(fee))
+        lane.wallet = lane.wallet.quantize(Decimal(".00000001"))
+
+    monkeypatch.setattr(lane, "fill", weighted_fill)
+
+    with closing(BurstFuturesStore(path, config)) as store:
+        executor = engine(store, venue, config)
+        executor.offer(intent(model, NOW, direction=direction, initial_stop=float(1000 - one * 13)), NOW)
+        lane.fail["ENTRY"] = "timeout"
+        executor.cycle(NOW)
+        executor.cycle(NOW)
+        assert [role for role, _ in lane.posts].count("ENTRY") == 1
+        assert store.active()["state"] == "OPEN"
+        assert any(r.get("algoStatus") == "NEW" for r in lane.orders.values())
+
+    with closing(BurstFuturesStore(path, config)) as store:
+        executor = engine(store, venue, config)
+        executor.cycle(NOW)
+        plan = json.loads(store.active()["plan"])
+        fills = lane.fills[:2]
+        expected = sum(Decimal(f["qty"])*Decimal(f["price"]) for f in fills) / sum(Decimal(f["qty"]) for f in fills)
+        assert Decimal(plan["actual_entry_price"]) == expected
+        if model.SYMBOL != "INJUSDT":
+            assert expected.as_tuple().exponent < -18
+        clock[0] = lane.clock = NOW+1000
+        store.set_meta("live_excursion", json.dumps(dict(setup_id=model_id, timestamp_ms=clock[0],
+                       agg_trade_id=10, price=float(1000+one*50))))
+        executor.cycle(clock[0], new_entries_ok=False)
+        assert json.loads(store.active()["plan"])["risk_lock_r"] >= 1
+        clock[0] = lane.clock = plan["force_exit_ms"]
+        executor.cycle(clock[0], new_entries_ok=False)
+        executor.cycle(clock[0], new_entries_ok=False)
+        assert not store.active()
+        assert not lane.position and lane.stop_at_close == [True]
+        assert [role for role, _ in lane.posts].count("CLOSE") == 1
+        assert [role for role, _ in lane.posts].count("ENTRY") == 1
+
+
+@pytest.mark.parametrize(("fills", "average"), [
+    ([("0.09", "60.59500"), ("0.13", "60.59500"), ("0.54", "60.59400")],
+     "60.59428947368421052631578947"),
+    ([("2", "4.8350"), ("4", "4.8360")], "4.835666666666666666666666667"),
+    ([("2", "4.5800"), ("10", "4.5790")], "4.579166666666666666666666667"),
+], ids=["quiet-tail-nov24", "burst-uni-nov27", "burst-uni-nov29"])
+def test_incident_decimal_domain_preserves_derived_price(fills, average):
+    from contextlib import closing
+    from types import SimpleNamespace
+    import sqlite3
+
+    from utils.engine.execution.burst_futures import reconciled_order_fills
+    from utils.engine.execution.futures_preflight import derived_positive, positive
+    from utils.engine.adapters.binance_futures_readonly import PreflightError
+
+    executed = sum(Decimal(quantity) for quantity, _ in fills)
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("CREATE TABLE fills (order_id, session_id, quantity, price, payload)")
+        db.executemany("INSERT INTO fills VALUES (?, ?, ?, ?, ?)", [
+            ("1", "fixture", quantity, price, json.dumps({"time": timestamp}))
+            for timestamp, (quantity, price) in enumerate(fills)
+        ])
+        row = {"session_id": "fixture", "response": json.dumps(
+            {"orderId": "1", "executedQty": str(executed)}
+        )}
+        quantity, price, first = reconciled_order_fills(SimpleNamespace(db=db), row)
+
+    assert (quantity, str(derived_positive(price)), first) == (executed, average, 0)
+    with pytest.raises(PreflightError):
+        positive(price)
+    for invalid in ("NaN", "Infinity", "-1", "0", "1e21"):
+        with pytest.raises(PreflightError):
+            derived_positive(invalid)

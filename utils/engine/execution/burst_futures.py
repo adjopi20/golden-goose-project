@@ -10,11 +10,11 @@ import time
 from types import SimpleNamespace
 from uuid import uuid4
 
-from utils.engine.adapters.binance_execution import FuturesOrders, PrivateOrderReader, VenueError
+from utils.engine.adapters.binance_execution import FuturesOrders, PrivateOrderReader, VenueError, execution_diagnostic
 from utils.engine.adapters.binance_futures_readonly import PreflightError, background_reads
 from utils.engine.adapters.binance_rest_budget import RestDeferred
 from utils.engine.contracts import canonical_json, content_hash
-from utils.engine.execution.futures_preflight import number, one, positive, quantity_rules
+from utils.engine.execution.futures_preflight import derived_positive, number, one, positive, quantity_rules
 from utils.engine.execution.preny_futures import FuturesExecutor, TERMINAL, order_id, rounded
 from utils.engine.state.futures import FuturesStore
 
@@ -190,6 +190,16 @@ class SharedBurstAccount:
 class EntryAdmissionBusy(Exception):
     """Retry this intention within its existing validity window."""
 
+    @property
+    def code(self):
+        allowed = {
+            "collateral_admission_busy", "peer_entry_awaiting_reconciliation",
+            "peer_add_awaiting_reconciliation", "peer_position_margin_unverified",
+            "peer_add_fills_not_complete",
+        }
+        value = self.args[0] if len(self.args) == 1 and isinstance(self.args[0], str) else None
+        return value if value in allowed else "peer_admission_busy"
+
 
 class CoordinatedBurstAccount(SharedBurstAccount):
     """One executor per process, with a same-host admission lock per collateral."""
@@ -338,7 +348,7 @@ class CoordinatedBurstAccount(SharedBurstAccount):
                 plan = json.loads(active["plan"])
                 if not {"entry_leverage", "actual_entry_price", "actual_entry_quantity"} <= plan.keys():
                     raise EntryAdmissionBusy("peer_position_margin_unverified")
-                actual = positive(plan["actual_entry_price"]) * positive(plan["actual_entry_quantity"])
+                actual = derived_positive(plan["actual_entry_price"]) * positive(plan["actual_entry_quantity"])
                 addition = member.s.db.execute(
                     "SELECT * FROM orders WHERE session_id=? AND role='ADD'", (active["session"],),
                 ).fetchone()
@@ -351,7 +361,7 @@ class CoordinatedBurstAccount(SharedBurstAccount):
                             raise EntryAdmissionBusy("peer_add_fills_not_complete")
                         quantity, price, _ = summary
                         actual += quantity * price
-                reserved += max(actual, positive(plan["notional"])) / positive(plan["entry_leverage"])
+                reserved += max(actual, derived_positive(plan["notional"])) / positive(plan["entry_leverage"])
         return reserved
 
 
@@ -641,7 +651,7 @@ class BurstFuturesExecutor(FuturesExecutor):
         if pending or price is None or "actual_entry_price" not in plan:
             return "protected"
 
-        entry = positive(plan["actual_entry_price"])
+        entry = derived_positive(plan["actual_entry_price"])
         distance = abs(entry - positive(plan["stop"]))
         if not distance:
             return "protected"  # The fill-risk check owns this invalid entry.
@@ -758,7 +768,7 @@ class BurstFuturesExecutor(FuturesExecutor):
             self.block("actual_fill_below_partial_quantity_minimum")
             return
         long = plan["direction"] == "long"
-        entry = positive(plan["actual_entry_price"])
+        entry = derived_positive(plan["actual_entry_price"])
         target = rounded(entry * 2 - positive(plan["stop"]), positive(plan["tick_size"]), up=long)
         if target <= 0:
             self.block("invalid_partial_target")
@@ -844,11 +854,35 @@ class BurstFuturesExecutor(FuturesExecutor):
                         self.s.audit("entry_sized", dict(setup_id=session["id"], **plan))
             except EntryAdmissionBusy as error:
                 with self.s.transaction():
-                    self.s.audit("entry_deferred", dict(setup_id=session["id"], reason=str(error)))
+                    self.s.audit("entry_deferred", dict(setup_id=session["id"], reason=error.code,
+                                 operation="read", phase="entry_admission", error_code=error.code,
+                                 error_class="peer_admission_busy", retryability=True, outcome="deferred"))
                 return
+            except RestDeferred as error:
+                if error.reason != "coordinator_settings_mismatch":
+                    raise
+                with self.s.transaction():
+                    self.s.audit("entry_admission_error", execution_diagnostic(
+                        error, operation="read", phase="entry_admission", outcome="skipped"))
+                return self._skip(session, "coordinator_settings_mismatch")
+            except VenueError as error:
+                detail = execution_diagnostic(error, operation="read", phase="entry_admission", outcome="pending")
+                if detail["retryability"]:
+                    with self.s.transaction():
+                        self.s.audit("entry_admission_error", detail)
+                    raise RestDeferred("venue_read_unavailable", 1) from None
+                with self.s.transaction():
+                    self.s.audit("entry_admission_error", {**detail, "outcome": "skipped"})
+                return self._skip(session, "venue_admission_rejected")
             except ValueError as error:
-                return self._skip(session, str(error))
-            except sqlite3.Error:
+                with self.s.transaction():
+                    self.s.audit("entry_admission_error", execution_diagnostic(
+                        error, operation="read", phase="entry_admission", outcome="skipped"))
+                reason = error.args[0] if error.args == ("executable_quote_exceeds_stop_distance_p85",) else "entry_admission_validation_failed"
+                return self._skip(session, reason)
+            except sqlite3.Error as error:
+                if (getattr(error, "sqlite_errorcode", 0) & 0xff) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise RestDeferred("coordinator_unavailable", 1) from None
                 return self._skip(session, "collateral_journal_unavailable")
             self.drive(cid)
             session = self.s.active()
@@ -922,10 +956,10 @@ class BurstFuturesExecutor(FuturesExecutor):
                 self.s.session_state(session["session"], "OPEN")
                 self.s.set_meta("last_entry_day", first // DAY)
                 self.s.audit("position_open", dict(setup_id=session["id"], **plan))
-        price = positive(plan["actual_entry_price"])
+        price = derived_positive(plan["actual_entry_price"])
         if (sign * (price - positive(plan["stop"])) <= 0
-                or positive(plan["actual_initial_price_risk"]) > positive(plan["risk_budget"])
-                or qty * price > positive(plan["notional_cap"])):
+                or derived_positive(plan["actual_initial_price_risk"]) > derived_positive(plan["risk_budget"])
+                or qty * price > derived_positive(plan["notional_cap"])):
             return self._exit(session, amount, "actual_fill_exceeds_initial_stop_risk")
         if now_ms >= plan["force_exit_ms"]:
             return self._exit(session, amount, "time_exit_48h")

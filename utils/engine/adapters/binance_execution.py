@@ -47,6 +47,35 @@ class VenueError(RuntimeError):
         super().__init__(f'Binance Futures HTTP {status}, code {code}; {self.reason or "no safe venue reason available"}')
 
 
+def execution_diagnostic(error, *, operation, phase, outcome):
+    settings_mismatch = isinstance(error, RestDeferred) and error.reason == "coordinator_settings_mismatch"
+    temporary = (isinstance(error, RestDeferred) and not settings_mismatch) or (
+        isinstance(error, VenueError) and operation != "submit" and
+        (error.status in (None, 408, 429, 500, 502, 503, 504) or error.code == -1021))
+    uncertain = isinstance(error, VenueError) and error.uncertain
+    if uncertain:
+        category = "uncertain_mutation"
+    elif temporary:
+        category = "temporary_read_or_budget"
+    elif settings_mismatch or isinstance(error, (ValueError, TypeError, KeyError, ArithmeticError)):
+        category = "validation_failed"
+    else:
+        category = "execution_failed"
+    code = category
+    if isinstance(error, VenueError) and type(error.code) is int:
+        code = error.code
+    if isinstance(error, RestDeferred) and error.reason in {
+        "weight_budget", "order_budget", "coordinator_unavailable", "coordinator_response_pending",
+        "coordinator_settings_mismatch", "venue_cooldown",
+        "venue_read_transport", "venue_read_unavailable", "venue_time_sync", "venue_throttled_read",
+        "entry_validity_elapsed",
+    }:
+        code = error.reason
+    return dict(operation=operation, phase=phase, error_code=code,
+                error_class=category, retryability=temporary or uncertain, outcome=outcome,
+                http_status=error.status if isinstance(error, VenueError) else None)
+
+
 class PrivateOrderReader:
     """Read a confirmed market order's final update from the v12 shadow volume."""
 

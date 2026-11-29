@@ -717,16 +717,18 @@ def test_safe_venue_reason_normalizes_controls_and_limits_length():
     assert safe_venue_reason('Rejected token',('token',))=='Rejected [redacted]'
 
 
-def test_rejection_reason_is_preserved_in_execution_audit(env):
+def test_rejection_code_is_preserved_without_free_text(env):
     s,v,e,clock=env
     def reject(role,params):
         raise VenueError(400,-2021,reason='Order would immediately trigger.')
     v.submit=reject
     e.offer(intent(),NOW);e.cycle(NOW)
     event=json.loads(s.db.execute("SELECT payload FROM audit WHERE kind='order_submit_error'").fetchone()[0])
-    assert event['venue_reason']=='Order would immediately trigger.'
+    assert 'venue_reason' not in event
+    assert (event['operation'], event['phase'], event['outcome'], event['retryability']) == ('submit', 'ENTRY', 'rejected', False)
     assert event['uncertain'] is False
-    assert 'immediately trigger' in s.db.execute('SELECT error FROM orders').fetchone()[0]
+    assert event['error_code'] == -2021
+    assert s.db.execute('SELECT error FROM orders').fetchone()[0] == 'venue_submission_failed'
 
 
 def test_default_release_has_no_credentials_and_two_off_switches():

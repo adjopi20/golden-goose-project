@@ -281,3 +281,33 @@ Fallback uses the same reconciliation and submission rules. Restart does not
 re-POST or duplicate fill receipts. Offline coverage includes partial-to-full
 fills, mismatched account and UID, stale heartbeat, backlog, broker gap, snapshot
 overlap, incomplete trades, older revisions and cancellation in flight.
+
+## Derived fill prices and admission recovery — 2026-11-29 WIB
+
+Quiet Tail (24 November) and Burst UNI (27 and 29 November) persisted weighted
+ENTRY prices with repeating decimals. All component venue prices were finite
+and valid. The external 18-decimal limit then rejected the derived value every
+time the engine reopened the plan, interrupting trailing even though native
+protection remained. No counterfactual P&L is established.
+
+Validate venue amounts strictly. Keep internal fill averages and derived risk
+as finite, bounded Decimal values and serialize them as decimal text. Round
+only actual venue order parameters to filters. Reconciliation and protection
+must survive restart without resubmitting ENTRY, ADD or CLOSE. Admission
+deferrals retain the original expiry. Identity and invalid configuration fail
+closed. Diagnostic records use typed codes and omit exception messages.
+
+The worker image build runs the existing fake-venue suites before producing
+the runtime image. The registered model matrix covers both directions, weighted
+fills, lost ENTRY acknowledgement, persisted restart, trailing and deadline
+exit. The adjacent suites cover ADD, peer collateral and native protection.
+Register new models with a unique allocation, journal and account-symbol
+pair, an approved manifest and an explicit Futures capability per submodel.
+Keep old manifests and journals intact.
+
+Before canary, build the exact reviewed Git commit and verify the signed
+read-only preflight against one reconciled lane. Compare journal, venue
+position, stop, pending orders and deadline before and after switching the
+single writer. Check that reconciliation advances and that no order is
+reposted before expanding. Keep a reviewed rollback path for the existing
+journal, including the old release's known precision limitation.

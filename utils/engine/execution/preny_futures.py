@@ -7,7 +7,7 @@ import time
 from zoneinfo import ZoneInfo
 
 from utils.engine.contracts import canonical_json, validate_intention
-from utils.engine.adapters.binance_execution import VenueError, submission_deadline
+from utils.engine.adapters.binance_execution import VenueError, execution_diagnostic, submission_deadline
 from utils.engine.adapters.binance_futures_readonly import PreflightError, background_reads
 from utils.engine.adapters.binance_rest_budget import RestDeferred, RestReadThrottled
 from utils.engine.execution.futures_preflight import number, one, positive, quantity_rules
@@ -255,17 +255,20 @@ class FuturesExecutor:
             except VenueError as e:
                 with self.s.transaction():
                     self.s.db.execute('UPDATE orders SET state=?,error=? WHERE client_id=?',
-                                      ('UNKNOWN' if e.uncertain else 'REJECTED', str(e), cid))
+                                      ('UNKNOWN' if e.uncertain else 'REJECTED', 'venue_submission_failed', cid))
                     self.s.audit('order_submit_error', dict(client_id=cid, role=row['role'],
                                  request_duration_ms=(time.perf_counter_ns()-started)/1000000,
-                                 http_status=e.status, venue_code=e.code, venue_reason=e.reason, uncertain=e.uncertain,
+                                 venue_code=e.code, uncertain=e.uncertain,
+                                 **execution_diagnostic(e, operation="submit", phase=row["role"],
+                                                        outcome="unknown" if e.uncertain else "rejected"),
                                  server_offset_ms=self.v.offset))
-            except (ValueError, TypeError, KeyError):
+            except (ValueError, TypeError, KeyError) as error:
                 with self.s.transaction():
                     self.s.db.execute("UPDATE orders SET state='UNKNOWN',error='invalid_submit_response' WHERE client_id=?", (cid,))
                     self.s.audit('order_submit_error', dict(client_id=cid, role=row['role'],
                                  request_duration_ms=(time.perf_counter_ns()-started)/1000000,
-                                 uncertain=True, error='invalid_submit_response', server_offset_ms=self.v.offset))
+                                 uncertain=True, error='invalid_submit_response', server_offset_ms=self.v.offset,
+                                 **execution_diagnostic(error, operation='submit', phase=row['role'], outcome='unknown')))
         else:
             # Query, never re-POST SENDING/UNKNOWN/ACKed orders.
             try:
@@ -283,10 +286,15 @@ class FuturesExecutor:
                     with self.s.transaction():
                         self.s.db.execute("UPDATE orders SET state='UNKNOWN',error='native_order_not_found' WHERE client_id=?", (cid,))
             except (VenueError, PreflightError) as e:
-                with self.s.transaction(): self.s.db.execute('UPDATE orders SET error=? WHERE client_id=?', (str(e), cid))
-            except (ValueError, TypeError, KeyError):
+                with self.s.transaction():
+                    self.s.db.execute('UPDATE orders SET error=? WHERE client_id=?', ('venue_query_failed', cid))
+                    self.s.audit('order_query_error', execution_diagnostic(
+                        e, operation='query', phase=row['role'], outcome='reconciliation_pending'))
+            except (ValueError, TypeError, KeyError) as error:
                 with self.s.transaction():
                     self.s.db.execute("UPDATE orders SET state='UNKNOWN',error='invalid_query_response' WHERE client_id=?", (cid,))
+                    self.s.audit('order_query_error', execution_diagnostic(
+                        error, operation='query', phase=row['role'], outcome='reconciliation_pending'))
         return self.s.db.execute('SELECT * FROM orders WHERE client_id=?', (cid,)).fetchone()
 
     def cancel(self, row):

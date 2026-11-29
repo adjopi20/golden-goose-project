@@ -7,7 +7,7 @@ import time
 from utils.engine.adapters.binance_execution import VenueError
 from utils.engine.contracts import canonical_json
 from utils.engine.execution.burst_futures import BurstFuturesOrders, CoordinatedBurstAccount, EntryAdmissionBusy, reconciled_order_fills
-from utils.engine.execution.futures_preflight import number, positive, quantity_rules
+from utils.engine.execution.futures_preflight import derived_positive, number, positive, quantity_rules
 from utils.engine.execution.preny_futures import FuturesExecutor, TERMINAL, order_id, rounded
 
 ADD_FRACTION = Decimal("0.8")
@@ -77,7 +77,8 @@ class PositionAddition:
                 return self._submit_addition(session, now_ms)
         except EntryAdmissionBusy as error:
             with self.s.transaction():
-                self.s.audit("addition_deferred", dict(setup_id=session["id"], reason=str(error)))
+                self.s.audit("addition_deferred", dict(setup_id=session["id"], reason=error.code, operation="read", phase="add_admission",
+                             error_code=error.code, error_class="peer_admission_busy", retryability=True, outcome="deferred"))
 
     def _submit_addition(self, session, now_ms):
         plan = json.loads(session["plan"])
@@ -122,8 +123,8 @@ class PositionAddition:
         adverse = price * (1 + sign * Decimal(".0005"))
         distance = sign * (adverse - stop)
         notional_price = max(price, adverse)
-        cap = min(positive(plan["notional_cap"]), positive(settings["maxNotionalValue"]))
-        risk_cap = positive(plan["actual_initial_price_risk"]) * ADD_FRACTION
+        cap = min(derived_positive(plan["notional_cap"]), positive(settings["maxNotionalValue"]))
+        risk_cap = derived_positive(plan["actual_initial_price_risk"]) * ADD_FRACTION
         rules = quantity_rules(spec)
         quantity = rounded(min(
             ADD_FRACTION * positive(plan["actual_entry_quantity"]), risk_cap / distance,

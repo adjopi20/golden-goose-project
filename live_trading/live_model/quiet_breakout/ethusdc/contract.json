@@ -15,23 +15,26 @@
   "source_run": "model_development/models/quiet_breakout/runs/ethusdc_combined_v01_p85_after/run.json",
   "source_run_sha256": "1b869cc3ee8918f5a8f3a110bf84df9fab7ceef27f69c43a6390fea7a38c9d9d",
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261124_v13.json",
-    "sha256": "fe8ef884ac27ad4029223106ab334d6c042aceb103b5cc9fbe2bc50341f54143"
+    "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+    "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
   },
   "strategy_sha256": "d2eda25407de44b5b87c03a436d659d0d5ddbeba9ec9a77b6273931ee60a5b92",
   "dependencies": {
     "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
-    "live_trading/burst_runtime.py": "f6c2f6627a5b9bbc0f7b4a3e426a1bd67c552d077c3ecd7eb54945cf27cc5798",
+    "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
-    "utils/engine/execution/burst_futures.py": "883c7b0af98f9733a5b062ab9d034eb29844e2c339a2e9ee6b8f6f3e42f44be8",
+    "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
-    "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "23396e12e0e8dae891d59e83b4809ccf6b6e3e5f31ae5eb6d67eeee08b53f9f5",
-    "live_trading/live_model/quiet_breakout/position_addition.py": "307ec1d5beb2586b22e7fd5547ddb575a7883d7f53c17d0add28bea3e5f575dd"
+    "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+    "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
   },
   "model_files": {
     "model_config.json": "089e3e033720e67fa13faa6b9d7f285671aca46d0647e65e6dc4fe39012dc74c"
   },
   "tags": [
     "stabil"
-  ]
+  ],
+  "futures_capabilities": {
+    "quiet_breakout_ethusdc_stable": "market"
+  }
 }

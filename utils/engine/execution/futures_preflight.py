@@ -10,17 +10,28 @@ import time
 from utils.engine.adapters.binance_futures_readonly import BinanceFuturesReadOnly, PreflightError
 
 
-def number(value, *, signed=False):
+def _number(value, *, signed, venue_precision):
     if isinstance(value, bool):
         raise PreflightError('Boolean where an exchange amount was expected')
     try:
         result = Decimal(str(value))
     except InvalidOperation:
         raise PreflightError('Invalid numeric exchange/configuration field') from None
-    if not result.is_finite() or abs(result) > Decimal('1e20') or (result and result.as_tuple().exponent < -18):
+    if not result.is_finite() or result.copy_abs() > Decimal('1e20') or (venue_precision and result and result.as_tuple().exponent < -18):
         raise PreflightError('Nonfinite or unsupported exchange/configuration precision')
     if not signed and result < 0:
         raise PreflightError('Negative exchange/configuration amount')
+    return result
+
+
+def number(value, *, signed=False):
+    return _number(value, signed=signed, venue_precision=True)
+
+
+def derived_positive(value):
+    result = _number(value, signed=False, venue_precision=False)
+    if result <= 0:
+        raise PreflightError("Expected positive derived amount")
     return result
 
 

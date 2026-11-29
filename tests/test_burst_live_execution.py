@@ -692,3 +692,35 @@ def test_completed_terminal_fill_reads_are_not_repeated(env, monkeypatch):
         e.cycle(now[0])
     assert len(fills_calls) == 1
     assert s.db.execute("SELECT count(*) FROM fills").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("retryable", [True, False])
+def test_admission_failure_preserves_only_retryable_intent(env, monkeypatch, retryable):
+    e, s, v, now = env
+    guard = e.entry_guard
+    e.offer(dict(sample_id="admission", direction="long", initial_stop=990,
+                 eligible_timestamp_ms=NOW, expires_timestamp_ms=NOW+59_999), NOW)
+
+    def fail(_now):
+        if retryable:
+            raise VenueError(503, reason="redacted-secret-fixture")
+        raise PreflightError("invalid identity with redacted-secret-fixture")
+
+    monkeypatch.setattr(e, "entry_guard", fail)
+    if retryable:
+        from utils.engine.adapters.binance_rest_budget import RestDeferred
+
+        with pytest.raises(RestDeferred):
+            e.cycle(NOW)
+        assert s.active()["state"] == "PENDING"
+        monkeypatch.setattr(e, "entry_guard", guard)
+        e.cycle(NOW+1_000)
+        assert s.active()["state"] == "OPEN"
+        assert [role for role, _ in v.posts].count("ENTRY") == 1
+    else:
+        e.cycle(NOW)
+        assert not s.active() and not v.posts
+        row = s.db.execute("SELECT payload FROM audit WHERE kind='entry_admission_error'").fetchone()
+        assert "redacted-secret-fixture" not in row[0]
+        detail = json.loads(row[0])
+        assert detail["error_class"] == "validation_failed" and not detail["retryability"]

@@ -17,7 +17,7 @@ from live_trading.burst_signals import assess_breakout_flow, confirm_flow_entrie
 from live_trading.live_model.quiet_breakout.position_addition import PositionAddition, PositionAdditionVenue
 from utils.engine.adapters.binance_public import BinancePublic
 from utils.engine.execution.burst_futures import DAY, HOLD_MS, BurstFuturesExecutor, BurstFuturesOrders, BurstFuturesStore
-from utils.engine.execution.futures_preflight import positive
+from utils.engine.execution.futures_preflight import derived_positive, positive
 from utils.model_registry import verify_model
 
 BASE_RISK = Decimal("0.01")
@@ -66,7 +66,7 @@ class QuietFuturesExecutor(BurstFuturesExecutor):
         if intention.get("max_entry_stop_fraction") is None:
             return
         plan = json.loads(session["plan"])
-        if exceeds_stop_cap(intention, positive(plan["actual_entry_price"])):
+        if exceeds_stop_cap(intention, derived_positive(plan["actual_entry_price"])):
             # A native market fill can slip through the quote gate. The shared
             # executor has already reconciled its initial native stop.
             amount, _ = self.position()
@@ -76,7 +76,7 @@ class QuietFuturesExecutor(BurstFuturesExecutor):
 
     def _trail_stop(self, session, plan, price):
         if self.c["model_config"]["risk_management"] == "rm-e" and price is not None:
-            entry = positive(plan["actual_entry_price"])
+            entry = derived_positive(plan["actual_entry_price"])
             distance = abs(entry - positive(plan["stop"]))
             sign = 1 if plan["direction"] == "long" else -1
             if sign * (positive(price) - entry) < 2 * distance:

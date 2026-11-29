@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from utils.engine.adapters.binance_rest_budget import RestBudget, RestReadThrottled
+from utils.engine.adapters.binance_rest_budget import RestBudget, RestDeferred, RestReadThrottled
 
 
 _background = ContextVar("binance_rest_background", default=False)
@@ -148,7 +148,7 @@ class BinanceFuturesReadOnly:
             if ticket is not None:
                 self.budget.transport_failure(ticket)
             # requests exceptions may contain a signed URL. Never display them.
-            raise PreflightError('Binance GET connection/timeout failure; no retry or order sent') from None
+            raise RestDeferred('venue_read_transport', 1) from None
         try:
             result = response.json()
         except ValueError:
@@ -161,6 +161,8 @@ class BinanceFuturesReadOnly:
         code = result.get('code') if isinstance(result, dict) and type(result.get('code')) is int else None
         if response.status_code in (418, 429) or code in (-1003, -1015):
             raise RestReadThrottled('venue_throttled_read', 1)
+        if response.status_code in (408, 500, 502, 503, 504) or code == -1021:
+            raise RestDeferred('venue_read_unavailable', 1)
         if response.status_code != 200 or (code is not None and code < 0):
             raise PreflightError(f'Binance GET failed: HTTP {response.status_code}, code {code}; no automatic retry')
         if not isinstance(result, (dict, list)):
@@ -173,7 +175,7 @@ class BinanceFuturesReadOnly:
         after = int(time.time() * 1000)
         stamp = row.get('serverTime') if isinstance(row, dict) else None
         if type(stamp) is not int or stamp <= 0 or not 0 <= after - before <= 5000:
-            raise PreflightError('Invalid server time or slow time synchronization; retry later')
+            raise RestDeferred('venue_time_sync', 1)
         self.offset = stamp - (before + after) // 2
 
     def close(self):

@@ -19,7 +19,7 @@ from live_trading.burst_signals import (
     _burst_signals_from_features, assess_breakout_flow, confirm_flow_entries,
 )
 from utils.engine.adapters.binance_rest_budget import RestDeferred
-from utils.engine.adapters.binance_execution import VenueError
+from utils.engine.adapters.binance_execution import VenueError, execution_diagnostic
 from utils.engine.adapters.binance_futures_readonly import PreflightError, background_reads
 from utils.engine.adapters.binance_public import BinancePublic, UnrecoverableGap, validate_markets
 from utils.engine.execution.burst_futures import (
@@ -278,16 +278,18 @@ def run_stream(models, venue, public, *, duration=None):
                 cycle_errors[symbol] = "execution_rest_deferred"
                 # Keep the actual safety loop short; a rejected reservation does no HTTP.
                 # Sample logs once when entering deferral and keep per-attempt DB metrics.
-                if model.store.meta("last_rest_deferral") != error.reason:
-                    print(json.dumps(dict(event="rest_deferred", symbol=symbol, reason=error.reason)), flush=True)
-                with model.store.transaction():
-                    model.store.set_meta("last_rest_deferral", error.reason)
+                detail = execution_diagnostic(error, operation="read", phase="worker_cycle", outcome="deferred")
+                if model.store.meta("last_rest_deferral") != detail["error_code"]:
+                    print(json.dumps(dict(event="rest_deferred", symbol=symbol, **detail)), flush=True)
+                    with model.store.transaction():
+                        model.store.audit("rest_deferred", detail)
+                        model.store.set_meta("last_rest_deferral", detail["error_code"])
                 next_management[symbol] = time.monotonic() + min(error.delay, 5) + random.uniform(.15, .8)
             except (ValueError, TypeError, KeyError, ArithmeticError, *transient) as error:
                 cycle_errors[symbol] = "execution_" + type(error).__name__
                 with model.store.transaction():
                     model.store.audit("cycle_error", dict(symbol=symbol, error_type=type(error).__name__,
-                                                          reason=str(error) if type(error) is ValueError else None))
+                                                          **execution_diagnostic(error, operation="reconcile", phase="worker_cycle", outcome="retry_cycle")))
                 print(json.dumps(dict(event="cycle_error", symbol=symbol, error_type=type(error).__name__)), flush=True)
 
     def observe(symbol, trade):
@@ -381,7 +383,7 @@ def portfolio_models():
     )
     from live_trading.live_model.quiet_breakout.uniusdc.strategy import Strategy as QuietUni
 
-    return {model.ALLOCATION_ID: (group, model, executor) for group, model, executor in (
+    entries = (
         ("burst", Hype, Hype.EXECUTOR),
         ("burst", Inj, Inj.EXECUTOR),
         ("burst", Uni, Uni.EXECUTOR),
@@ -389,14 +391,35 @@ def portfolio_models():
         ("quiet-core", QuietEth, EthFuturesExecutor),
         ("quiet-core", QuietUni, QuietAdditionExecutor),
         ("quiet-tail", TailDependent, QuietAdditionExecutor),
-    )}
+    )
+    models = {model.ALLOCATION_ID: (group, model, executor) for group, model, executor in entries}
+    if (len(models) != len(entries) or len({model.DATABASE for _, model, _ in entries}) != len(entries)
+            or len({(group, model.SYMBOL) for group, model, _ in entries}) != len(entries)):
+        raise ValueError("Duplicate portfolio allocation, journal, or account-symbol owner")
+    return models
+
+
+def verify_futures_portfolio(portfolio):
+    from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
+    from utils.model_registry import verify_model
+
+    approved = "utils/engine/releases/shared_engine_20261129_v14.json"
+    for model_id, (_, model, executor) in portfolio.items():
+        contract = verify_model(sys.modules[model.__module__].__file__)
+        capability = "market_add" if issubclass(executor, PositionAddition) else "market"
+        if (not issubclass(executor, BurstFuturesExecutor)
+                or contract["engine_release"]["path"] != approved
+                or contract.get("futures_capabilities", {}).get(model_id) != capability):
+            raise ValueError(f"Unsupported Futures engine release or capability for {model_id}")
 
 
 def main(argv=None):
     from live_trading.live_model.quiet_breakout.position_addition import PositionAdditionVenue
 
     portfolio = portfolio_models()
-    Hype, Inj, Uni = (model for group, model, _ in portfolio.values() if group == "burst")
+    Hype = portfolio["burst_hypeusdt_16h_f_p1_initiative_add"][1]
+    Inj = portfolio["burst_injusdt_24h_f_p15_initiative"][1]
+    Uni = portfolio["burst_uniusdc_12h_f_p10_initiative"][1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--allocation-usdt", type=Decimal)
@@ -428,6 +451,7 @@ def main(argv=None):
         report(args.database)
         return 0
     if args.portfolio_model:
+        verify_futures_portfolio(portfolio)
         if args.portfolio or args.allocation_usdt is not None or args.allocation_usdc is not None:
             parser.error("Portfolio workers each start at 100 in their quote asset")
         if not (args.armed or args.preflight):
