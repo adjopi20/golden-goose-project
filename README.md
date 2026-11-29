@@ -1,3 +1,7 @@
+# Golden Goose Project
+
+Mulai dari [HANDOFF.md](HANDOFF.md) untuk konteks, status terbaru, dan kontrak sesi. Aturan proyek ada di [AGENTS.md](AGENTS.md).
+
 ## Shared paper/live engine — 2026-11-02
 
 The user approved sharing collector/data adapters, monitoring, persistence and

@@ -1,0 +1,43 @@
+# Sesi: Model Development (1 model = 1 sesi)
+
+**Jenis:** `model-dev` — siklus penuh satu model: premise → observe → backtest
+→ analisa → iterasi, hingga paper/live bila dipromosikan.
+**Pemilik state:** dokumen strategi dan `BRIEF.md` di
+`model_development/models/<model>/`, serta `docs/catalogue/<strategy>.json`.
+
+## Baca sebelum mulai (urut — jangan baca semuanya)
+
+Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan-sesi), lalu baca bagian yang relevan di bawah.
+
+1. `model_development/models/<model>/BRIEF.md` dan
+   `docs/catalogue/<strategy>.json`, bila tersedia.
+2. **Dua iterasi terbaru** dalam dokumen strategi yang dirujuk oleh BRIEF.
+   Jika belum ada BRIEF, cari dokumen yang dipelihara dari
+   [indeks model](../../model_development/models/README.md) atau folder model.
+3. Bagian [protokol riset](../research_protocol/README.md) sesuai fase yang
+   dikerjakan.
+
+## Batasan (protokol mengikat)
+
+- OBSERVE fixed-risk fee-only → SELECTION (rolling 8/2 bulan) → FINAL OOS
+  terpisah. Setiap pilihan berbasis outcome = selection.
+- Satu strategi = satu script keputusan; variasi lewat konfigurasi. Tidak
+  membuat runner backtest/observe/evaluate/sweep baru per model/iterasi.
+- Iterasi dinomori `ITER-nnn`; hanya milestone pilihan pengguna menjadi
+  `CHECKPOINT-nnn`. Jangan renumber/daur ulang.
+- Commit git per unit kerja yang berarti; pesan commit menyebut jenis sesi.
+
+## Tulis sebelum selesai
+
+1. Dokumen strategi yang dipelihara — entri `ITER-nnn` untuk iterasi baru
+   (parent, aturan/config, bukti atau status not-run, keputusan).
+2. `model_development/models/<model>/BRIEF.md` — perbarui checkpoint, iterasi,
+   dan eksperimen terbuka jika berubah.
+3. `docs/catalogue/<strategy>.json` — bila ada variasi/variabel baru/diubah.
+4. [Catatan progres dan penutupan](../log/SESSION_LOG.md) sesuai status sesi.
+
+## Prompt & caching
+
+Konten stabil (kontrak sesi, katalog, 2 ITER terakhir) di depan; konten
+berubah (hasil run terbaru, log) di belakang. Buka riwayat iterasi lebih lama
+jika diperlukan untuk memeriksa keputusan atau bukti.

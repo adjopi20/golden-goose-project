@@ -1,3 +1,88 @@
+## Handoff dan pemulihan sesi — 2026-11-29
+
+Baca [bagian awal HANDOFF.md](HANDOFF.md#0-mulai-atau-lanjutkan-sesi), bagian
+teratas aturan ini, kontrak sesi yang relevan, lalu entri terbaru untuk tugas
+yang sama di [SESSION_LOG.md](docs/log/SESSION_LOG.md).
+
+- Simpan catatan `berjalan` setelah progres yang berarti dan sebelum menjalankan
+  pekerjaan panjang atau berpindah sesi. Simpan hasil yang bisa diverifikasi
+  segera setelah tersedia. Gunakan `menunggu` jika ada keputusan atau akses
+  yang diperlukan, dan `selesai` ketika hasil sudah diverifikasi.
+- Catat tujuan dan batas persetujuan, perubahan atau job aktif, bukti verifikasi,
+  hal yang masih terbuka, dan satu langkah berikutnya. Ikuti format
+  `docs/log/SESSION_LOG.md`. Gunakan path relatif terhadap repo bila bisa.
+- Saat melanjutkan, cocokkan catatan dengan branch, diff, dan status job yang
+  sebenarnya. Bila sesi berhenti tanpa catatan terakhir, mulai dari bukti yang
+  tersimpan dan periksa status job sebelum memulai ulang. Persetujuan yang belum
+  tercatat tetap perlu dikonfirmasi.
+- `SESSION_LOG.md` adalah tempat tunggal untuk entri lintas sesi baru.
+  `HANDOFF.md` menyimpan status global, sedangkan `BRIEF.md` menyimpan konteks
+  model. Satu sesi menjadi penulis aktif per domain.
+
+## Multi-session workflow — session contracts (Fase 1) — 2026-11-26
+
+The approved multi-session workflow design is recorded in
+`docs/design/multi-session-workflow.md`. Fase 1 makes its operating
+conventions binding:
+
+- `docs/sessions/{audit,model-dev,ui,system}.md` are the session contracts:
+  read your contract before starting, write its required outputs before
+  finishing. They define the read list, write list, and exit-note format.
+- `docs/catalogue/<strategy>.json` is the machine-readable variation catalogue
+  bridging model-dev and UI sessions. The UI derives every control from the
+  catalogue and must not invent fields; a mismatch is recorded as
+  `supported:false` or resolved by the model-dev session. `burst_breakout.json`
+  is the v1 reference; other strategies add their own as needed.
+- `model_development/models/<model>/BRIEF.md` is a living ≤1-page snapshot
+  (checkpoint, last ITER, open experiments, next step). Read the BRIEF and the
+  two latest iterations in the maintained model documentation, where present.
+- `docs/log/SESSION_LOG.md` is the append-only cross-session log for progress,
+  blockers, and completion.
+
+Prompt/caching convention (all sessions, all providers): stable, rarely
+changing content (rules, contracts, catalogue, pinned docs) goes FIRST in the
+prompt; mutable state (timestamps, status, recent log) goes LAST. Never put a
+timestamp or run id in the first line of a system prompt — a one-character
+change at the front invalidates provider prompt caching. This is a cost/latency
+convention, not a correctness rule.
+
+## Canonical protocol relocated into the repository — 2026-11-26
+
+The single maintained research protocol now lives in this repository at
+`docs/research_protocol/` (README.md, PROTOCOL.md, OUTPUT_CONTRACT.md,
+RESEARCH_CONVENTIONS.md, TECHNICAL_INDICATOR_STANDARD.md, OBSERVER.md,
+ORDER_FLOW.md), copied byte-for-byte (SHA-256 verified) from the ChatGPT
+documentation workspace on 2026-11-26 so that a fresh `git clone` is
+self-contained. The ChatGPT copy under
+`research_designs/research_protocol/` is now an archive; edit only the
+repository copy. `model_development/protocol/README.md` points to the new home.
+References elsewhere in this file to the external protocol path are superseded
+by this relocation for the destination only; protocol content and rules are
+unchanged.
+
+A design for a multi-session AI workflow (session contracts, lazy-read
+bootstrap, machine-readable variation catalogue, incident and decision logs)
+is recorded in `docs/design/multi-session-workflow.md`; its Fase 1 operating
+conventions are binding per the section at the top of this file.
+`HANDOFF.md` at the repository root is the living global state snapshot every
+session must read first.
+
+## XAUUSDT Burst live preparation — 2026-11-23
+
+`live_trading/live_model/burst_breakout/xauusdt` is prepared only, with one frozen
+strategy and pinned contract. It selects B 24H, static OR persistence 5m/10m,
+P90 stop distance, EMA200 1H slope, breakout position vs rolling 7D VWAP,
+RM-A 48H, no efficiency filter, and 0.5% base / 0.75% initiative stop risk.
+The offline registry includes it; the execution portfolio, feeds, Compose and
+notifier do not. Its factory rejects arming. No live activation is authorized.
+Read its maintained section in live_trading/README.md and contract activation
+requirements before future promotion. Research, existing model pins, server
+state and credentials remain separate and unchanged.
+
+## LTCUSDC live preparation — 2026-11-14
+
+LTCUSDC volume profile reversion is prepared in live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc. The operational paper package is superseded by this prepared live package. Historical paper_v33 and v31 research sources stay under model_development/models. The live policy uses 1% risk and the pinned native Futures lifecycle, with a fresh external journal and a dedicated Binance account whose UID is checked at startup. No service, broker account or deployment was activated by this preparation.
+
 ## Live portfolio and GitHub-first deployment — 2026-11-11
 
 The live trading registry contains three Burst Breakout and four Quiet Breakout
@@ -92,26 +177,6 @@ rejection, lost acknowledgements, restart at each state change, and a stop
 firing while canceled. Verify the isolated image and perform read-only broker
 preflight before switching live workers. Use venue testnet to verify any new
 order semantics when available, and document the tested environment.
-
-## Live execution incident learning — 2026-11-15
-
-Before developing or changing a live model, read
-`docs/operations/LIVE_EXECUTION_LESSONS.md`. Apply its error-classification,
-reconciliation, peer-account and regression rules to all seven live models,
-especially any model with ADD/pyramiding. Strategy-specific policies must not
-fork venue fill parsing or recovery mechanics. ENTRY, ADD and shared margin
-must use the same validated execution-fill source; a FILLED order response
-need not contain avgPrice. Never substitute a quote or zero for an execution.
-
-For every live bug fixed, append evidence, root cause or explicit uncertainty,
-affected models/account peers, recovery behavior, fix, regression tests, and
-remaining limitations to that incident-learning record in the same change.
-Distinguish process recovery from trade/setup recovery: a cleared worker_error
-can follow a skipped pending entry. Do not claim a generic retry fixes a
-persistent schema assumption or that one VenueError diagnosis explains every
-venue failure. Never log secrets, signed URLs, raw account responses or unfiltered
-exception text to improve diagnostics. Keep historical facts and proposed work
-separate from implemented and deployed changes.
 
 ## Operational package placement — 2026-11-03
 

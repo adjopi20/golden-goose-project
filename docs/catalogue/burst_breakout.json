@@ -1,0 +1,267 @@
+{
+  "schema": "catalogue_v1",
+  "strategy": "burst_breakout",
+  "strategy_title": "Burst Breakout",
+  "updated": "2026-11-26",
+  "source": [
+    "model_development/models/README.md (Strategy and model variation standard v1)",
+    "model_development/research_plan.py (burst_cases)"
+  ],
+  "_meta": {
+    "owner": "sesi model-dev (burst_breakout)",
+    "readers": ["sesi UI", "model_development/research_gui.py", "model_development/research_plan.py"],
+    "rule": "UI dan runner tidak boleh mendefinisikan field di luar katalog ini. Mismatch = tandai supported:false + catat di ui_status, atau minta model-dev memperbarui katalog."
+  },
+  "fields": [
+    {
+      "id": "breakout_setup",
+      "gui_title": "Breakout setup",
+      "runner_key": "setup_variant",
+      "supported": true,
+      "alternatives": [
+        {"value": "a", "label": "A · previous close tidak menembus batas VA sisi breakout"},
+        {"value": "b", "label": "B · previous close bebas"}
+      ]
+    },
+    {
+      "id": "profile_lookback",
+      "gui_title": "Profile lookback",
+      "runner_key": "lookback_hours",
+      "supported": true,
+      "alternatives": [
+        {"value": 12, "label": "12H"},
+        {"value": 16, "label": "16H"},
+        {"value": 24, "label": "24H"}
+      ]
+    },
+    {
+      "id": "flow_confirmation",
+      "gui_title": "Flow confirmation",
+      "runner_key": "flow_entry_confirmation",
+      "supported": true,
+      "alternatives": [
+        {"value": false, "label": "Off · direct entry"},
+        {"value": true, "label": "On · delayed flow confirmation"}
+      ]
+    },
+    {
+      "id": "confirmation_cadence",
+      "gui_title": "Order-flow confirmation cadence",
+      "runner_key": "flow_timeframes",
+      "supported": true,
+      "note": "Aktif hanya bila flow_confirmation = true.",
+      "alternatives": [
+        {"value": "1m_5m", "label": "1m/5m"},
+        {"value": "3m_12m", "label": "3m/12m"},
+        {"value": "5m_10m", "label": "5m/10m"}
+      ]
+    },
+    {
+      "id": "flow_interpretation",
+      "gui_title": "Flow confirmation interpretation",
+      "runner_key": "flow_interpretation",
+      "supported": true,
+      "note": "Aktif hanya bila flow_confirmation = true.",
+      "alternatives": [
+        {"value": "static", "label": "Static"},
+        {"value": "dynamic", "label": "Dynamic"},
+        {"value": "price_persistence", "label": "Price persistence"},
+        {"value": "static_or_persistence", "label": "Static OR persistence"}
+      ]
+    },
+    {
+      "id": "entry_gate",
+      "gui_title": "Next Gate",
+      "runner_key": "entry_gate",
+      "supported": true,
+      "note": "Hanya tersedia dengan flow_confirmation = true; direct entry selalu next print.",
+      "alternatives": [
+        {"value": false, "label": "Next Print"},
+        {"value": true, "label": "Next Gate"}
+      ]
+    },
+    {
+      "id": "feature_window_minutes",
+      "gui_title": "Direct-entry feature window",
+      "runner_key": "feature_window_minutes",
+      "supported": true,
+      "note": "Aktif saat direct entry DAN (path efficiency atau initiative sizing aktif).",
+      "alternatives": [
+        {"value": 5, "label": "5m"},
+        {"value": 10, "label": "10m"},
+        {"value": 12, "label": "12m"},
+        {"value": 15, "label": "15m"},
+        {"value": 30, "label": "30m"},
+        {"value": 60, "label": "60m"}
+      ]
+    },
+    {
+      "id": "slope_filter",
+      "gui_title": "Slope Filter",
+      "runner_key": "slope_filter",
+      "supported": true,
+      "alternatives": [
+        {"value": "off", "label": "Off"},
+        {"value": "ema200", "label": "EMA 200"},
+        {"value": "weekly_rolling_vwap", "label": "Weekly Rolling VWAP"},
+        {"value": "session_rolling_vwap", "label": "Session Rolling VWAP"}
+      ]
+    },
+    {
+      "id": "price_position_filter",
+      "gui_title": "Price Position Relative to Indicator",
+      "runner_key": "price_position_filter",
+      "supported": true,
+      "alternatives": [
+        {"value": "off", "label": "Off"},
+        {"value": "weekly_vwap", "label": "Weekly Rolling VWAP"},
+        {"value": "session_vwap", "label": "Session Rolling VWAP"}
+      ]
+    },
+    {
+      "id": "max_risk_distance_percentile",
+      "gui_title": "Maximum entry-to-initial-stop distance",
+      "runner_key": "max_risk_distance_percentile",
+      "supported": true,
+      "alternatives": [
+        {"value": null, "label": "Off"},
+        {"value": 85, "label": "Historical P85"},
+        {"value": 90, "label": "Historical P90"},
+        {"value": 95, "label": "Historical P95"},
+        {"value": 99, "label": "Historical P99"}
+      ]
+    },
+    {
+      "id": "max_fee_r",
+      "gui_title": "Maximum Fee-to-Risk Ratio",
+      "runner_key": "max_fee_r",
+      "supported": true,
+      "alternatives": [
+        {"value": null, "label": "Off"},
+        {"value": 0.1, "label": "0.10R"},
+        {"value": 0.2, "label": "0.20R"},
+        {"value": 0.3, "label": "0.30R"}
+      ]
+    },
+    {
+      "id": "path_efficiency",
+      "gui_title": "Minimum path efficiency",
+      "runner_key": "entry_filter",
+      "supported": true,
+      "alternatives": [
+        {"value": "off", "label": "Off"},
+        {"value": "p15", "label": "P15"},
+        {"value": "p10", "label": "P10"},
+        {"value": "p5", "label": "P5"},
+        {"value": "p2", "label": "P2"},
+        {"value": "p1", "label": "P1"}
+      ]
+    },
+    {
+      "id": "stop_anchor",
+      "gui_title": "Initial stop anchor",
+      "runner_key": "stop_anchor",
+      "supported": true,
+      "alternatives": [
+        {"value": "poc", "label": "POC (default)"},
+        {"value": "opposite_va_boundary", "label": "Opposite VA boundary"},
+        {"value": "breakout_side_va_boundary", "label": "Breakout-side VA boundary"}
+      ]
+    },
+    {
+      "id": "risk_exit_hours",
+      "gui_title": "Maximum hold",
+      "runner_key": "risk_exit_hours",
+      "supported": true,
+      "alternatives": [
+        {"value": 24, "label": "24H"},
+        {"value": 48, "label": "48H"},
+        {"value": 72, "label": "72H"}
+      ]
+    },
+    {
+      "id": "trailing",
+      "gui_title": "Trailing",
+      "runner_key": "trailing",
+      "supported": true,
+      "alternatives": [
+        {"value": "none", "label": "Off"},
+        {"value": "x", "label": "X · be at 1R, double R ladder"},
+        {"value": "y", "label": "Y · hold initial stop to 2R, then double"}
+      ]
+    },
+    {
+      "id": "partial_exit",
+      "gui_title": "Partial TP",
+      "runner_key": "partial_exit",
+      "supported": true,
+      "alternatives": [
+        {"value": "none", "label": "Off"},
+        {"value": "l", "label": "L · 10% at +1R"},
+        {"value": "m", "label": "M · 50% at half max hold"}
+      ]
+    },
+    {
+      "id": "rm_preset",
+      "gui_title": "RM preset (derived)",
+      "runner_key": null,
+      "supported": true,
+      "note": "Bukan runner key: diekspansi menjadi pasangan trailing+partial. RM-A=X/off, RM-B=X/M, RM-D=X/L, RM-E=Y/L. RM-C retired (=RM-A + 48H).",
+      "alternatives": [
+        {"value": "rm-a", "label": "RM-A"},
+        {"value": "rm-b", "label": "RM-B"},
+        {"value": "rm-d", "label": "RM-D"},
+        {"value": "rm-e", "label": "RM-E"}
+      ]
+    },
+    {
+      "id": "position_sizing",
+      "gui_title": "Position sizing",
+      "runner_key": "position_sizing",
+      "supported": true,
+      "note": "Observe fixed-risk menolak dynamic sizing / capital addition.",
+      "alternatives": [
+        {"value": "baseline", "label": "Baseline · 1% running equity"},
+        {"value": "initiative_1p5", "label": "Dynamic sizing · initiative 1.5x"},
+        {"value": "add_at_2r", "label": "Capital addition · +2R, 80% cap"},
+        {"value": "initiative_1p5_add_at_2r", "label": "Keduanya"}
+      ]
+    },
+    {
+      "id": "direction",
+      "gui_title": "Direction",
+      "runner_key": "direction",
+      "supported": true,
+      "alternatives": [
+        {"value": "long_only", "label": "Long Only"},
+        {"value": "short_only", "label": "Short Only"},
+        {"value": "both", "label": "Long and Short"}
+      ]
+    },
+    {
+      "id": "daily_entry_profile",
+      "gui_title": "Daily entry profile",
+      "runner_key": "daily_entry_profile",
+      "supported": true,
+      "alternatives": [
+        {"value": "1x", "label": "1x (control)"},
+        {"value": "2x", "label": "2x"},
+        {"value": "4x", "label": "4x · stop after 2 net-loss day streak"},
+        {"value": "unlimited", "label": "Unlimited"}
+      ]
+    }
+  ],
+  "ui_status": {
+    "implemented": [
+      "breakout_setup", "profile_lookback", "flow_confirmation",
+      "confirmation_cadence", "flow_interpretation", "entry_gate",
+      "feature_window_minutes", "slope_filter", "price_position_filter",
+      "max_risk_distance_percentile", "max_fee_r", "path_efficiency",
+      "stop_anchor", "risk_exit_hours", "trailing", "partial_exit",
+      "rm_preset", "position_sizing", "direction", "daily_entry_profile"
+    ],
+    "pending": [],
+    "notes": "Katalog v1 disusun 2026-11-26 dari variation standard v1 dan research_plan.py. Nilai runner_key harus disinkronkan ulang oleh sesi model-dev bila runner planner (research_plan.py) berubah.",
+    "last_sync": "2026-11-26"
+  }
+}

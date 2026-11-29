@@ -1,0 +1,71 @@
+# SESSION_LOG
+
+Log lintas sesi. Tambahkan entri terbaru di bawah dan pertahankan entri lama.
+Cari dari bawah berdasarkan nama tugas atau model yang sama.
+
+Catat progres setelah perubahan atau verifikasi yang berarti, sebelum pekerjaan
+panjang atau perpindahan sesi, saat terhalang, dan saat tugas selesai. Perbarui
+catatan setelah job dimulai jika ID atau lokasi log baru tersedia saat itu.
+Gunakan satu entri hingga 15 baris untuk setiap perubahan status yang perlu
+diteruskan. Cantumkan WIB (Asia/Jakarta).
+
+```markdown
+### YYYY-MM-DD HH:MM WIB — <agent> — <jenis sesi> — <tugas/model> — <berjalan | menunggu | selesai>
+- Tujuan & batas: <hasil yang diminta, persetujuan atau batas yang relevan>
+- Posisi: <branch dan commit bila diketahui, perubahan lokal, path yang dikerjakan>
+- Bukti: <perintah dan hasil terakhir, atau job ID, status, dan path log/receipt>
+- Terbuka: <bagian belum selesai, belum diverifikasi, atau keputusan yang ditunggu>
+- Lanjut: <satu tindakan berikutnya dan prasyaratnya, bila ada>
+```
+
+Gunakan path relatif terhadap repo bila memungkinkan. Simpan referensi ke bukti
+dan konfigurasi, tanpa menyalin kredensial, data akun, atau data mentah. Waktu
+dan status pada entri menggambarkan pemeriksaan terakhir.
+
+### 2026-11-26 — lead (DeepSeek) — system: Fase 1 multi-session workflow
+- Diubah: docs/sessions/{audit,model-dev,ui,system}.md, docs/catalogue/burst_breakout.json,
+  models/{burst_breakout,quiet_breakout,mean_reversion_by_volume_profile}/BRIEF.md,
+  AGENTS.md (seksi precedence), HANDOFF.md, docs/design/multi-session-workflow.md.
+- Diverifikasi: git status bersih setelah commit; JSON katalog valid.
+- Tidak dilakukan: kontrak sesi belum dipakai sesi lain; katalog quiet_breakout
+  belum dibuat; belum push.
+- Next: pakai kontrak di sesi berikutnya; buat katalog quiet_breakout bila masuk kerja UI/model-dev.
+
+### 2026-11-26 — lead (DeepSeek) — system: penutupan sesi Project System
+- Diubah: docs/decisions/2026-11-26-project-system.md (keputusan sesi), HANDOFF.md.
+- Diverifikasi: working tree bersih; commit lokal belum di-push.
+- Tidak dilakukan: push (menunggu keputusan pengguna); Fase 2 lint/drill-test.
+- Next: keputusan push (langsung vs branch+PR), lalu sesi berikutnya via kontrak.
+
+### 2026-11-29 21:45 WIB — Codex — system — Handoff lintas AI — selesai
+- Tujuan & batas: pemulihan sesi terputus dan perbaikan rujukan dokumentasi.
+- Posisi: branch `deploy/orb-live-agent`, berbasis `5d15fd0`. Rujukan di workspace arsip juga diperbarui.
+- Bukti: 36 tautan baru valid, alur melanjutkan sesi diperiksa secara lokal, dan `git diff --check` lulus.
+- Terbuka: uji dari clone baru dan berbagi commit ke perangkat lain. Sesi ini tidak melakukan push.
+- Lanjut: gunakan langkah di `HANDOFF.md` saat pindah AI. Untuk perangkat lain, tunggu persetujuan publikasi commit.
+
+### 2026-11-29 22:46 WIB — Codex — audit — Performa live futures 2026-11-29 — selesai
+- Tujuan & batas: review read-only paket snapshot terlampir dan ledger setiap trade per aset/submodel.
+- Posisi: laporan di workspace dokumentasi, output/live-futures-performance-20261129.html. Revisi produksi mengacu ke manifest paket.
+- Bukti: 19 hash cocok. Rekonsiliasi ulang atas 76 trade, 259 fill, 206 funding dan 11 ringkasan model lulus.
+- Terbuka: pencocokan langsung ke exchange dan dampak P&L kontrafaktual gangguan trailing berada di luar bukti snapshot.
+- Lanjut: buka laporan untuk menelusuri fill, order dan funding setiap trade.
+
+## 2026-11-29 WIB | Futures live engine incident fixes for review
+
+Local candidate in GOLDEN GOOSE PROJECT/work/binance-rest-budget, branch
+codex/futures-engine-conformance, based on the audited production source fae5d24.
+Reproduced Quiet Tail 24 Nov and Burst UNI 27/29 Nov from sanitized fill pairs.
+The patch separates venue precision and derived Decimal, retains retryable
+admission signals, sanitizes diagnostics, and adds conformance for all seven
+registered Futures variants with new v14 pins. Operational lessons and canary
+procedure are in docs/operations/LIVE_EXECUTION_LESSONS.md on the candidate.
+Offline validation: 188 passed, one broker loopback case deselected in Windows
+sandbox. Docker build is pending where Linux Docker is available.
+No push, VPS access, deployment, service restart, or production journal edits.
+
+### 2026-11-29 23:08 WIB — Codex — audit — Paritas trigger dan performa model live — selesai
+- Tujuan & batas: analisis model read-only dari snapshot futures 29 November, meliputi paritas entry, ADD, Quiet, dan Quiet ETH. Perbaikan eksekusi di luar cakupan.
+- Bukti: 62 entry cocok dengan arah, kuantitas dan jendela intent. Atribusi 8 ADD sesudah komisi negatif dengan harga exit tetap. Backtest ETH terpin dan ledger enam trade dibandingkan dalam R.
+- Terbuka: paritas setup dan exit bergantung pada replay data pasar periode live dengan konfigurasi produksi.
+- Lanjut: pasangkan sinyal live dan replay untuk menilai kontribusi filter, aturan admission, dan price path sebelum keputusan pensiun.

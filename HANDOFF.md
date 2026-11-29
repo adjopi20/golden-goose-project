@@ -1,0 +1,281 @@
+# Shared AI context — Golden Goose
+
+Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
+[AGENTS.md](AGENTS.md). Metodologi riset ada di
+[docs/research_protocol/](docs/research_protocol/README.md). Aturan strategi dan
+iterasi ada di dokumentasi model yang dirujuk oleh `BRIEF.md` masing-masing.
+
+## 0. Mulai atau lanjutkan sesi
+
+1. Baca bagian atas [AGENTS.md](AGENTS.md), lalu pilih kontrak sesi
+   [Audit](docs/sessions/audit.md), [Model Development](docs/sessions/model-dev.md),
+   [UI](docs/sessions/ui.md), atau [Project System](docs/sessions/system.md).
+2. Untuk melanjutkan tugas, baca entri terbaru yang cocok di
+   [SESSION_LOG.md](docs/log/SESSION_LOG.md). Buka checkout dan branch yang tercatat.
+   Periksa `git status --short --branch`, `git diff`, dan perubahan staged dengan
+   `git diff --cached` bila ada. Cocokkan catatan dengan file, commit, dan status
+   job yang bisa diperiksa sebelum mengambil langkah berikutnya.
+3. Bila sesi berhenti sebelum sempat mencatat progres, gunakan commit terakhir,
+   diff dan file lokal, serta log atau receipt job yang sudah ada. Periksa apakah
+   job masih berjalan atau sudah menghasilkan output sebelum mengulangnya.
+   Jika bukti hanya ada di checkout lama, minta lokasi atau aksesnya.
+4. Selama bekerja, tambahkan catatan progres, kendala, dan hasil ke
+   [SESSION_LOG.md](docs/log/SESSION_LOG.md). Perbarui §3 hanya saat status global
+   berubah. Simpan kredensial, identitas akun, dan data mentah di lokasi yang sudah
+   ditetapkan untuk masing-masing.
+
+Untuk pindah AI pada mesin yang sama, buka checkout yang sama agar perubahan
+lokal ikut terbaca. Pada mesin lain, gunakan revisi yang sudah dibagikan lewat
+Git sesuai persetujuan pengguna dan akses bukti yang diperlukan secara terpisah.
+Commit lokal dan file yang belum dibagikan hanya tersedia di checkout asal.
+
+## 1. The two workspaces
+
+| Role | Path |
+| --- | --- |
+| Code checkout (git, tests, runs) | `C:\Users\adjop\OneDrive\Documents\golden-goose-project` |
+| Documentation + evidence workspace (reports, protocol archive, staging snapshots) | `C:\Users\adjop\OneDrive\Documents\ChatGPT\GOLDEN GOOSE PROJECT` |
+
+Kode, paket, prosedur deploy, dan protokol riset yang dipelihara ada di checkout.
+Workspace ChatGPT menyimpan laporan bertanggal, bukti, dan arsip. Folder
+`work/`, `*_stage/`, dan `.pytest_*` di sana berisi salinan historis.
+
+## 2. Where the truth lives
+
+| Question | File |
+| --- | --- |
+| Current scope, precedence, live rules, do-not list | `AGENTS.md` (checkout root) — read top-down, newest first |
+| Binding research methodology (v4/v6, output contract, indicator standards) | `docs/research_protocol/` in this repo (relocated here 2026-11-26, SHA-256 verified; `PROTOCOL.md` ~170 KB, `OUTPUT_CONTRACT.md`, `RESEARCH_CONVENTIONS.md`, `TECHNICAL_INDICATOR_STANDARD.md`) |
+| Strategy/model variation catalogue (Burst A/B, RM presets, sizing, filters, GUI rules) | `model_development/models/README.md` §"Strategy and model variation standard — v1, 2026-11-18" (+ 2026-11-19/21 records) |
+| Repo layout, phase entrypoints, migration map | `model_development/README.md`, `README.md` |
+| Live portfolio, per-submodel policies, journals | `live_trading/README.md` + machine truth `live_trading/live_model/release.json` |
+| Live deployment, Compose, secrets, rollout/rollback | `live_trading/deploy/README.md`, `live_trading/deploy/*.compose.yaml` |
+| Paper packages | `paper_trading/models/README.md` |
+| Shared engine, adapters, ops runbooks | `utils/engine/README.md`, `utils/engine/operations/PHASE0..4*.md`, `docs/architecture/TRADING_PLATFORM_V1.md` |
+| Per-model rules/iterations/checkpoints | one MD per family under `model_development/models/<family>/` (`RULES.md`, `README.md`, or `<STRATEGY>.md`) |
+| Session contracts (which session reads/writes what) | `docs/sessions/{audit,model-dev,ui,system}.md` + `docs/design/multi-session-workflow.md` |
+| Variation catalogue (model-dev ↔ UI bridge) | `docs/catalogue/<strategy>.json` (v1: `burst_breakout.json`) |
+| Per-model onboarding snapshot | `model_development/models/<model>/BRIEF.md` (burst_breakout, quiet_breakout, mean_reversion_by_volume_profile) |
+| Cross-session log (progress, blockers, completion) | `docs/log/SESSION_LOG.md` |
+| Technical decisions (mini-ADR) | `docs/decisions/` |
+| Production incidents | `docs/incidents/` |
+| Live execution incident lessons | [LIVE_EXECUTION_LESSONS.md](docs/operations/LIVE_EXECUTION_LESSONS.md) |
+
+## 3. Snapshot — 2026-11-26
+
+### 3.1 Research (active frontier)
+
+Twelve families under `model_development/models/` (plus `legacy_frozen_candidates`):
+
+| Family | Status | Evidence headline / note |
+| --- | --- | --- |
+| `burst_breakout` | research + 3 live + 1 disarmed (XAU) + paper | CP001-A HYPE 154 trades, +0.2223 R/trade, PF 1.42, 4/5 positive quarters; 155 runs on disk |
+| `quiet_breakout` | research + 4 live variants | A–F catalogue (279 combos/asset); README carries **no aggregate results**; 109 runs |
+| `mean_reversion_by_volume_profile` | research v31/v32 + paper v33 + prepared live LTC | v31 LTCUSDC intersection 116 trades, +12.44% compounded, PF(R) 1.61; LTCUSDT −10.81%; 36 runs |
+| `mean_reversion_by_vwap` | research only, ITER-001..011, no checkpoint | most cells negative on test; 8 runs |
+| `mean_reversion_by_vwap_atr` | research, 10 of 18 iterations **not run** | best historical ~+0.03–0.06 R/trade, Sept–Oct 2026 negative; 22 runs |
+| `trend_following_preny_profile_15m` | research + `pre_ny_hype` paper (calibration expired) | HYPE C1 backtest **never executed** with real data; ETH retired from live; 5 runs |
+| `mean_reversion_by_daily_return` | research only (BCH hypothesis, LTCUSDT runs) | 3 bps: +12.6 bps/trade but DD −78%; 3 runs |
+| `new_listing_model` | research only, 4 iterations | headline "short profitable" is stale vs ITER-002/003 |
+| `bitcoin_onchain_cycles` | frozen accumulation (ACC-002) + live MVRV signal | ACC-002 in-sample $2.775M, DD 83.56%, OOS premise never triggered |
+| `burst_breakout_longer_trend` | research, **no maintained doc** | 19 runs |
+| `long_trend_by_onchain_funding` | research, **no maintained doc** | 0 runs |
+| `legacy_frozen_candidates` | frozen history, never promote | six original candidates + `release.json` |
+
+**Work in progress right now (2026-11-26):** the local Streamlit research GUI.
+Files touched today: `model_development/research_gui.py` (~92 KB),
+`research_plan.py`, `research_run.py`, `research_results.py`, `README.md`.
+This implements the 2026-11-19 "Observe/backtest GUI overall design" in
+`models/README.md`. Launch command and behaviour are documented at the top of
+`model_development/README.md` (port 8501, one batch at a time, worker survives
+browser close, artifacts under `tmp/research_gui/<run_id>/`).
+
+### 3.2 Paper
+
+`paper_trading/models/`: `pre_ny_hype` (HYPEUSDT C1), `pre_ny_bnb` (BNBUSDC C2),
+`volume_profile_reversion` (LTCUSDC paper_v33, 2.5% risk — note: README of
+`paper_trading/models` omits this third package). LTC v33 runs on the old host
+`157.230.244.232`, compose project `mr-ltcusdc-paper`, service `ltc-paper`.
+
+### 3.3 Live
+
+Seven Binance USD-M Futures workers, one worker + one journal per submodel, one
+symbol per account so each native close-position stop has a single owner:
+
+| Account group | Workers | Collateral |
+| --- | --- | --- |
+| Burst | HYPEUSDT (B 16H 3m/12m RM-E48 P1, 1.00%), INJUSDT (B 24H 5m/10m RM-E48 P15, 0.90%), UNIUSDC (B 12H 1m/5m RM-A48 P10, 1.00%) | USDT + USDC |
+| Quiet core | HYPE Stable, ETHUSDC Stable, UNIUSDC Stable (16H P75 1m/5m path P5 stop P85 RM-E48 + add) | USDT + USDC |
+| Quiet tail | HYPE Tail Dependent (16H P75 stop P85 path P5 RM-A48) | USDT |
+
+Each journal starts at **100** of its quote asset, compounds its own fills/fees/
+funding, 5× notional cap. **BTC MVRV** (`fixed_0_7` + `percentile_4y_p5_p95`) is
+**signal-only, no orders**: deployed as compose project `btc-mvrv-signals`,
+image `signals-20261017`, daily at/after 10:00
+WIB (03:00 UTC), own `signals.sqlite`, no Binance key. **Pre-NY ETH is retired
+from live.** **LTCUSDC** live package prepared (1% risk, dedicated account, UID
+checked) — exchange/deployment verification outstanding. **XAUUSDT** Burst
+package prepared and disarmed: absent from `portfolio_models()`, Compose, feeds
+and notifier; its factory rejects arming.
+
+Machine truth: `live_trading/live_model/release.json` (schema
+`live_model_packages_v1`, date 2026-11-23, `status: portfolio_packaged`, 11 IDs,
+every package `packaged_not_activated`). Arming is external
+(`HYPE_BURST_ARMING_ENV` + `--armed`), so **disk state never proves a worker is
+running** — check the host.
+
+### 3.4 Servers / deployment
+
+- Gunakan akses operator yang dikelola di luar repo dan identifikasi host
+  melalui Compose project dan revisi image yang sedang berjalan.
+- Model: publish verified source-only GitHub commit → build image tagged with
+  that commit → `--preflight` (read-only, `live_ready=false`) → reconcile account
+  → arm. One Compose project per role; notifier is a separate project with
+  read-only journal mounts and no exchange keys.
+- Recent live incidents (from `LIVE_EXECUTION_LESSONS.md`): ADD fill with no
+  `avgPrice` → `KeyError` (fixed in `b901f9c`, 118 tests); shared-IP 429/-1003
+  request exhaustion → host SQLite REST budget (Futures 1920/min, 70% admission
+  ceiling, 30% reserved for protection) — v8; SQLite limiter write contention
+  after v8; private-stream market-order read is a v12 **shadow** candidate, REST
+  stays default.
+
+### 3.5 Engine pins
+
+`utils/engine/releases/`: v1 `9bf87cc9…b56cb` (47 sources), v2 `009fde5a…7fc`
+(49), v3 `3ada9a4b…66fe` (52), then `20261113_v4/v5/v6` (v6 =
+`d752863525fd2b8c841113301bd35810c8eed53d376c4b49c528add740a1b4f0`, the pin used
+by the historical contracts discussed here). Old manifests are immutable; their guards must fail
+if the pinned sources changed. Every operational package calls
+`verify_release`/`verify_model` before use.
+
+## 4. Revisi Git lintas AI
+
+- Buka branch `codex/shared-ai-handoff` dari GitHub untuk aturan, kontrak sesi,
+  protokol kanonik, katalog, dan log. Tidak perlu riwayat dari ChatGPT, DeepSeek,
+  atau penyedia AI tertentu.
+- Branch `codex/futures-engine-conformance` menyimpan kandidat rilis Futures
+  yang dibangun terpisah. Cocokkan status produksi dengan container di host dan
+  entri terbaru di `docs/log/SESSION_LOG.md` sebelum melanjutkan rollout.
+- Branch historis lokal dan data eksperimen memiliki riwayat terpisah. Data mentah,
+  bukti privat, storage, cache, dan konfigurasi rahasia disediakan terpisah.
+  Gunakan commit sumber eksplisit dan jangan menjalankan push paksa.
+
+## 5. Non-negotiables (short form — AGENTS.md is authoritative)
+
+1. One strategy decision flow per model, in one maintained script; variants are
+   configuration. No new per-request backtest/observe/evaluate/sweep script.
+2. One strategy MD per model; record every iteration as ITER-nnn; only
+   user-selected milestones become CHECKPOINT-nnn.
+3. Research copy stays in `model_development/models`; at most one operational
+   copy (paper **or** live, never both); live accounts start fresh at 100 quote
+   units — never copy paper DBs/positions/cursors.
+4. Observe is fixed-risk fee-only (4 bps/side default); Backtest is geometric;
+   never force-close at end of data; open outcomes are censored, not scored.
+5. Anything chosen by looking at outcomes is selection; development and OOS stay
+   separate; no OOS claim from a run shorter than ten months.
+6. Never pool accounts/assets; label gross/net, money-PF vs R-PF, closed-equity
+   DD vs MTM.
+7. One worker + one journal per submodel; one symbol per account; distinct
+   account UIDs; persist intent + client ID before each order; reconcile by
+   client ID after any timeout.
+8. No secrets, env files, DBs, raw data or run outputs in Git; no server source
+   edits as a release procedure.
+9. Do not reinterpret a migration as new capability, and do not rewrite
+   historical hashes/paths/artifacts to make an old resume pass.
+
+## 6. Open items and known traps
+
+1. **Nothing is pushed yet** (§4): the seven cleanup commits exist only locally.
+   Decide the push/PR strategy before the next release; deploying from this tree
+   still requires an explicit source-only push first.
+2. **Three diverging `AGENTS.md` copies**: checkout root (newest, has LTC+XAU),
+   ChatGPT root (stale: still says live = MVRV + Pre-NY ETH), and
+   `work/binance-rest-budget/AGENTS.md` (has 7-model portfolio, lacks LTC/XAU).
+   When in doubt, checkout root wins.
+3. **Retired paths still named in docs**: `research/`, `backtest_engine/`,
+   `risk_research/`, `post_modelling_evaluation/`, `trading_core/`, `models/`,
+   `market_data/`, `analytics/`, `apps/`, `live_engine/`, `infra/` are gone but
+   still referenced by `model_development/README.md` (lines ~294, ~343),
+   Pre-NY `RULES.md`, VWAP MD, `research_designs/BACKTEST_ENGINE_README.md`.
+4. **Volume-profile numbers collide**: +12.44% (v31, 0.5% risk, 116 trades),
+   +75.43% (paper_v33 "historical"), −10.81% (LTCUSDT). Unreconciled.
+5. **Burst UNIUSDC contract mismatch**: `contract.json` says `rm-c`; live README
+   and alert config say RM-A 48H. Reconcile before arming.
+6. **No aggregate results documented** for `quiet_breakout` (4 live variants) or
+   `burst_breakout_longer_trend` / `long_trend_by_onchain_funding`.
+7. **`trend_following_preny` HYPE C1 backtest never run** on real data; ETH
+   retired; legacy ATR must stay as-is (`indicator/legacy_preny.py`).
+8. **LTC paper_v33 does not inherit v31 profitability** (different fills/exits/
+   risk). Prepared live package ≠ v33 ≠ v31.
+9. **Paper/live parity is explicitly false** (`market_fill_equivalence_claimed:
+   false`, `lifecycle_parity_across_modes: false` in v1 manifest).
+10. **Protocol versions**: v4 and v6 are both called "current" in different
+    places; v6 plus the newest dated record is binding for paths/execution. The
+    protocol now lives in `docs/research_protocol/` (relocated 2026-11-26); the
+    ChatGPT copy is an archive.
+11. **Old host state unknown** (`157.230.244.232`), no note after 2026-11-15.
+12. `docs/operations/LIVE_EXECUTION_LESSONS.md` is referenced by the
+    production-audit skill but is **absent from this checkout** (it lives in the
+    ChatGPT copy).
+13. Test suites are never clean as a whole: documented 30 `nats` import
+    failures, pure-runtime boundary failure, SQLite warnings. Quote scoped
+    numbers, never "all tests pass".
+
+## 7. Catatan historis 26 November
+
+Entri baru dicatat di [SESSION_LOG.md](docs/log/SESSION_LOG.md).
+
+### 2026-11-26 — lead (DeepSeek) — full context pass, no code change
+- Inventoried 301 MD files in the checkout and 827 in the ChatGPT workspace;
+  excluded `.venv`, `tmp`, `.pytest*`; deduplicated staging copies.
+- Read canonical docs directly and produced digests of: research protocol,
+  the 12 model families, the ChatGPT canon (`AGENTS.md`,
+  `MODEL_DEVELOPMENT_HANDOFF.md`, `analysis/`, `research_designs/`), the
+  `work/` + stage archive, and live/engine ops.
+- Created this file. No source, config, state or test was modified; nothing was
+  deployed, no market run, no cache build.
+- Next: continue the research GUI work (§3.1) or the user's chosen thread.
+
+### 2026-11-26 — lead (DeepSeek) — repo cleanup into seven local commits
+- Moved this file to the repo root (`HANDOFF.md`).
+- `.gitignore`: added `**/data/`, `**/browser_cache/`, `**/*.csv.gz`,
+  `**/*.jsonl.gz`, `**/chart_exports/`; this removed 2.457 stray files (~120 MB)
+  from the untracked set (browser cache, ORB backtest artefacts).
+- Committed in seven batches with explicit allowlists, a secret-pattern scan of
+  every staged diff, and no `git add -A`: hygiene+AGENTS/HANDOFF, retired root
+  deletions (642 files), utils/engine+indicator (109), paper/live packages (60),
+  model_development phases+GUI+legacy ORB (77), research model packages (431),
+  shared tests (46).
+- Verified: working tree clean; 28 selected offline tests + 6 subtests pass.
+  One false positive in the secret scan (a test fixture containing the literal
+  string `-----BEGIN PRIVATE KEY-----` to assert it is never logged) — not a key.
+  Running that subset created a root `pytest-of-adjop/` temp tree, which was
+  deleted and is now ignored by `/pytest-of-*/`.
+- Not done: nothing pushed, no image built, no service/journal/server touched,
+  no market replay or cache build. Excluded from Git on purpose: all `data/`,
+  runs, caches, DBs, `.env`, secrets, and the two `checkpoint/sources.zip`
+  bundles were kept (small, source-only snapshots).
+- Next: decide push/PR strategy, then resume the GUI work or the user's thread.
+
+### 2026-11-26 — lead (DeepSeek) — design doc + protocol relocation
+- Wrote `docs/design/multi-session-workflow.md` (approved as a record only):
+  4 session contracts, lazy-read bootstrap, per-model BRIEF, machine-readable
+  variation catalogue as the model-dev↔UI bridge, disaster-recovery chain, MCP
+  recommendation (not needed yet; lint/validation scripts first).
+- Relocated the canonical protocol into `docs/research_protocol/` (7 files,
+  SHA-256 verified byte-for-byte). Updated the `model_development/protocol`
+  pointer, appended a precedence section to `AGENTS.md`, and marked the ChatGPT
+  copy as archive (`_MOVED_TO_REPO.md`).
+- No code, state, service, market run or cache was changed.
+- Next (Fase 1): the four session contracts, per-model BRIEF for the active
+  models, and the catalogue v1 for `burst_breakout`.
+
+### 2026-11-26 — lead (DeepSeek) — system: Fase 1 multi-session workflow
+- Created the four session contracts (`docs/sessions/`), the v1 catalogue
+  (`docs/catalogue/burst_breakout.json`), BRIEFs for burst_breakout /
+  quiet_breakout / mean_reversion_by_volume_profile, and `docs/log/SESSION_LOG.md`.
+- Added the Fase 1 + prompt-caching convention to `AGENTS.md` (now binding),
+  and updated this file and the design doc.
+- No code, state, service, market run or cache changed. Nothing pushed.
+- Next: use the contracts in the next session; add `quiet_breakout` catalogue
+  when UI/model-dev work reaches it.
