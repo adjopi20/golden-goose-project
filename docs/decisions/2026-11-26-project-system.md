@@ -1,6 +1,8 @@
 # Keputusan — Project System session, 2026-11-26
 
-Status: **diterapkan** (committed lokal, belum di-push). Jenis sesi: `system`.
+Status 26 November: **diterapkan** (saat itu committed lokal, belum di-push).
+Status Git terkini diatur oleh pembaruan 30 November di bawah.
+Jenis sesi: `system`.
 
 ## Keputusan
 
@@ -46,3 +48,28 @@ Status: **diterapkan** (committed lokal, belum di-push). Jenis sesi: `system`.
 - **Push:** 11 commit lokal belum ada di `origin` (`HEAD`=0569b4f vs
   `origin/deploy/orb-live-agent`=a086039). Keputusan: push langsung ke branch
   ini, atau branch baru + PR. Menunggu keputusan pengguna.
+
+## Pembaruan 2026-11-30 — branch kanonik
+
+Keputusan pengguna: GitHub `main` menjadi satu branch sumber yang dipelihara.
+Branch tugas hanya sementara untuk pekerjaan paralel atau review, lalu hasilnya
+harus diintegrasikan ke `main`. Chat/AI baru memulai dari `main`, HANDOFF,
+AGENTS, kontrak sesi, dan entri SESSION_LOG yang relevan. Commit produksi tetap
+dipin secara eksplisit dan tidak berubah otomatis saat `main` bergerak.
+
+`main` lama tertinggal 30 commit dari jalur Futures. Jalur MVRV recovery dan
+private shadow juga divergen serta sudah dipakai produksi. Keduanya
+diintegrasikan tanpa menulis ulang commit atau manifest historis. Manifest v17
+baru dan pin paket menandai sumber gabungan untuk pekerjaan berikutnya. Rilis
+yang saat ini berjalan tetap memakai image commit masing-masing; integrasi Git
+ini bukan deployment atau migrasi state.
+
+Branch historis yang tidak diintegrasikan ke kode aktif disimpan sebagai tag
+arsip sebelum branch lama dihapus. Dengan demikian riwayatnya tetap dapat
+dibaca tanpa mengaburkan branch kanonik.
+
+Verifikasi integrasi: 9 package terdaftar dan 7 konfigurasi Futures lolos
+verifikasi pin v17; tes gabungan Linux untuk Futures, MVRV, dan private shadow
+247 lulus, 1 skip, tanpa jaringan. Tujuh kegagalan pada suite legacy terpisah
+berasal dari ekspektasi ADD lama dan pin paper v3 yang tidak berubah di
+integrasi ini; tidak ada perubahan strategi untuk menutupi kegagalan itu.

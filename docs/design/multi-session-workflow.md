@@ -28,7 +28,7 @@ Empat jenis sesi kerja yang dipakai pengguna:
 
 ## 2. Prinsip inti
 
-1. **Satu sumber kebenaran = repo GitHub.** Semua aturan, katalog, log,
+1. **Satu sumber kebenaran = branch `main` repo GitHub.** Semua aturan, katalog, log,
    kontrak sesi, dan helper yang dibagikan ada di repo. Bukti lokal seperti
    data dan hasil run tetap perlu disalin atau diakses melalui lokasi asalnya.
 2. **Bootstrap O(1).** Agent baru cukup baca satu file kecil (≤1 halaman)
@@ -38,7 +38,8 @@ Empat jenis sesi kerja yang dipakai pengguna:
    sesi baca lapisan minimum sesuai domainnya. Ini kunci hemat token.
 4. **Tulis kecil & berstruktur.** Setiap sesi punya file output wajib
    berformat ketat. Log append-only, state per-domain terpisah. Satu sesi bertugas menulis per domain.
-5. **Git = memori + transport + backup.** Riwayat commit per folder model
+5. **Git = memori + transport + backup.** Branch tugas bersifat sementara dan
+   harus kembali ke `main` setelah diverifikasi. Riwayat commit per folder model
    adalah memori paling andal: sesi baru rehidrasi konteks dari
    `git log -- <folder model>` + BRIEF model.
 

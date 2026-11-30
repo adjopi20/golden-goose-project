@@ -10,6 +10,9 @@ iterasi ada di dokumentasi model yang dirujuk oleh `BRIEF.md` masing-masing.
 1. Baca bagian atas [AGENTS.md](AGENTS.md), lalu pilih kontrak sesi
    [Audit](docs/sessions/audit.md), [Model Development](docs/sessions/model-dev.md),
    [UI](docs/sessions/ui.md), atau [Project System](docs/sessions/system.md).
+   GitHub `main` adalah branch kanonik. Bandingkan commit `main` lokal dan
+   GitHub sebelum mengedit; lanjutkan dari revisi terbaru tanpa menimpa
+   perubahan lokal pengguna.
 2. Untuk melanjutkan tugas, baca entri terbaru yang cocok di
    [SESSION_LOG.md](docs/log/SESSION_LOG.md). Buka checkout dan branch yang tercatat.
    Periksa `git status --short --branch`, `git diff`, dan perubahan staged dengan
@@ -129,16 +132,16 @@ symbol per account so each native close-position stop has a single owner:
 Each journal starts at **100** of its quote asset, compounds its own fills/fees/
 funding, 5× notional cap. **BTC MVRV** (`fixed_0_7` + `percentile_4y_p5_p95`) is
 **signal-only, no orders**: deployed as compose project `btc-mvrv-signals`,
-image `signals-20261017`, daily at/after 10:00
+image `golden-goose/portfolio:404725d` at the 2026-11-30 check, daily at/after 10:00
 WIB (03:00 UTC), own `signals.sqlite`, no Binance key. **Pre-NY ETH is retired
 from live.** **LTCUSDC** live package prepared (1% risk, dedicated account, UID
 checked) — exchange/deployment verification outstanding. **XAUUSDT** Burst
 package prepared and disarmed: absent from `portfolio_models()`, Compose, feeds
 and notifier; its factory rejects arming.
 
-Machine truth: `live_trading/live_model/release.json` (schema
-`live_model_packages_v1`, date 2026-11-23, `status: portfolio_packaged`, 11 IDs,
-every package `packaged_not_activated`). Arming is external
+Package inventory: `live_trading/live_model/release.json` (schema
+`live_model_packages_v1`, `status: portfolio_packaged`).
+Arming is external
 (`HYPE_BURST_ARMING_ENV` + `--armed`), so **disk state never proves a worker is
 running** — check the host.
 
@@ -165,18 +168,28 @@ running** — check the host.
 by the historical contracts discussed here). Old manifests are immutable; their guards must fail
 if the pinned sources changed. Every operational package calls
 `verify_release`/`verify_model` before use.
+The canonical checkout now uses `shared_engine_20261130_v17.json` for
+integrated Futures, BTC MVRV, and private-shadow sources. Existing production
+images still use their previously verified commit and pin until an explicitly
+approved rollout.
 
 ## 4. Revisi Git lintas AI
 
-- Buka branch `codex/shared-ai-handoff` dari GitHub untuk aturan, kontrak sesi,
-  protokol kanonik, katalog, dan log. Tidak perlu riwayat dari ChatGPT, DeepSeek,
-  atau penyedia AI tertentu.
-- Branch `codex/futures-engine-conformance` menyimpan kandidat rilis Futures
-  yang dibangun terpisah. Cocokkan status produksi dengan container di host dan
-  entri terbaru di `docs/log/SESSION_LOG.md` sebelum melanjutkan rollout.
-- Branch historis lokal dan data eksperimen memiliki riwayat terpisah. Data mentah,
-  bukti privat, storage, cache, dan konfigurasi rahasia disediakan terpisah.
-  Gunakan commit sumber eksplisit dan jangan menjalankan push paksa.
+- Clone atau pull GitHub `main` untuk aturan, kontrak sesi, protokol, katalog,
+  dan log terbaru. Jangan memulai tugas baru dari branch rilis historis.
+- Baca entri terbaru yang cocok di `docs/log/SESSION_LOG.md`; cocokkan dengan
+  commit dan file nyata. Satu sesi menjadi penulis aktif per domain.
+- Branch tugas hanya sementara untuk pekerjaan paralel atau review. Setelah
+  terverifikasi, integrasikan ke `main`, lalu tutup branch. Jangan force-push.
+- Status server berasal dari inspeksi host, bukan keberadaan file di Git.
+  Catat commit source, image, mode, dan verifikasi pada HANDOFF/SESSION_LOG.
+  Data mentah, storage, cache, dan rahasia tetap di luar Git.
+
+Pada pemeriksaan 2026-11-30, tujuh Futures worker memakai image `a219bc1`
+(lima) dan `3e72ed8` (dua HYPE Quiet); BTC MVRV memakai `404725d`; private
+shadow memakai `49a6edc`. `main` menggabungkan sumber yang telah terpisah itu
+untuk pekerjaan berikutnya. Kenaikan `main` sendiri tidak mengganti image,
+akun, atau state produksi.
 
 ## 5. Non-negotiables (short form — AGENTS.md is authoritative)
 

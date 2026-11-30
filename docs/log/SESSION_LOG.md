@@ -112,3 +112,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Final check: all seven Futures workers healthy, fresh heartbeat, no worker error or unresolved order. HYPE Quiet pair on v16; other five remain on v15.
 - Overlay/config: `/home/adjopi20/gg-external-close-3e72ed8/`; backup copies: `/home/adjopi20/rehearsal-external-3e72ed8/`. No production SQLite edit or credential transfer.
 - Remaining limit: external cause stays `unclassified`; next natural live order lifecycle has not been exercised by this rollout.
+
+### 2026-11-30 17:54 WIB — Codex — Project System — kanonisasi Git berjalan
+
+- Tujuan pengguna: satu branch GitHub kanonik untuk semua AI/sesi; branch tugas sementara, tanpa deploy produksi pada tahap ini.
+- Audit: GitHub `main` lama di `c352d70`, 30 commit di belakang Futures `75722f9`; MVRV `8b9f424` dan private shadow `49a6edc` adalah jalur produksi divergen.
+- Lokal `main` dibuat dari `75722f9` dan merge dua jalur produksi; manifest historis tetap utuh, pin gabungan v17 sedang divalidasi.
+- AGENTS/HANDOFF/desain sesi diperbarui untuk GitHub `main` sebagai satu sumber; produksi tetap pada image lama yang diverifikasi.
+- Verifikasi sejauh ini: 23 tes MVRV lulus; registry 9 package dan 7 Futures pin lulus. Gate Linux gabungan masih berjalan.
+- Berikutnya: selesaikan gate Linux, catat hasil, commit/push `main`, arsipkan branch divergen historis sebelum cleanup branch lama, verifikasi GitHub.

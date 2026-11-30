@@ -48,6 +48,9 @@
 !live_trading/live_model/release.json
 !utils/engine/releases/shared_engine_20261129_v14.json
 !utils/engine/releases/shared_engine_20261130_v16.json
+!utils/engine/releases/shared_engine_20261130_v17.json
+!utils/engine/deploy/market_feed/nats.private.conf
+!utils/engine/deploy/market_feed/private_shadow.compose.yaml
 !model_development/
 !model_development/models/
 !model_development/models/trend_following_preny_profile_15m/
@@ -62,3 +65,5 @@
 !tests/test_burst_live_execution.py
 !tests/test_quiet_live_execution.py
 !tests/test_futures_preflight.py
+!tests/test_btc_mvrv_signal_monitor.py
+!tests/test_binance_private_shadow.py

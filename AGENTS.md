@@ -1,3 +1,30 @@
+## Canonical Git and cross-session workflow — 2026-11-30
+
+GitHub `main` is the single maintained source branch for code, rules, model
+packages, and cross-session context. A new chat or AI starts from the current
+`main`, [HANDOFF.md](HANDOFF.md), this file, the relevant session contract, and
+the latest matching [SESSION_LOG.md](docs/log/SESSION_LOG.md) entry. Check the
+working tree and compare the local and GitHub `main` commits before editing.
+Preserve uncommitted user work; do not reset it to make a clean checkout.
+
+Do not create a branch per chat, model iteration, or routine task. Use `main`
+for serial work. A short-lived task branch is appropriate when work is
+concurrent, needs isolated review, or must not yet enter `main`; branch from
+current `main`, then integrate verified work back into `main` and remove the
+temporary branch. A task branch is not the final handoff. Historical branches
+are evidence, not alternative starting points or independent sources of truth.
+Never force-push to conceal divergence.
+
+Close work with the smallest relevant source/doc changes, tests or explicit
+limits, a concise SESSION_LOG exit note, and HANDOFF snapshot only when global
+status changes. Commit and publish the approved result to `main`; verify the
+remote commit. Record the exact source commit and image for each deployed
+service. GitHub `main` may lead production, but production must use a verified
+exact commit. A docs-only commit does not require a worker restart; if server
+documentation is requested, sync and verify that commit's files on the host
+before calling the rollout complete. No branch workflow grants deployment or
+state-migration authorization by itself.
+
 ## Production server boundary — highest precedence
 
 This rule applies to production hosts. Application source development takes

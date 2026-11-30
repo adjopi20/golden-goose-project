@@ -221,6 +221,6 @@ def test_operational_strategy_and_release_pins_verify():
     package = verify_model(monitor.__file__)
     root = Path(__file__).resolve().parents[1]
     release = json.loads((root / package["engine_release"]["path"]).read_bytes())
-    assert release["release"] == "shared_engine_20261119_v11"
+    assert release["release"] == "shared_engine_20261130_v17"
     for source, expected in package["dependencies"].items():
         assert hashlib.sha256((root / source).read_bytes()).hexdigest() == expected

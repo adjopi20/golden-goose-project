@@ -14,8 +14,8 @@ COPY --chown=burst:burst live_trading/ /app/live_trading/
 FROM runtime AS conformance
 RUN pip install --no-cache-dir pytest==9.0.3
 COPY model_development/models/trend_following_preny_profile_15m/legacy/ /app/model_development/models/trend_following_preny_profile_15m/legacy/
-COPY tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py /app/tests/
-RUN --network=none python -m pytest -q -p no:cacheprovider tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py && touch /conformance-passed
+COPY tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py tests/test_btc_mvrv_signal_monitor.py tests/test_binance_private_shadow.py /app/tests/
+RUN --network=none python -m pytest -q -p no:cacheprovider tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py tests/test_btc_mvrv_signal_monitor.py tests/test_binance_private_shadow.py && touch /conformance-passed
 
 FROM runtime
 COPY --from=conformance /conformance-passed /conformance-passed
