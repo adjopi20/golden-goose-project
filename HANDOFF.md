@@ -5,13 +5,15 @@ Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [docs/research_protocol/](docs/research_protocol/README.md). Aturan strategi dan
 iterasi ada di dokumentasi model yang dirujuk oleh `BRIEF.md` masing-masing.
 
-Deployment evidence update (2026-12-01): the local `main` adds an idempotent
-production Codex profile installer and an allowlisted per-attempt deployment
-receipt/check in `utils/engine/operations/`. See the existing
+Production boundary update (2026-12-01): the host rule was installed from
+published `a335733d330e74b307d70be0dac1a69d83328598` in the active
+`adjopi20` Codex profile at `/home/adjopi20/.codex/AGENTS.md`. Fresh read-only
+Codex sessions from home and a release directory both read the prohibition on
+production source edits. The published deployment receipt helper remains ready
+for a future model replacement. No production image, container, journal or
+service was changed by this host-rule rollout; the mixed-image fleet was
+verified unchanged. See the latest `SESSION_LOG.md` entry and the existing
 `docs/operations/PRODUCTION_HOST_BOUNDARY.md` and `live_trading/deploy/README.md`.
-This is local preparation only: the host rule is not installed, no production
-image or service was changed, and production identity remains to be checked
-at the next approved rollout.
 
 ## 0. Mulai atau lanjutkan sesi
 

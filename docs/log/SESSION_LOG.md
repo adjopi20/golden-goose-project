@@ -148,3 +148,13 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Operator Codex aktif adjopi20, CODEX_HOME=/home/adjopi20/.codex; override dan AGENTS.md semula tidak ada.
 - Pemasangan pertama gagal sebelum write karena parser fence Markdown mengira pembuka dan penutup sebagai dua penutup. Tidak ada profil/worker/journal berubah.
 - Perbaikan parser dan tes terhadap dokumen repository nyata lulus: 23 tes receipt/shared-engine. Commit/push dan ulangi pemasangan dari exact published commit baru.
+
+### 2026-12-01 — Codex — Project System — host-rule rollout — selesai
+
+- Published exact source: a335733d330e74b307d70be0dac1a69d83328598 pada GitHub main; 23 tes receipt/shared-engine lokal lulus. Parser fence dari c7cb25d gagal sebelum write, lalu diperbaiki dan diuji terhadap dokumen nyata.
+- Host operator: adjopi20, CODEX_HOME=/home/adjopi20/.codex dari proses Codex aktif; override dan AGENTS.md awalnya absen.
+- Hash dokumen/installer dari commit a335733 cocok di /tmp sebelum install. Rule dipasang di AGENTS.md profil; pengulangan unchanged, satu marker dan satu larangan edit. File transfer sementara dibersihkan.
+- Dua sesi Codex baru dalam read-only sandbox dari home dan release dir menyatakan larangan edit source production dan handoff bug ke laptop. Satu proses uji awal yang tertinggal dihentikan; app-server tetap berjalan.
+- Tujuh worker Futures tetap container ID/image semula dan healthy: dua HYPE Quiet image 3e72ed8, lima lain a219bc1. ETH image aktif menunjukkan ETHUSDC risk 0.01, initiative multiplier 1.0, kedua ADD_ENABLED False; HYPE Quiet ADD_ENABLED False.
+- Tidak ada build image, restart, recreate, order, journal/config/state edit, atau deployment receipt model karena tidak ada penggantian service. BTC MVRV, private shadow dan collector tetap pada image sebelumnya.
+- Batas: lifecycle order baru dan source-to-image receipt untuk deployment model berikutnya belum terobservasi; aturan AGENTS adalah instruksi agen, bukan pembatasan filesystem.
