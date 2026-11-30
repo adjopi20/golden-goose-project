@@ -141,3 +141,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verifikasi: 16 tes receipt/host dan 6 shared-engine lulus; 38 tes ETH/ADD/conformance dan 19 tes external-close terpilih lulus. Tidak memakai broker atau credential.
 - Batas: instalasi profil Codex production, source-to-image chain dan runtime rollout belum diverifikasi di host; production belum berubah.
 - Lanjut: setelah commit/push, gunakan prosedur reviewed exact commit untuk pemasangan host rule dan rollout target terpisah bila disetujui.
+
+### 2026-12-01 — Codex — Project System — host-rule rollout — berjalan
+
+- Source awal c7cb25d dipush dan 22 tes lokal lulus; production fleet diaudit read-only tanpa restart.
+- Operator Codex aktif adjopi20, CODEX_HOME=/home/adjopi20/.codex; override dan AGENTS.md semula tidak ada.
+- Pemasangan pertama gagal sebelum write karena parser fence Markdown mengira pembuka dan penutup sebagai dua penutup. Tidak ada profil/worker/journal berubah.
+- Perbaikan parser dan tes terhadap dokumen repository nyata lulus: 23 tes receipt/shared-engine. Commit/push dan ulangi pemasangan dari exact published commit baru.

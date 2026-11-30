@@ -24,9 +24,12 @@ def reviewed_rule(source: Path, expected_sha256: str) -> str:
         raise ValueError("Reviewed production boundary digest differs")
     document = raw.decode("utf-8").replace("\r\n", "\n")
     fence = "```markdown\n"
-    if document.count(fence) != 1 or document.count("\n```") != 1:
+    if document.count(fence) != 1:
         raise ValueError("Expected one fenced production boundary")
-    rule = document.split(fence, 1)[1].split("\n```", 1)[0].strip()
+    remainder = document.split(fence, 1)[1]
+    if "\n```" not in remainder:
+        raise ValueError("Expected closing production boundary fence")
+    rule = remainder.split("\n```", 1)[0].strip()
     if "The laptop is the sole upstream." not in rule:
         raise ValueError("Incomplete production boundary")
     return rule

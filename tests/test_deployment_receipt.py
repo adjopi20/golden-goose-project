@@ -2,11 +2,12 @@
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
 from utils.engine.operations.deployment_receipt import assess, selected_container, write_receipt
-from utils.engine.operations.install_host_boundary import install
+from utils.engine.operations.install_host_boundary import install, reviewed_rule
 
 
 COMMIT = "a" * 40
@@ -94,6 +95,19 @@ def test_host_default_profile_preserves_existing_rule(tmp_path):
     assert target == agents
     assert backup.read_text() == "Keep audit notes.\n"
     assert agents.read_text().endswith("Keep audit notes.\n")
+
+
+def test_reviewed_repository_document_is_installable(tmp_path):
+    source = (Path(__file__).resolve().parents[1]
+              / "docs/operations/PRODUCTION_HOST_BOUNDARY.md")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    rule = reviewed_rule(source, digest)
+    assert "Never edit application source" in rule
+    home = tmp_path / "actual-doc-profile"
+    home.mkdir()
+    target, _ = install(home, source, digest)
+    assert rule in target.read_text(encoding="utf-8")
+    assert install(home, source, digest) == (target, None)
 
 
 def test_local_image_without_repo_digest_and_mixed_fleet_pass():
