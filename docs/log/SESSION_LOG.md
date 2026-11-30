@@ -121,3 +121,13 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - AGENTS/HANDOFF/desain sesi diperbarui untuk GitHub `main` sebagai satu sumber; produksi tetap pada image lama yang diverifikasi.
 - Verifikasi sejauh ini: 23 tes MVRV lulus; registry 9 package dan 7 Futures pin lulus. Gate Linux gabungan masih berjalan.
 - Berikutnya: selesaikan gate Linux, catat hasil, commit/push `main`, arsipkan branch divergen historis sebelum cleanup branch lama, verifikasi GitHub.
+
+### 2026-11-30 22:15 WIB — Codex — Project System — kanonisasi Git selesai
+
+- GitHub `main` dipercepat tanpa force ke `cd8f86bc5946665bb19ee81380e9e6abbff35e33`; 13 branch sumber aktif terintegrasi, termasuk MVRV dan private shadow.
+- Satu-satunya branch GitHub sekarang `main`. Lima belas branch lama dihapus setelah verifikasi ancestry dan tanpa PR terbuka.
+- Dua ujung historis divergen disimpan sebagai tag: `archive/hype-burst-paper-20261130` dan `archive/orb-live-agent-20261130`; commit tetap dapat diakses.
+- Manifest gabungan v17 baru; v11/v12/v16 historis tidak diubah. Pin 9 paket dan 7 Futures lulus; gate Linux tanpa jaringan 247 lulus, 1 skip.
+- Tujuh kegagalan pada suite legacy terpisah berasal dari ekspektasi ADD lama/pin paper v3; file terkait tidak diubah dan strategi tidak disesuaikan demi tes.
+- Checkout bersih `work/binance-rest-budget` kini melacak GitHub `origin/main`. Checkout lama `C:\Users\adjop\OneDrive\Documents\golden-goose-project` masih pada branch `deploy/orb-live-agent` dengan perubahan riset belum di-commit; sengaja tidak disentuh.
+- Produksi tidak di-restart/deploy; image tetap pada commit yang sebelumnya diverifikasi. AI baru harus mulai dari GitHub `main`, bukan branch atau checkout lama yang kotor.
