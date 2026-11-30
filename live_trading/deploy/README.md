@@ -45,12 +45,99 @@ reconciled. A native stop can remain active while the worker is restarted.
 
 ## Release order and secrets
 
-Use the source-only GitHub release branch and exact published commit as the
-Biznet build input. The root AGENTS.md defines what belongs in the staged
-tree. Verify the package pins, tests and resolved Compose structure before
-push. Tag container images with the published commit. Keep the notifier
+Use the reviewed GitHub `main` exact published commit as the Biznet build input.
+The root AGENTS.md defines what belongs in the staged tree. Verify the package
+pins, tests and resolved Compose structure before push. Tag container images
+with the published commit. Keep the notifier
 project separate from the market and trading projects so stopping the
 trading stack leaves the notifier up.
+
+### Deployment receipt and scope gate
+
+Use `utils/engine/operations/deployment_receipt.py` for one JSON receipt per
+attempt, saved outside the source/build tree (for example in the existing
+operator reports directory). It records an allowlist of evidence and returns
+`PASS`, `FAIL`, or `UNVERIFIED`. Its nonzero exit on `FAIL` or `UNVERIFIED`
+blocks a new replacement; a read-only audit only reports the finding. Keep
+failed attempt receipts and use a new filename for each retry. The receipt is
+an operational audit trail, not independent cryptographic attestation.
+Invoke `python -m utils.engine.operations.deployment_receipt PLAN.json
+EVIDENCE.json /home/OPERATOR/reports/deploy/ATTEMPT.json`; the sanitized
+`PLAN.json` and `EVIDENCE.json` live outside the release tree too. The complete
+offline example of their fields is `tests/test_deployment_receipt.py::fixture`.
+The helper checks the model ID against `live_model/release.json` and the
+corresponding pinned contract; ETH and legacy ADD requirements come from that
+contract, not an extra policy registry. It does not call Docker or Binance.
+Collect the allowlisted inputs before invoking it, and retain the test logs.
+
+Before a build, record the full SHA returned by `git ls-remote origin
+refs/heads/main` and require it to equal the approved commit. Fetch that
+commit, verify its Git tree (`git rev-parse COMMIT^{tree}`), then make an archive
+with `git archive COMMIT`; record the archive SHA-256. Extract it into an empty
+release directory and build **from that extracted archive**, with no source
+edits after verification. A directory merely named after a commit, its `.git`
+presence or absence, and an image revision label alone do not prove build
+input. Run `verify_model`/`verify_release` and the existing offline conformance
+gate against that input. Record each test command, result and sanitized log
+reference. Record the built image's local ID from `docker image inspect` and
+its tag; record `RepoDigest` only if available. A local image ID is not a
+registry manifest digest. An image with no `RepoDigest` is valid if its
+container image ID matches the built image ID. Never insert the final image
+digest or receipt hash back into the image.
+
+The per-attempt plan names **only** the intended services and why they change,
+their expected image/configuration IDs, and every service to preserve with its
+baseline image/configuration ID. Record the Compose project and ordered `-f`
+files with hashes of non-secret source inputs. Run `docker compose ... config
+--quiet`; do not save raw `docker compose config` output, interpolated env, or
+raw `docker inspect`. Extract only allowlisted image ID, container ID, selected
+command/mount/port identity, armed/manage-only flags, and configuration ID.
+For the Docker part, pipe `docker inspect CONTAINER` directly to
+`python -m utils.engine.operations.deployment_receipt --select-container`;
+it emits only selected fields and hashes, without writing raw inspect or env.
+Join configuration ID and model policy evidence from the verified model and
+account journal separately. Do not pipe raw `docker compose config` into a
+report.
+Capture the configuration ID from the model contract/journal binding and
+verify it against the candidate image. The JSON helper checks these identities
+and the preserved service set. Its supplied checks must be backed by the
+existing package verification and behavior tests; operator-supplied JSON alone
+does not prove the model policy.
+
+For ETH Quiet, verify actual equity-based stop risk `Decimal("0.01")` with
+initiative multiplier `1.0`; the venue symbol may differ from the package
+directory name. For the Burst/Quiet variants that previously supported ADD,
+verify the existing no-new-ADD test and retained recovery of historical ADD.
+Keep the other model multipliers. Check effective `--armed` / `--manage-only`,
+command, mounts and published ports against the approved plan, and verify
+there is one execution writer per account/symbol. The shared portfolio
+registration rejects duplicate owners; also inspect the actual Compose
+service/account mapping. Recreate only named targets with `up -d --no-deps
+SERVICE`; confirm preserved services keep the same container and image IDs.
+Mixed-image fleets are valid. Do not rebuild unrelated services merely to
+make their tags equal.
+Supply `writer_groups` from the actual account/symbol ownership inventory,
+using opaque group keys and counts; do not store account UID. A count other
+than one fails preflight.
+List every active service in the affected Compose project in the baseline
+roster, and assign each to `targets` or `preserve`; an omitted service fails
+the scope check. The candidate's `command_sha256`, `mounts_sha256`, and
+`ports_sha256` are hashes of canonical allowlisted effective fields, compared
+to both the approved plan and actual baseline values. Include the exact image configuration ID,
+`verify_model` result inside the candidate, and relevant behavior-test result.
+For a post-rollout receipt, add allowlisted runtime IDs so an unintended
+recreate is visible. Keep separate preflight and post attempt files.
+
+Before any rollback, confirm the old image understands the current journal,
+schema, configuration ID and committed fills. An old DB backup must not replace
+a journal that has since accepted fills. Do not return silently to new ADD or
+ETH 1.5% risk. If compatibility is unproved, mark rollback `UNVERIFIED` and
+stop the rollback plan for explicit recovery. Health alone does not prove the
+next order lifecycle; if none occurred, record `belum terobservasi`. For the
+two HYPE Quiet external closes, retain broker position/order/fill evidence,
+idempotent external fill records, `external/unclassified` provenance, terminal
+`CLOSED / external_close_observed` lifecycle, resolved accounting, and natural
+alert recovery. Never reset the journal or manually clear errors for a pass.
 
 The existing Burst secret directory supplies HYPE_BURST_SECRETS. Create
 two directories on Biznet for the new account groups.

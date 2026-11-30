@@ -42,6 +42,14 @@ criteria, tests, and a self-contained prompt for a separate laptop coding sessio
 Delivery: laptop → local tests → GitHub push → exact-commit build → approved
 production rollout. See the [host-only rule and installation instructions](docs/operations/PRODUCTION_HOST_BOUNDARY.md).
 
+For a new production replacement, use the existing model/engine pins and
+conformance gate, then record a per-attempt allowlisted deployment receipt
+outside the source tree. Its preflight must show a published commit, verified
+build input/image identity, matching configuration and intended service scope.
+`FAIL` or `UNVERIFIED` target safety stops replacement. Audit findings alone
+do not authorize stopping workers or changing journals. Follow
+[the deployment runbook](live_trading/deploy/README.md#deployment-receipt-and-scope-gate).
+
 ## Handoff dan pemulihan sesi — 2026-11-29
 
 Baca [bagian awal HANDOFF.md](HANDOFF.md#0-mulai-atau-lanjutkan-sesi), bagian

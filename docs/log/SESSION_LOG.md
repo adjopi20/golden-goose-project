@@ -131,3 +131,13 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Tujuh kegagalan pada suite legacy terpisah berasal dari ekspektasi ADD lama/pin paper v3; file terkait tidak diubah dan strategi tidak disesuaikan demi tes.
 - Checkout bersih `work/binance-rest-budget` kini melacak GitHub `origin/main`. Checkout lama `C:\Users\adjop\OneDrive\Documents\golden-goose-project` masih pada branch `deploy/orb-live-agent` dengan perubahan riset belum di-commit; sengaja tidak disentuh.
 - Produksi tidak di-restart/deploy; image tetap pada commit yang sebelumnya diverifikasi. AI baru harus mulai dari GitHub `main`, bukan branch atau checkout lama yang kotor.
+
+### 2026-12-01 — Codex — Project System — production boundary dan deployment receipt — selesai lokal
+
+- Tujuan: tutup celah instruksi host dan bukti deployment; source hanya di laptop, tanpa rollout.
+- Posisi: main dari cf76a71e; GitHub main awal cocok, working tree bersih sebelum perubahan.
+- Existing: ETH 1% berbasis equity, ADD baru disabled dengan recovery lama, pin v17/conformance, dan dua HYPE Quiet external-close tetap ada; tidak diimplementasi ulang.
+- Perubahan: installer host rule idempotent dengan backup/override; receipt JSON allowlisted per attempt dan scope gate; runbook/AGENTS/HANDOFF diperbarui.
+- Verifikasi: 16 tes receipt/host dan 6 shared-engine lulus; 38 tes ETH/ADD/conformance dan 19 tes external-close terpilih lulus. Tidak memakai broker atau credential.
+- Batas: instalasi profil Codex production, source-to-image chain dan runtime rollout belum diverifikasi di host; production belum berubah.
+- Lanjut: setelah commit/push, gunakan prosedur reviewed exact commit untuk pemasangan host rule dan rollout target terpisah bila disetujui.

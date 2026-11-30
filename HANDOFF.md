@@ -5,6 +5,14 @@ Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [docs/research_protocol/](docs/research_protocol/README.md). Aturan strategi dan
 iterasi ada di dokumentasi model yang dirujuk oleh `BRIEF.md` masing-masing.
 
+Deployment evidence update (2026-12-01): the local `main` adds an idempotent
+production Codex profile installer and an allowlisted per-attempt deployment
+receipt/check in `utils/engine/operations/`. See the existing
+`docs/operations/PRODUCTION_HOST_BOUNDARY.md` and `live_trading/deploy/README.md`.
+This is local preparation only: the host rule is not installed, no production
+image or service was changed, and production identity remains to be checked
+at the next approved rollout.
+
 ## 0. Mulai atau lanjutkan sesi
 
 1. Baca bagian atas [AGENTS.md](AGENTS.md), lalu pilih kontrak sesi
