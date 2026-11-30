@@ -23,7 +23,9 @@ class PositionAdditionVenue(BurstFuturesOrders):
 
 
 class PositionAddition:
-    """Extend the lane only once it has a separately journaled add order."""
+    """Recover existing additions while new live additions are disabled."""
+
+    ADD_ENABLED = False
 
     def _validate_response(self, response, row):
         if row["role"] != "ADD":
@@ -35,7 +37,7 @@ class PositionAddition:
     def _trail_stop(self, session, plan, price):
         previous_lock = plan.get("risk_lock_r", -1)
         state = super()._trail_stop(session, plan, price)
-        if state == "protected" and previous_lock < 1 <= plan.get("risk_lock_r", -1):
+        if self.ADD_ENABLED and state == "protected" and previous_lock < 1 <= plan.get("risk_lock_r", -1):
             mark = json.loads(self.s.meta("live_excursion", "null"))
             if mark and mark["setup_id"] == session["id"]:
                 trigger = dict(setup_id=session["id"], timestamp_ms=mark["timestamp_ms"],
@@ -55,7 +57,7 @@ class PositionAddition:
             return self._cycle_added(session, now_ms)
         super()._cycle(now_ms, new_entries_ok=new_entries_ok)
         session = self.s.active()
-        if (new_entries_ok and self.v.armed and self.c["accept_new_entries"]
+        if (self.ADD_ENABLED and new_entries_ok and self.v.armed and self.c["accept_new_entries"]
                 and not self.s.meta("entries_blocked") and session is not None and session["state"] == "OPEN"):
             self._offer_addition(session, now_ms)
 
@@ -81,6 +83,8 @@ class PositionAddition:
                              error_code=error.code, error_class="peer_admission_busy", retryability=True, outcome="deferred"))
 
     def _submit_addition(self, session, now_ms):
+        if not self.ADD_ENABLED:
+            return
         plan = json.loads(session["plan"])
         trigger = json.loads(self.s.meta("position_addition_trigger", "null"))
         cursor = json.loads(self.s.meta("public_cursor", "null"))

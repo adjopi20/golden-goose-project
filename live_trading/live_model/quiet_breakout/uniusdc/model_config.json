@@ -18,7 +18,7 @@
     "risk_management": "rm-e",
     "initiative_risk_multiplier": 1.5,
     "additional_path_filter": "path_p5",
-    "pyramid_add": true,
+    "pyramid_add": false,
     "pyramid_balance": "lock_1r"
   }
 }

@@ -90,9 +90,9 @@ def test_quiet_live_variant_tags_and_uni_research_receipt():
     uni = Path(uniusdc.strategy.__file__).parent
     variants = (
         (hype / "stable/model_config.json", {"stabil"}, False, Stable),
-        (hype / "tail_dependent/model_config.json", {"tail_dependent", "position_addition"}, True, TailDependent),
+        (hype / "tail_dependent/model_config.json", {"tail_dependent", "position_addition"}, False, TailDependent),
         (eth / "contract.json", {"stabil"}, False, EthStable),
-        (uni / "model_config.json", {"stabil", "position_addition"}, True, UniStable),
+        (uni / "model_config.json", {"stabil", "position_addition"}, False, UniStable),
     )
     for path, tags, adds, model in variants:
         descriptor = json.loads(path.read_text(encoding="utf-8"))
@@ -274,7 +274,7 @@ def test_eth_package_matches_selected_receipt():
 
 
 @pytest.mark.parametrize(("mechanisms", "budget"), [
-    (["initiative_candidate", "absorption_candidate"], "1.5"),
+    (["initiative_candidate", "absorption_candidate"], "1"),
     (["initiative_candidate", "exhaustion_candidate"], "1"),
     (["absorption_candidate"], "1"),
 ])
@@ -366,6 +366,8 @@ class AddLane(FakeVenue):
 
 
 def open_addition_lane(tmp_path, monkeypatch, model_type, sign=1):
+    from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
+    monkeypatch.setattr(PositionAddition, "ADD_ENABLED", True)
     clock = [NOW]
     monkeypatch.setattr("time.time", lambda: clock[0] / 1000)
     config = model_type.execution_config(100, True)
@@ -508,6 +510,8 @@ def test_expired_add_trigger_does_not_submit(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("missing_avg_price", [False, True])
 def test_selected_burst_rm_e_add_reconciles_before_peer_entry(tmp_path, monkeypatch, missing_avg_price):
+    from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
+    monkeypatch.setattr(PositionAddition, "ADD_ENABLED", True)
     from live_trading.live_model.burst_breakout.hypeusdt.strategy import Strategy as BurstHype
     from live_trading.live_model.burst_breakout.injusdt.strategy import Strategy as BurstInj
     from utils.engine.execution.burst_futures import CoordinatedBurstAccount
@@ -640,6 +644,8 @@ def test_missing_add_avg_price_recovers_and_closes(tmp_path, monkeypatch, model_
         store.close()
         store = BurstFuturesStore(path, config)
         resumed = factory(store, venue, config)
+        from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
+        monkeypatch.setattr(PositionAddition, "ADD_ENABLED", False)
         mark = dict(setup_id=model_type.ALLOCATION_ID, timestamp_ms=clock[0],
                     agg_trade_id=12, price=1000 + sign * 40)
         store.set_meta("live_excursion", json.dumps(mark))
@@ -828,3 +834,12 @@ def test_incident_decimal_domain_preserves_derived_price(fills, average):
     for invalid in ("NaN", "Infinity", "-1", "0", "1e21"):
         with pytest.raises(PreflightError):
             derived_positive(invalid)
+
+
+def test_live_addition_disabled_including_direct_submission():
+    from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
+    from live_trading.live_model.burst_breakout.policy import SelectedBurstAdditionExecutor
+    assert not PositionAddition.ADD_ENABLED
+    assert not SelectedBurstAdditionExecutor.ADD_ENABLED
+    executor = object.__new__(QuietAdditionExecutor)
+    assert executor._submit_addition(None, NOW) is None

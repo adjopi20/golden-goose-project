@@ -1,5 +1,14 @@
 # Live trading
 
+## Policy update — 2026-11-30
+
+New live ADD orders are disabled across the portfolio. Existing ADD orders and
+positions retain their reconciliation and exit lifecycle. Quiet ETH new entries
+use fixed 1% current-equity price-to-stop risk, including initiative setups.
+Fees, funding and stop fill slippage affect realized net loss. Historical policies
+and receipts below describe earlier releases.
+
+
 Seven registered submodels trade Binance USD-M Futures. BTC MVRV fixed 0/7 and
 four-year P5/P95 share one signal-only service and send their own indicator
 updates. Pre-NY ETH is retired from live. Research copies remain in

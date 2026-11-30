@@ -44,7 +44,7 @@ class QuietFuturesExecutor(BurstFuturesExecutor):
     """Bind Quiet's entry sizing, distance cap and RM-E to the shared lifecycle."""
 
     def entry_risk_fraction(self, intention):
-        return BASE_RISK * risk_multiplier(intention["confirmation_mechanisms"])
+        return BASE_RISK * (Decimal(1) if self.c["symbol"] == "ETHUSDC" else risk_multiplier(intention["confirmation_mechanisms"]))
 
     def quote(self, now_ms):
         quote = super().quote(now_ms)
@@ -105,12 +105,12 @@ class QuietBreakout(NativeBurst):
             risk_management=cls.RISK_MANAGEMENT, risk_exit_hours=cls.HOLD_HOURS,
             one_entry_per_utc_day=True, require_volume_p75=True,
             entry_filter="risk_p85" if cls.RISK_P85 else "path_p5",
-            initiative_risk_multiplier=float(INITIATIVE_MULTIPLIER),
+            initiative_risk_multiplier=1.0 if cls.SYMBOL == "ETHUSDC" else float(INITIATIVE_MULTIPLIER),
         )
         if cls.RISK_P85:
             config["additional_path_filter"] = "path_p5"
         if cls.POSITION_ADDITION:
-            config.update(pyramid_add=True, pyramid_balance="lock_1r")
+            config.update(pyramid_add=False, pyramid_balance="lock_1r")
         return config
 
     @classmethod
@@ -210,7 +210,7 @@ class QuietBreakout(NativeBurst):
             history + [dict(efficiency=efficiency, distance=distance)])[-HISTORY_SIZE:])
         self.put("quiet_last_confirmation_ms", eligible)
         mechanisms = signal["confirmation_mechanisms"]
-        risk_fraction = float(BASE_RISK * risk_multiplier(mechanisms))
+        risk_fraction = float(BASE_RISK * (Decimal(1) if self.SYMBOL == "ETHUSDC" else risk_multiplier(mechanisms)))
         passed = (p5 is None or efficiency >= p5) and (p85 is None or distance <= p85)
         identity = signal["sample_id"]
         self.store.audit("confirmation_filters", dict(

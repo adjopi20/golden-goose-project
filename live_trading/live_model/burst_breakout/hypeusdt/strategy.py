@@ -15,5 +15,5 @@ class Strategy(BurstPackage):
     RISK_MANAGEMENT = "rm-e"
     PATH_FILTER = ('path_p1', 0.01)
     BASE_RISK = Decimal("0.01")
-    POSITION_SIZING = "initiative_1p5_add_at_2r"
+    POSITION_SIZING = "initiative_1p5"
     EXECUTOR = SelectedBurstAdditionExecutor

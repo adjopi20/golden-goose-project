@@ -78,3 +78,9 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Operasi: gunakan overlay image gabungan `portfolio-image.override.json` di direktori rilis VPS bersama overlay sebelumnya. Image sebelum rollout `fae5d24` tersedia untuk rollback sesuai runbook.
 - Terbuka: observasi lifecycle order berikutnya sebagai bukti produksi tambahan. Tidak ada order uji, perubahan strategi, deployment MVRV, atau cutover private stream.
 - Lanjut: mulai chat lintas AI dari `HANDOFF.md` di branch handoff dan cocokkan status image di VPS sebelum tindakan operasional.
+
+### 2026-11-30 — Codex — live policy and review — berjalan
+- Scope: disable new ADD, fix ETH risk to 1%, verify production audit retrieval, capture replay configuration.
+- Branch: codex/live-policy-review, based on deployed f81a18e plus handoff.
+- Evidence: seven production journals exported read-only. 57 Quiet offline cases passed, including legacy ADD recovery.
+- Pending: full conformance, source publication, Linux build and rollout; replay waits for November feed/warmup.

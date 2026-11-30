@@ -6,6 +6,6 @@
   "require_volume_p75": true,
   "one_entry_per_utc_day": true,
   "entry_filter": "risk_p85",
-  "initiative_risk_multiplier": 1.5,
+  "initiative_risk_multiplier": 1.0,
   "additional_path_filter": "path_p5"
 }

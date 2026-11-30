@@ -1,0 +1,430 @@
+{
+  "schema": "live_performance_review_v1",
+  "captured_utc": "2026-11-30T03:57:36.233650+00:00",
+  "production_image_revision": "f81a18e6a3ca9f914487e400be7d7dc4777361de",
+  "snapshot_sha256": "fd91036d84c0932a3ba60e46d556de19f66f1cbc2b0a50c7caa96104e49d675d",
+  "models": {
+    "burst_hypeusdt_16h_f_p1_initiative_add": {
+      "group": "burst",
+      "config": {
+        "mode": "profile_burst",
+        "setup_variant": "b",
+        "lookback_hours": 16,
+        "flow_entry_confirmation": true,
+        "flow_timeframes": "3m_12m",
+        "flow_interpretation": "static",
+        "entry_gate": false,
+        "one_entry_per_utc_day": true,
+        "risk_management": "rm-e",
+        "risk_exit_hours": 48,
+        "entry_filter": "path_p1",
+        "position_sizing": "initiative_1p5_add_at_2r"
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "burst_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "HYPEUSDT",
+        "contract": "BURST-HYPEUSDT-16H-B-3M12M-RME48-P1-LIVE-002",
+        "allocation_id": "burst_hypeusdt_16h_f_p1_initiative_add",
+        "journal": "burst_hypeusdt_16h_f_p1_initiative_add.sqlite",
+        "risk_fraction": 0.01,
+        "notional_equity_cap": 5,
+        "quantity_unit": "HYPE",
+        "pnl_unit": "USDT",
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "a851d9df0527ed8bee238213c872ed0b6daa3f43846ed7522d0471532616e87b",
+        "dependencies": {
+          "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
+        },
+        "model_config": {
+          "mode": "profile_burst",
+          "setup_variant": "b",
+          "flow_entry_confirmation": true,
+          "flow_timeframes": "3m_12m",
+          "flow_interpretation": "static",
+          "entry_gate": false,
+          "one_entry_per_utc_day": true,
+          "risk_exit_hours": 48,
+          "entry_filter": "path_p1",
+          "lookback_hours": 16,
+          "risk_management": "rm-e",
+          "position_sizing": "initiative_1p5_add_at_2r"
+        },
+        "source_run": "model_development/models/burst_breakout/runs/burst_live_candidate_validation_20261111_181027_926988/HYPEUSDT/HYPEUSDT_0634d250eab772f2",
+        "tags": [
+          "Initiative Without Exhaustion - 1.5x Entry Risk",
+          "Protected Scale-In - +2R Trigger - Up to 80%"
+        ],
+        "futures_capabilities": {
+          "burst_hypeusdt_16h_f_p1_initiative_add": "market_add"
+        }
+      },
+      "strategy_sha256": "a851d9df0527ed8bee238213c872ed0b6daa3f43846ed7522d0471532616e87b"
+    },
+    "burst_injusdt_24h_f_p15_initiative": {
+      "group": "burst",
+      "config": {
+        "mode": "profile_burst",
+        "setup_variant": "b",
+        "lookback_hours": 24,
+        "flow_entry_confirmation": true,
+        "flow_timeframes": "5m_10m",
+        "flow_interpretation": "static",
+        "entry_gate": false,
+        "one_entry_per_utc_day": true,
+        "risk_management": "rm-e",
+        "risk_exit_hours": 48,
+        "entry_filter": "path_p15",
+        "position_sizing": "initiative_1p5"
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "burst_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "INJUSDT",
+        "contract": "BURST-INJUSDT-24H-B-5M10M-RME48-P15-LIVE-002",
+        "allocation_id": "burst_injusdt_24h_f_p15_initiative",
+        "journal": "burst_injusdt_24h_f_p15_initiative.sqlite",
+        "risk_fraction": 0.009,
+        "notional_equity_cap": 5,
+        "quantity_unit": "INJ",
+        "pnl_unit": "USDT",
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "c50db8f10161a576325836909ad8c61a442db231f298c54dd64c15b37bc00c6d",
+        "dependencies": {
+          "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
+        },
+        "model_config": {
+          "position_sizing": "initiative_1p5",
+          "mode": "profile_burst",
+          "setup_variant": "b",
+          "flow_entry_confirmation": true,
+          "flow_interpretation": "static",
+          "entry_gate": false,
+          "one_entry_per_utc_day": true,
+          "lookback_hours": 24,
+          "flow_timeframes": "5m_10m",
+          "risk_management": "rm-e",
+          "risk_exit_hours": 48,
+          "entry_filter": "path_p15"
+        },
+        "source_run": "model_development/models/burst_breakout/runs/inj_sizing_under_20_20261111_175254_586740/initiative_1p5/INJUSDT_68ca85ae840a291d",
+        "tags": [
+          "Initiative Without Exhaustion - 1.5x Entry Risk",
+          "Single Entry - No Scale-In"
+        ],
+        "futures_capabilities": {
+          "burst_injusdt_24h_f_p15_initiative": "market"
+        }
+      },
+      "strategy_sha256": "c50db8f10161a576325836909ad8c61a442db231f298c54dd64c15b37bc00c6d"
+    },
+    "burst_uniusdc_12h_f_p10_initiative": {
+      "group": "burst",
+      "config": {
+        "mode": "profile_burst",
+        "setup_variant": "b",
+        "lookback_hours": 12,
+        "flow_entry_confirmation": true,
+        "flow_timeframes": "1m_5m",
+        "flow_interpretation": "static",
+        "entry_gate": false,
+        "one_entry_per_utc_day": true,
+        "risk_management": "rm-c",
+        "risk_exit_hours": 48,
+        "entry_filter": "path_p10",
+        "position_sizing": "initiative_1p5"
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "burst_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "UNIUSDC",
+        "contract": "BURST-UNIUSDC-12H-B-1M5M-RMA48-P10-LIVE-002",
+        "allocation_id": "burst_uniusdc_12h_f_p10_initiative",
+        "journal": "burst_uniusdc_12h_f_p10_initiative.sqlite",
+        "risk_fraction": 0.01,
+        "notional_equity_cap": 5,
+        "quantity_unit": "UNI",
+        "pnl_unit": "USDC",
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "c93c5c6370c596874a446748c0f4108682480391fe382f71571665e07352c4a8",
+        "dependencies": {
+          "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
+        },
+        "model_config": {
+          "position_sizing": "initiative_1p5",
+          "mode": "profile_burst",
+          "setup_variant": "b",
+          "flow_entry_confirmation": true,
+          "flow_interpretation": "static",
+          "entry_gate": false,
+          "one_entry_per_utc_day": true,
+          "lookback_hours": 12,
+          "flow_timeframes": "1m_5m",
+          "risk_management": "rm-c",
+          "risk_exit_hours": 48,
+          "entry_filter": "path_p10"
+        },
+        "source_run": "model_development/models/burst_breakout/runs/uni_inj_full_sizing_20261111_172001_521902/UNIUSDC/UNIUSDC_e704d5889a86a49f",
+        "tags": [
+          "Initiative Without Exhaustion - 1.5x Entry Risk",
+          "Single Entry - No Scale-In"
+        ],
+        "futures_capabilities": {
+          "burst_uniusdc_12h_f_p10_initiative": "market"
+        }
+      },
+      "strategy_sha256": "c93c5c6370c596874a446748c0f4108682480391fe382f71571665e07352c4a8"
+    },
+    "quiet_breakout_stable": {
+      "group": "quiet-core",
+      "config": {
+        "lookback_hours": 24,
+        "flow_timeframes": "3m_12m",
+        "risk_management": "rm-e",
+        "risk_exit_hours": 48,
+        "one_entry_per_utc_day": true,
+        "require_volume_p75": true,
+        "entry_filter": "path_p5",
+        "initiative_risk_multiplier": 1.5
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "quiet_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "HYPEUSDT",
+        "quantity_unit": "HYPE",
+        "pnl_unit": "USDT",
+        "risk_fraction": 0.01,
+        "notional_equity_cap": 5,
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+        "dependencies": {
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
+        },
+        "model_files": {
+          "stable/model_config.json": "7abe1f48ed8a1de45a4a5b7bcc4ab7e369b2f39203696e3af910ec73cc41bc80",
+          "tail_dependent/model_config.json": "bd46416b6c10ee79e2f9274227407560aa7302b980d31358e65a2b2402df2b0b"
+        },
+        "futures_capabilities": {
+          "quiet_breakout_stable": "market",
+          "quiet_breakout_tail_dependent_position_addition": "market_add"
+        }
+      },
+      "strategy_sha256": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c"
+    },
+    "quiet_breakout_ethusdc_stable": {
+      "group": "quiet-core",
+      "config": {
+        "lookback_hours": 24,
+        "flow_timeframes": "3m_12m",
+        "risk_management": "rm-e",
+        "risk_exit_hours": 24,
+        "one_entry_per_utc_day": true,
+        "require_volume_p75": true,
+        "entry_filter": "risk_p85",
+        "initiative_risk_multiplier": 1.5,
+        "additional_path_filter": "path_p5"
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "quiet_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "ETHUSDC",
+        "quantity_unit": "ETH",
+        "pnl_unit": "USDC",
+        "risk_fraction": 0.01,
+        "notional_equity_cap": 5,
+        "contract": "QUIET-ETH-STABLE-P85-P5-INIT15-RME24-LIVE-001",
+        "allocation_id": "quiet_breakout_ethusdc_stable",
+        "journal": "quiet_breakout_ethusdc_stable.sqlite",
+        "source_run": "model_development/models/quiet_breakout/runs/ethusdc_combined_v01_p85_after/run.json",
+        "source_run_sha256": "1b869cc3ee8918f5a8f3a110bf84df9fab7ceef27f69c43a6390fea7a38c9d9d",
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "d2eda25407de44b5b87c03a436d659d0d5ddbeba9ec9a77b6273931ee60a5b92",
+        "dependencies": {
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
+        },
+        "model_files": {
+          "model_config.json": "089e3e033720e67fa13faa6b9d7f285671aca46d0647e65e6dc4fe39012dc74c"
+        },
+        "tags": [
+          "stabil"
+        ],
+        "futures_capabilities": {
+          "quiet_breakout_ethusdc_stable": "market"
+        }
+      },
+      "strategy_sha256": "d2eda25407de44b5b87c03a436d659d0d5ddbeba9ec9a77b6273931ee60a5b92"
+    },
+    "quiet_breakout_uniusdc_stable_position_addition": {
+      "group": "quiet-core",
+      "config": {
+        "lookback_hours": 16,
+        "flow_timeframes": "1m_5m",
+        "risk_management": "rm-e",
+        "risk_exit_hours": 48,
+        "one_entry_per_utc_day": true,
+        "require_volume_p75": true,
+        "entry_filter": "risk_p85",
+        "initiative_risk_multiplier": 1.5,
+        "additional_path_filter": "path_p5",
+        "pyramid_add": true,
+        "pyramid_balance": "lock_1r"
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "quiet_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "UNIUSDC",
+        "quantity_unit": "UNI",
+        "pnl_unit": "USDC",
+        "risk_fraction": 0.01,
+        "notional_equity_cap": 5,
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "d3810c431a7517d095eff15f9b5855cda6480eabaab49ee36c55e540787fcf09",
+        "dependencies": {
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3",
+          "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c"
+        },
+        "model_files": {
+          "model_config.json": "af0064c47260a1708c4b181efe333cbb3f490b557285e0e2a858a6126caf8751"
+        },
+        "futures_capabilities": {
+          "quiet_breakout_uniusdc_stable_position_addition": "market_add"
+        }
+      },
+      "strategy_sha256": "d3810c431a7517d095eff15f9b5855cda6480eabaab49ee36c55e540787fcf09"
+    },
+    "quiet_breakout_tail_dependent_position_addition": {
+      "group": "quiet-tail",
+      "config": {
+        "lookback_hours": 16,
+        "flow_timeframes": "3m_12m",
+        "risk_management": "rm-a",
+        "risk_exit_hours": 48,
+        "one_entry_per_utc_day": true,
+        "require_volume_p75": true,
+        "entry_filter": "risk_p85",
+        "initiative_risk_multiplier": 1.5,
+        "additional_path_filter": "path_p5",
+        "pyramid_add": true,
+        "pyramid_balance": "lock_1r"
+      },
+      "contract": {
+        "schema": "operational_model_package_v1",
+        "model": "quiet_breakout",
+        "status": "packaged_not_activated",
+        "venue": "binance",
+        "product": "linear_quote_margined",
+        "symbol": "HYPEUSDT",
+        "quantity_unit": "HYPE",
+        "pnl_unit": "USDT",
+        "risk_fraction": 0.01,
+        "notional_equity_cap": 5,
+        "engine_release": {
+          "path": "utils/engine/releases/shared_engine_20261129_v14.json",
+          "sha256": "f69fee231c3fa48c40cdd2b8e506cb8d927445204c5f9fc2c07bf8318430e63e"
+        },
+        "strategy_sha256": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c",
+        "dependencies": {
+          "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+          "live_trading/burst_runtime.py": "4a99ea6db26e517150dbdd4605f59a5f548de5d8583b61bc21640e67c800c149",
+          "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+          "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+          "live_trading/live_model/quiet_breakout/position_addition.py": "5353254449b05664e9cb1549b8ef7841e541db98c69fee71f406be8563b803b3"
+        },
+        "model_files": {
+          "stable/model_config.json": "7abe1f48ed8a1de45a4a5b7bcc4ab7e369b2f39203696e3af910ec73cc41bc80",
+          "tail_dependent/model_config.json": "bd46416b6c10ee79e2f9274227407560aa7302b980d31358e65a2b2402df2b0b"
+        },
+        "futures_capabilities": {
+          "quiet_breakout_stable": "market",
+          "quiet_breakout_tail_dependent_position_addition": "market_add"
+        }
+      },
+      "strategy_sha256": "5ffdd090e16bc94a2e2bfc2768b190a6989044e3f9246244f758ab7cfd97769c"
+    }
+  },
+  "runner": "model_development/phase_2/backtest.py",
+  "execution": {
+    "initial_equity_per_model": 100,
+    "risk_fraction": 0.01
+  },
+  "replay_status": "pending_market_data_and_warmup_state",
+  "limitations": [
+    "Configuration captured before policy change; earlier image intervals require their own source identity.",
+    "Venue quantity rules and admission need explicit comparison with Phase 2 support.",
+    "Chronological warmup/checkpoint must be obtained before asserting setup parity."
+  ]
+}
