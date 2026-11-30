@@ -286,3 +286,9 @@ Entri baru dicatat di [SESSION_LOG.md](docs/log/SESSION_LOG.md).
 - No code, state, service, market run or cache changed. Nothing pushed.
 - Next: use the contracts in the next session; add `quiet_breakout` catalogue
   when UI/model-dev work reaches it.
+
+## Live policy update — 2026-11-30
+Production now runs a219bc1, shared engine v15, from codex/live-policy-review.
+New ADD is disabled; Quiet ETH is fixed at 1% current-equity price-to-stop risk.
+See latest SESSION_LOG entry for explicit configuration transition and rollback bindings.
+Seven workers were healthy after rollout; actual historical replay awaits feed/warmup inputs.

@@ -84,3 +84,13 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Branch: codex/live-policy-review, based on deployed f81a18e plus handoff.
 - Evidence: seven production journals exported read-only. 57 Quiet offline cases passed, including legacy ADD recovery.
 - Pending: full conformance, source publication, Linux build and rollout; replay waits for November feed/warmup.
+
+### 2026-11-30 — Codex — live policy and review — selesai dengan replay tertunda
+- Release: codex/live-policy-review a219bc19e7459a8aff45b4a3e5f3efb8a0da8573, engine v15, published to GitHub.
+- Verified: Linux Docker build 178 offline tests passed. Seven workers healthy, zero restarts and recent cycle errors after rollout.
+- Production: new ADD disabled; ETH fixed 1% price-to-stop risk. Existing ADD lifecycle retained.
+- Audit: seven journals exported to documentation workspace output/live-setup-audit-20261130.json. ETH has 399 hourly and 163 flow assessments.
+- Canary initially rejected changed model config hash; rolled back before explicit transition. Rehearsed seven DB copies offline, stopped workers, verified no active sessions/pending ADD, updated four config hashes with configuration_policy_changed audit events.
+- Backup/rollback: /home/adjopi20/reports/live-policy-backup-a219bc1 plus old/new config receipts. Old image f81a18e requires restoring matching old configuration hashes while workers stopped.
+- Runtime overlay: /home/adjopi20/gg-live-policy-a219bc1/portfolio-image.override.json, appended to existing base/private overlays.
+- Review: live_performance_review contains pinned pre-change configuration. Actual replay pending November feed and chronological warmup state.
