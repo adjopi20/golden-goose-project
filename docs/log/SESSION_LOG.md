@@ -69,3 +69,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Bukti: 62 entry cocok dengan arah, kuantitas dan jendela intent. Atribusi 8 ADD sesudah komisi negatif dengan harga exit tetap. Backtest ETH terpin dan ledger enam trade dibandingkan dalam R.
 - Terbuka: paritas setup dan exit bergantung pada replay data pasar periode live dengan konfigurasi produksi.
 - Lanjut: pasangkan sinyal live dan replay untuk menilai kontribusi filter, aturan admission, dan price path sebelum keputusan pensiun.
+
+### 2026-11-30 10:21 WIB — Codex — audit/system — Rollout Futures dan handoff lintas AI — selesai
+- Tujuan & batas: publish patch yang disetujui, rollout tujuh worker, dan bagikan aturan lintas AI lewat GitHub.
+- Posisi: rilis `codex/futures-engine-conformance` commit `f81a18e`, engine v14. Handoff publikasi di `codex/shared-ai-handoff`.
+- Bukti: build Linux menjalankan 177 tes offline tanpa jaringan. Signed preflight Burst UNI lulus. Tujuh worker sehat, heartbeat segar, tanpa error worker atau order unresolved pada snapshot akhir.
+- Bukti: posisi HYPE Quiet Stable/Tail dan native stop cocok dengan jurnal sebelum dan sesudah switch. Mount, jurnal, mode armed, dan private-stream config tetap memakai konfigurasi existing.
+- Operasi: gunakan overlay image gabungan `portfolio-image.override.json` di direktori rilis VPS bersama overlay sebelumnya. Image sebelum rollout `fae5d24` tersedia untuk rollback sesuai runbook.
+- Terbuka: observasi lifecycle order berikutnya sebagai bukti produksi tambahan. Tidak ada order uji, perubahan strategi, deployment MVRV, atau cutover private stream.
+- Lanjut: mulai chat lintas AI dari `HANDOFF.md` di branch handoff dan cocokkan status image di VPS sebelum tindakan operasional.

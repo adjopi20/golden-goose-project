@@ -99,6 +99,13 @@ browser close, artifacts under `tmp/research_gui/<run_id>/`).
 
 ### 3.3 Live
 
+**Rollout Futures terbaru.** Pada verifikasi akhir, tujuh worker Burst dan Quiet
+menjalankan commit `f81a18e` dengan engine pin v14 dan mode normal `--armed`.
+Signed preflight Burst UNI lulus. Posisi terbuka dan native stop kedua worker
+HYPE Quiet cocok dengan jurnal sebelum dan sesudah pergantian. Lihat
+[catatan sesi](docs/log/SESSION_LOG.md) dan
+[runbook insiden](docs/operations/LIVE_EXECUTION_LESSONS.md).
+
 Seven Binance USD-M Futures workers, one worker + one journal per submodel, one
 symbol per account so each native close-position stop has a single owner:
 
