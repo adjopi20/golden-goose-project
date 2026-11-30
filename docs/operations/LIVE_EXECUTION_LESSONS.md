@@ -55,6 +55,8 @@ raw account payloads and production journals never belong in this record.
 | Partial/delayed fill history | Keep quantity/price unresolved until evidence matches; defer new risk/admission within the original setup validity window. Preserve native protection, time exits and position reconciliation. Never invent price/quantity. |
 | Timeout/lost acknowledgement after order mutation | Preserve intent and client ID; query that ID plus fills/position. Never blindly resend POST or assume cancellation/rejection from absence alone. |
 | HTTP 429 / Binance -1003 | Treat as a shared IP request-budget problem, including other services/accounts. Design centralized budgeting, bounded retries/backoff respecting venue delay, and prioritized protection/exit reconciliation. A catch-and-retry loop is not a rate-limit fix. |
+| Local limiter storage failure before HTTP | Defer admission, record the SQLite code and wait time, and reconcile on the next cycle. Check the age of the last completed cycle. |
+| Limiter storage failure after HTTP | Keep the actual venue response, retry only the database write, and persist the pending counter/cooldown update before the client sends again. |
 | HTTP 418 / ban or non-retryable venue rejection | Respect the venue restriction/rejection; avoid request storms. Preserve structured status/code and confirmed protection; reconcile uncertain mutations. Do not retry every VenueError identically. |
 | KeyError/TypeError/schema defect | Capture safe diagnostic location/phase and an allowlisted field name; reproduce with saved sanitized data. A runtime retry is containment, not repair. |
 | Account identity, ownership or position mismatch | Block new exposure and alert; reconcile against broker state. Do not silently rewrite bindings or flatten an unexplained position. |
@@ -128,7 +130,7 @@ permanent block or expired setup. Test pending-intent outcomes as well as proces
 recovery before changing pause/retry policy. Do not silently extend validity or
 backdate entries. Better safe diagnostics are recommended, not yet implemented.
 
-## Separate unresolved issue: shared-IP request exhaustion
+## Historical symptoms: shared-IP request exhaustion
 
 Worker heartbeat/order logs show HTTP 429, Binance -1003, with a reported IP limit
 of 2400 requests/minute. Multiple active workers and audit/collector services share
