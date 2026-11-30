@@ -61,3 +61,20 @@ provenance, alerts recovering and eligibility for the next lifecycle. Then
 repeat for the second lane and observe several cycles before normal admission.
 Rollback swaps to the prior exact image with the same config and journal.
 Preserve the additive table and already committed accounting during rollback.
+
+## Rollout result — 2026-11-30
+
+The exact published commit `3e72ed8` built on the VPS with 211 offline
+conformance tests passing. Consistent copies of both production journals
+reconciled in isolated rehearsal with signed reads: Stable adopted one external
+fill and Tail adopted two. Each copy closed without touching the live journal.
+
+Stable and then Tail were switched with one writer per journal, first under
+`--manage-only`. Each production journal closed once and recorded
+`external_close_reconciled`, `trade_closed`, and the expected provenance.
+SQLite integrity checks passed. Signed venue checks showed both accounts flat
+with no standard or algo orders. After healthy heartbeats and cleared worker
+errors, normal admission was restored one worker at a time. Both run v16 with
+their original journal and account. The other five Futures workers remain on
+v15. No test order was sent; actual future order lifecycle remains subject to
+ordinary production monitoring.

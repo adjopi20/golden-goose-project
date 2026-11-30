@@ -99,11 +99,16 @@ browser close, artifacts under `tmp/research_gui/<run_id>/`).
 
 ### 3.3 Live
 
-The v16 candidate for two stale HYPE lifecycles is tracked in the
+The two HYPE Quiet workers now run commit `3e72ed8` with shared engine v16,
+normal `--armed` admission, and their original journals. Both stale lifecycles
+closed from verified external fills (Stable 1, Tail 2); neither has an open
+native position or order. The other five Futures workers remain on `a219bc1`
+(v15). All seven were healthy with fresh heartbeat and no unresolved order at
+the 2026-11-30 rollout check. See the
 [session log](docs/log/SESSION_LOG.md) and
 [reconciliation decision](docs/decisions/2026-11-30-external-close-reconciliation.md).
-Production continues on v15 pending final approval. The top of
-[AGENTS.md](AGENTS.md) defines the laptop-only application source boundary.
+The top of [AGENTS.md](AGENTS.md) defines the laptop-only application source
+boundary.
 
 **Rollout Futures terbaru.** Pada verifikasi akhir, tujuh worker Burst dan Quiet
 menjalankan commit `f81a18e` dengan engine pin v14 dan mode normal `--armed`.
@@ -294,7 +299,9 @@ Entri baru dicatat di [SESSION_LOG.md](docs/log/SESSION_LOG.md).
   when UI/model-dev work reaches it.
 
 ## Live policy update — 2026-11-30
-Production now runs a219bc1, shared engine v15, from codex/live-policy-review.
+Five production Futures workers run a219bc1, shared engine v15, from
+codex/live-policy-review. HYPE Quiet Stable and Tail run 3e72ed8, engine v16,
+from codex/external-close-reconciliation.
 New ADD is disabled; Quiet ETH is fixed at 1% current-equity price-to-stop risk.
 See latest SESSION_LOG entry for explicit configuration transition and rollback bindings.
 Seven workers were healthy after rollout; actual historical replay awaits feed/warmup inputs.

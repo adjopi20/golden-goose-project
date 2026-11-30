@@ -102,3 +102,13 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Hasil: adoption atomik dengan bukti REST, provenance external/unclassified, validasi income dan wallet snapshots. Aturan host ada di bagian atas AGENTS.md.
 - Verifikasi: 259 tes Windows lulus, 1 tes loopback dicakup oleh gate Docker Linux (211 lulus, cache dependensi lokal dengan versi pin yang sama). Detail canary dan rollback di keputusan external-close.
 - Terbuka: persetujuan final, build exact commit untuk produksi, signed preflight dan rehearsal backup, lalu canary satu writer per akun/simbol.
+
+### 2026-11-30 16:49 WIB — Codex — external-close production rollout — selesai
+
+- Source: `codex/external-close-reconciliation` commit `3e72ed8139a6f14651d1cc23e9312553eb5364dc`; exact-commit image built on VPS, 211 Linux offline conformance tests passed.
+- Rehearsal on consistent journal backups: HYPE Quiet Stable adopted 1 external fill; Tail adopted 2; both copies CLOSED.
+- Production: Stable then Tail switched singly to v16 under `--manage-only`, then normal `--armed` admission restored singly. Original account journals and mounts retained; no test order.
+- Evidence: both journals CLOSED, provenance 1/2, `external_close_reconciled` and `trade_closed` recorded, SQLite integrity OK; signed venue reads flat with zero standard/algo orders.
+- Final check: all seven Futures workers healthy, fresh heartbeat, no worker error or unresolved order. HYPE Quiet pair on v16; other five remain on v15.
+- Overlay/config: `/home/adjopi20/gg-external-close-3e72ed8/`; backup copies: `/home/adjopi20/rehearsal-external-3e72ed8/`. No production SQLite edit or credential transfer.
+- Remaining limit: external cause stays `unclassified`; next natural live order lifecycle has not been exercised by this rollout.
