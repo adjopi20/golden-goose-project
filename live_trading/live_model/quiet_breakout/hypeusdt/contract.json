@@ -10,15 +10,15 @@
   "risk_fraction": 0.01,
   "notional_equity_cap": 5,
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261130_v15.json",
-    "sha256": "0eb5427243ff32ff83de49cc6f50d33dcbad790ade3099fc7a71b178191e87c1"
+    "path": "utils/engine/releases/shared_engine_20261130_v16.json",
+    "sha256": "f886f51e39b8d7bcf70ff139944cd3277602e464277a8027d6a9a0919fdca78f"
   },
   "strategy_sha256": "9e855a61b050656c864ff924eb7c2e4747e6ef8f6a13b3652613dbf8e82013b4",
   "dependencies": {
     "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
-    "live_trading/burst_runtime.py": "2116378661b10a5a291a0bceeb733d0ffd1a3c79a0d339f0acd2392be637d421",
+    "live_trading/burst_runtime.py": "8b08ec63f257877ddc53a344481bcefc6063e7dabaa74f7a399850e462fb2c90",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
-    "utils/engine/execution/burst_futures.py": "3750d40bb2b35434115ac1e8c75fd9f0f3309332f37c77237970137f356e3d20",
+    "utils/engine/execution/burst_futures.py": "80e07b976fb42269995f548c08e8be837327adc9bfa40b534bd1a09260057bf4",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
     "live_trading/live_model/quiet_breakout/position_addition.py": "cfdbb766cb7128cb966a504e55d539884d3dd4dcb75602a00ec72a2b98f5488a"
   },

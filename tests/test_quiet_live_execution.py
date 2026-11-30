@@ -725,9 +725,10 @@ def test_add_margin_uses_weighted_fills_and_defers_incomplete_history(tmp_path, 
 
 
 # The same offline lifecycle contract applies automatically to new portfolio entries.
+@pytest.mark.parametrize("external", [False, True], ids=["time-exit", "external-close"])
 @pytest.mark.parametrize("model_id", tuple(portfolio_models()))
 @pytest.mark.parametrize("direction", ["long", "short"])
-def test_registered_futures_conformance(tmp_path, monkeypatch, model_id, direction):
+def test_registered_futures_conformance(tmp_path, monkeypatch, model_id, direction, external):
     from contextlib import closing
     from live_trading.burst_runtime import portfolio_models, verify_futures_portfolio
 
@@ -791,13 +792,27 @@ def test_registered_futures_conformance(tmp_path, monkeypatch, model_id, directi
                        agg_trade_id=10, price=float(1000+one*50))))
         executor.cycle(clock[0], new_entries_ok=False)
         assert json.loads(store.active()["plan"])["risk_lock_r"] >= 1
-        clock[0] = lane.clock = plan["force_exit_ms"]
+        if external:
+            import hashlib
+            from test_burst_live_execution import add_external_receipts, install_external_history
+            from utils.engine.execution.burst_futures import CoordinatedBurstAccount
+
+            venue.account_uid = lambda: 12345
+            store.set_meta("portfolio_account_uid", hashlib.sha256(b"12345").hexdigest())
+            CoordinatedBurstAccount(executor, {model.SYMBOL: (path, config)}, group=group)
+            clock[0] = lane.clock = NOW + 2000
+            add_external_receipts(lane, clock[0], direction)
+            install_external_history(venue, lane, monkeypatch)
+        else:
+            clock[0] = lane.clock = plan["force_exit_ms"]
         executor.cycle(clock[0], new_entries_ok=False)
         executor.cycle(clock[0], new_entries_ok=False)
-        assert not store.active()
-        assert not lane.position and lane.stop_at_close == [True]
-        assert [role for role, _ in lane.posts].count("CLOSE") == 1
+        assert not store.active() and not lane.position
+        assert lane.stop_at_close == ([] if external else [True])
+        assert [role for role, _ in lane.posts].count("CLOSE") == (0 if external else 1)
         assert [role for role, _ in lane.posts].count("ENTRY") == 1
+        assert store.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0] == (2 if external else 0)
+
 
 
 @pytest.mark.parametrize(("fills", "average"), [

@@ -1,3 +1,20 @@
+## Production server boundary — highest precedence
+
+This rule applies to production hosts. Application source development takes
+place on the user's local laptop, the sole upstream. On a production host,
+inspect runtime, diagnose incidents read-only, perform explicitly requested
+infrastructure administration, and deploy or roll back an approved exact commit
+created, tested and pushed from the laptop.
+
+Never create an application worktree, edit source, create a code commit, or
+publish server-authored code on production. A request to fix an application
+bug is not permission to implement it there. For an application bug diagnosed
+on production, deliver the evidence, design, invariants, migration, acceptance
+criteria, tests, and a self-contained prompt for a separate laptop coding session.
+
+Delivery: laptop → local tests → GitHub push → exact-commit build → approved
+production rollout. See the [host-only rule and installation instructions](docs/operations/PRODUCTION_HOST_BOUNDARY.md).
+
 ## Handoff dan pemulihan sesi — 2026-11-29
 
 Baca [bagian awal HANDOFF.md](HANDOFF.md#0-mulai-atau-lanjutkan-sesi), bagian

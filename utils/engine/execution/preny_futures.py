@@ -17,6 +17,11 @@ STATES = TERMINAL | {'NEW', 'PARTIALLY_FILLED', 'TRIGGERING', 'TRIGGERED'}
 NY = ZoneInfo('America/New_York')
 
 
+class ExternalReconciliationError(ValueError):
+    # Messages are fixed local codes, never venue-provided text.
+    pass
+
+
 def millis(day, hour, minute=0):
     return int(datetime.combine(day, clock(hour, minute), NY).timestamp() * 1000)
 
@@ -356,6 +361,152 @@ class FuturesExecutor:
         if sampled is not None:
             sampled.add(query)  # Same native revision only, until the end of this cycle.
 
+    def _external_history(self, path, start, end, **params):
+        # A full page is ambiguous. Bisect inclusive windows without overlap.
+        pending = [(left, min(left + 604_799_999, end))
+                   for left in range(start, end + 1, 604_800_000)]
+        requests_left = 32
+        while pending:
+            if not requests_left:
+                raise ExternalReconciliationError("external_history_request_limit")
+            requests_left -= 1
+            left, right = pending.pop()
+            rows = self.v.read(path, symbol=self.symbol, startTime=left, endTime=right, limit=1000, **params)
+            if not isinstance(rows, list) or len(rows) > 1000 or any(
+                not isinstance(row, dict) or type(row.get("time")) is not int
+                or not left <= row["time"] <= right for row in rows
+            ):
+                raise ExternalReconciliationError("external_history_invalid_page")
+            if len(rows) < 1000:
+                yield from rows
+                continue
+            if left == right:
+                raise ExternalReconciliationError("external_history_saturated")
+            middle = (left + right) // 2
+            pending.extend(((left, middle), (middle + 1, right)))
+
+    def _external_flat(self):
+        rows = self.v.read("/fapi/v3/positionRisk", symbol=self.symbol)
+        if not isinstance(rows, list) or len(rows) > 1 or any(
+            (row.get("symbol"), row.get("positionSide")) != (self.symbol, "BOTH")
+            or number(row["positionAmt"], signed=True) for row in rows
+        ):
+            raise ExternalReconciliationError("external_position_not_flat")
+        for endpoint in ("openOrders", "openAlgoOrders"):
+            rows = self.v.read("/fapi/v1/" + endpoint, symbol=self.symbol)
+            if not isinstance(rows, list) or rows:
+                raise ExternalReconciliationError("external_open_symbol_orders")
+
+    def _reconcile_external_flattening(self, session, now_ms, orders):
+        if any(row["cancel_pending"] or row["error"]
+               or row["state"] not in TERMINAL | {"PREPARED"} for row in orders):
+            raise ExternalReconciliationError("external_known_order_unresolved")
+        self._external_flat()
+        config = self.v.read("/fapi/v1/accountConfig")
+        if (not isinstance(config, dict) or config.get("dualSidePosition") is not False
+                or config.get("multiAssetsMargin") is not False):
+            raise ExternalReconciliationError("external_position_mode_mismatch")
+        uid = self.s.meta("portfolio_account_uid")
+        if uid is None:
+            raise ExternalReconciliationError("external_account_identity_unverified")
+        if hashlib.sha256(str(self.v.account_uid()).encode()).hexdigest() != uid:
+            raise ExternalReconciliationError("external_account_identity_mismatch")
+        stamp = int(time.time() * 1000) + self.v.offset
+        end = min(now_ms + self.v.offset, stamp)
+        key = session["session"]
+        known = {r["id"]: r["payload"] for r in self.s.db.execute(
+            "SELECT id,payload FROM fills WHERE session_id=?", (key,))}
+        anchor = min((json.loads(payload)["time"], int(identity.rsplit(":", 1)[1]))
+                     for identity, payload in known.items())
+        asset = getattr(self.s, "asset", "USDC")
+        owned = set()
+        for row in self.s.db.execute("SELECT role,response FROM orders WHERE response IS NOT NULL"):
+            native = json.loads(row["response"])
+            oid = native.get("actualOrderId" if row["role"] == "STOP" else "orderId")
+            if oid:
+                owned.add(str(oid))
+
+        evidence = {}
+        for trade in self._external_history("/fapi/v1/userTrades", anchor[0], end):
+            if ((trade.get("symbol"), trade.get("positionSide"), trade.get("commissionAsset"))
+                    != (self.symbol, "BOTH", asset)
+                    or trade.get("side") not in ("BUY", "SELL") or type(trade.get("maker")) is not bool
+                    or any(type(trade.get(k)) is not int or not 0 < trade[k] < 2**63 for k in ("id", "orderId"))):
+                raise ExternalReconciliationError("external_receipt_schema")
+            identity = f"{self.symbol}:{trade['id']}"
+            if identity in evidence:
+                raise ExternalReconciliationError("external_duplicate_receipt")
+            encoded = canonical_json(trade)
+            old = self.s.db.execute("SELECT payload,session_id FROM fills WHERE id=?", (identity,)).fetchone()
+            if old and (old["session_id"] != key or old["payload"] != encoded):
+                raise ExternalReconciliationError("external_conflicting_receipt")
+            native_id = str(trade["orderId"])
+            if not old and native_id in owned:
+                raise ExternalReconciliationError("external_order_owned_by_engine")
+            qty, price = positive(trade["qty"]), positive(trade["price"])
+            pnl, fee = number(trade["realizedPnl"], signed=True), number(trade["commission"], signed=True)
+            if (trade["time"], trade["id"]) < anchor:
+                raise ExternalReconciliationError("external_before_lifecycle")
+            evidence[identity] = (trade, encoded, qty, price, pnl, fee)
+        if not known.keys() <= evidence.keys():
+            raise ExternalReconciliationError("external_history_missing_known_fills")
+
+        net = Decimal(0)
+        candidates = []
+        ordered = sorted(evidence.items(), key=lambda item: (item[1][0]["time"], item[1][0]["id"]))
+        direction = 1 if json.loads(session["intention"])["direction"] == "long" else -1
+        for index, (identity, receipt) in enumerate(ordered):
+            trade, _, qty, _, _, _ = receipt
+            net += qty if trade["side"] == "BUY" else -qty
+            if index < len(ordered) - 1 and net * direction <= 0:
+                raise ExternalReconciliationError("external_ambiguous_lifecycle_boundary")
+            if identity not in known:
+                candidates.append((identity, receipt))
+        if not candidates or net or ordered[-1][0] in known:
+            raise ExternalReconciliationError("external_fills_do_not_balance_lifecycle")
+
+        # Compare the entire lifecycle to income so omitted net-zero trades can
+        # still be detected through their realized P&L or trading commissions.
+        for kind, slot, sign in (("REALIZED_PNL", 4, 1), ("COMMISSION", 5, -1)):
+            expected = {str(r[0]["id"]): sign * r[slot] for r in evidence.values() if r[slot]}
+            actual = {}
+            for row in self._external_history("/fapi/v1/income", anchor[0], end, incomeType=kind):
+                identity = str(row.get("tradeId"))
+                income = number(row["income"], signed=True)
+                if ((row.get("symbol"), row.get("asset"), row.get("incomeType"))
+                        != (self.symbol, asset, kind) or identity in actual):
+                    raise ExternalReconciliationError("external_income_identity_conflict")
+                if income:
+                    actual[identity] = income
+            if actual != expected:
+                raise ExternalReconciliationError("external_income_does_not_match_fills")
+        wallet = self.wallet()[0]
+        balances = self.v.read("/fapi/v3/balance")
+        if number(one(balances, "asset", asset)["balance"], signed=True) != wallet:
+            raise ExternalReconciliationError("external_wallet_snapshot_mismatch")
+        self._external_flat()
+
+        with self.s.transaction():
+            before = self.s.equity(0)
+            for identity, (trade, encoded, qty, price, pnl, fee) in candidates:
+                self.s.db.execute("INSERT INTO fills VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (identity, str(trade["orderId"]), key, str(qty), str(price), str(pnl),
+                     str(fee), asset, int(trade["maker"]), encoded))
+                self.s.db.execute("INSERT INTO fill_provenance VALUES (?,?,?,?)",
+                                  (identity, "external", "unclassified", now_ms))
+            total = sum((r[4] - r[5] for _, r in candidates), Decimal(0))
+            if self.s.equity(0) != before + total:
+                raise ExternalReconciliationError("external_expected_equity_mismatch")
+            self.accounting(now_ms)
+            if self.wallet()[0] != wallet:
+                raise ExternalReconciliationError("external_wallet_changed")
+            self.s.db.execute("UPDATE orders SET state='CANCELED' WHERE session_id=? AND state='PREPARED'", (key,))
+            self.s.db.execute("DELETE FROM metadata WHERE key='external_reconciliation_pending'")
+            self.s.session_state(key, "CLOSED", "external_close_observed")
+            self.s.audit("external_close_reconciled", dict(
+                execution_origin="external", cause="unclassified",
+                fill_ids=[identity for identity, _ in candidates]))
+
     def accounting(self, now_ms):
         if self.s.meta('initial_wallet') is None: return
         # Overlap a day so delayed funding records are not lost behind a cursor.
@@ -410,16 +561,17 @@ class FuturesExecutor:
             return
         self.drive(self._market(session, 'CLOSE', abs(quantity), close=True, suffix=str(len(previous))))
 
+    def _known_fill_balance(self, session):
+        balance = Decimal(0)
+        for row in self.s.db.execute("SELECT payload FROM fills WHERE session_id=?", (session["session"],)):
+            fill = json.loads(row[0])
+            balance += positive(fill["qty"]) * (1 if fill["side"] == "BUY" else -1)
+        return balance
+
     def _cleanup(self, session, now_ms):
-        clear = True
-        for row in self.s.db.execute('SELECT * FROM orders WHERE session_id=?', (session['session'],)).fetchall():
-            if row['state'] == 'PREPARED':
-                # A prepared exit was never sent and there is no position left.
-                with self.s.transaction(): self.s.db.execute("UPDATE orders SET state='CANCELED' WHERE client_id=?", (row['client_id'],))
-            else:
-                if not self.cancel(row): clear = False
-                self.sync_fills(self.s.db.execute('SELECT * FROM orders WHERE client_id=?', (row['client_id'],)).fetchone())
-        if not clear: return
+        orders = self.s.db.execute('SELECT * FROM orders WHERE session_id=?', (session['session'],)).fetchall()
+        for row in orders:
+            self.sync_fills(row)
         for row in self.s.db.execute('SELECT * FROM orders WHERE session_id=?', (session['session'],)):
             if not row['response']: continue
             native = json.loads(row['response'])
@@ -430,17 +582,40 @@ class FuturesExecutor:
                 if native.get('symbol') != self.symbol or native.get('side') != json.loads(row['params'])['side']:
                     raise ValueError('Conditional child-order attribution mismatch')
             expected = number(native['executedQty'])
-            found = sum((number(r[0]) for r in self.s.db.execute('SELECT quantity FROM fills WHERE order_id=?', (str(oid),))), Decimal(0))
+            found = sum((number(r[0]) for r in self.s.db.execute('SELECT quantity FROM fills WHERE order_id=? AND session_id=?', (str(oid), session['session']))), Decimal(0))
             if found != expected: raise ValueError('Native fills not complete yet; no closed-equity finalization')
-        signed = Decimal(0)
-        for r in self.s.db.execute('SELECT payload FROM fills WHERE session_id=?', (session['session'],)):
-            fill = json.loads(r[0]); signed += number(fill['qty']) * (1 if fill['side'] == 'BUY' else -1)
-        if signed: raise ValueError('Flat venue but unbalanced attributed fills; keep reconciliation pending')
+        if self._known_fill_balance(session):
+            if not self.v.armed or self.s.execution_mode != "live":
+                raise ValueError("unbalanced_attributed_fills")
+            try:
+                with background_reads():
+                    self._reconcile_external_flattening(session, now_ms, orders)
+            except (ExternalReconciliationError, RestDeferred, VenueError, PreflightError,
+                    ValueError, TypeError, KeyError, ArithmeticError) as error:
+                code = str(error) if isinstance(error, ExternalReconciliationError) else "external_evidence_unverified"
+                if self.s.meta("external_reconciliation_pending") != code:
+                    with self.s.transaction():
+                        self.s.set_meta("external_reconciliation_pending", code)
+                        self.s.audit("external_reconciliation_pending", dict(error_code=code))
+                raise
+            return
+        clear = True
+        for row in orders:
+            if not self.cancel(row):
+                clear = False
+            self.sync_fills(self.s.db.execute('SELECT * FROM orders WHERE client_id=?', (row['client_id'],)).fetchone())
+        if not clear:
+            return
+        if self._known_fill_balance(session):
+            raise ValueError("unbalanced_attributed_fills")
         self.accounting(now_ms)
         entered = self.s.db.execute("SELECT response FROM orders WHERE session_id=? AND role='ENTRY'", (session['session'],)).fetchone()
         filled = number(json.loads(entered[0])['executedQty']) if entered and entered[0] else Decimal(0)
+        current_reason = self.s.db.execute('SELECT reason FROM sessions WHERE session=?',
+                                           (session['session'],)).fetchone()[0]
         with self.s.transaction():
-            self.s.session_state(session['session'], 'CLOSED' if filled else 'SKIPPED', session['reason'] or ('entry_not_filled' if not filled else None))
+            self.s.session_state(session['session'], 'CLOSED' if filled else 'SKIPPED',
+                                 current_reason or ('entry_not_filled' if not filled else None))
 
     def cycle(self, now_ms, *, new_entries_ok=True):
         if self.v.armed and self.s.meta('key_hash'):

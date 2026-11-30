@@ -403,7 +403,7 @@ def verify_futures_portfolio(portfolio):
     from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
     from utils.model_registry import verify_model
 
-    approved = "utils/engine/releases/shared_engine_20261130_v15.json"
+    approved = "utils/engine/releases/shared_engine_20261130_v16.json"
     for model_id, (_, model, executor) in portfolio.items():
         contract = verify_model(sys.modules[model.__module__].__file__)
         capability = "market_add" if issubclass(executor, PositionAddition) else "market"

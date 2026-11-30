@@ -1,5 +1,25 @@
 # Live execution incident lessons
 
+## Incident 2026-11-30: external close left lifecycle active
+
+Two HYPEUSDT positions were closed outside their owning workers. Binance trade
+history contained exact opposite-side fills and the broker audit correctly
+classified them as `unattributed`, but execution synchronized only known order
+IDs. Venue position was flat while journal fills remained net long, so cleanup
+kept reconciliation pending and the monitor reported STOP_UNCONFIRMED,
+WORKER_ERROR and RECONCILIATION_STALE.
+
+Engine v16 adds bounded symbol trade-history reconciliation at flat cleanup.
+Unknown receipts are adopted only if they exactly balance the active lifecycle,
+do not belong to another lifecycle, and no regular or algo symbol order remains
+open. Their provenance is `external`; their cause stays `unclassified`. Normal
+P&L, fee, funding and trade-closure accounting then completes the lifecycle.
+Partial, conflicting, saturated or cross-session history still blocks closure.
+Regression covers long and short external closes and incomplete history. The
+Futures, Burst and Quiet offline suites pass 156 tests in the pinned production
+runtime. This implementation and verification do not by themselves constitute
+publication or deployment.
+
 This is the maintained incident-learning record for live-model work. Read it
 before creating or changing a live execution package. Keep strategy rules in
 model policy and execution/recovery mechanics in the shared engine. Credentials,
@@ -311,3 +331,21 @@ position, stop, pending orders and deadline before and after switching the
 single writer. Check that reconciliation advances and that no order is
 reposted before expanding. Keep a reviewed rollback path for the existing
 journal, including the old release's known precision limitation.
+
+## External close reconciliation — 2026-11-30
+
+Two HYPEUSDT journals stayed OPEN after the venue was flat. The audit captured
+the closing receipts as unattributed, while the engine queried only fills
+for its known native orders. The cause remains unclassified.
+
+Use bounded signed trade history and signed income, enforce ownership and
+exact quantity conservation, and adopt fill receipts, neutral provenance,
+funding and closure atomically. Require account identity, terminal known
+orders and zero open regular/algo orders. Preserve venue receipts unchanged.
+Keep failed or ambiguous reconciliation pending. For coordinated lanes, check
+strategy equity against verified flows and check signed wallet stability.
+
+Regression coverage includes both directions for all registered Futures
+variants, non-engine increases, multi-fill closure, missing/saturated pages,
+cross-lifecycle identity, unresolved orders, failed accounting and restart.
+Follow the [canary and rollback gate](../decisions/2026-11-30-external-close-reconciliation.md#rollout-gate).

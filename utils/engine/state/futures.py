@@ -40,6 +40,10 @@ class FuturesStore(StateStore):
                 CREATE TABLE IF NOT EXISTS fills(id TEXT PRIMARY KEY,order_id TEXT NOT NULL,session_id TEXT NOT NULL,
                   quantity TEXT NOT NULL,price TEXT NOT NULL,realized TEXT NOT NULL,commission TEXT NOT NULL,
                   commission_asset TEXT NOT NULL,maker INTEGER NOT NULL,payload TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS fill_provenance(fill_id TEXT PRIMARY KEY,
+                  execution_origin TEXT NOT NULL CHECK(execution_origin='external'),
+                  cause TEXT NOT NULL CHECK(cause='unclassified'),detected_at_ms INTEGER NOT NULL,
+                  FOREIGN KEY(fill_id) REFERENCES fills(id));
                 CREATE TABLE IF NOT EXISTS funding(id TEXT PRIMARY KEY,amount TEXT NOT NULL,payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,payload TEXT NOT NULL);
             ''')

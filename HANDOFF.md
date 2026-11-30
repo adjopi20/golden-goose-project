@@ -99,6 +99,12 @@ browser close, artifacts under `tmp/research_gui/<run_id>/`).
 
 ### 3.3 Live
 
+The v16 candidate for two stale HYPE lifecycles is tracked in the
+[session log](docs/log/SESSION_LOG.md) and
+[reconciliation decision](docs/decisions/2026-11-30-external-close-reconciliation.md).
+Production continues on v15 pending final approval. The top of
+[AGENTS.md](AGENTS.md) defines the laptop-only application source boundary.
+
 **Rollout Futures terbaru.** Pada verifikasi akhir, tujuh worker Burst dan Quiet
 menjalankan commit `f81a18e` dengan engine pin v14 dan mode normal `--armed`.
 Signed preflight Burst UNI lulus. Posisi terbuka dan native stop kedua worker

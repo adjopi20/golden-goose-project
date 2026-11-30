@@ -94,3 +94,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Backup/rollback: /home/adjopi20/reports/live-policy-backup-a219bc1 plus old/new config receipts. Old image f81a18e requires restoring matching old configuration hashes while workers stopped.
 - Runtime overlay: /home/adjopi20/gg-live-policy-a219bc1/portfolio-image.override.json, appended to existing base/private overlays.
 - Review: live_performance_review contains pinned pre-change configuration. Actual replay pending November feed and chronological warmup state.
+
+### 2026-11-30 15:59 WIB — Codex — audit — External-close reconciliation — menunggu persetujuan
+- Tujuan dan batas: implementasi external-close di laptop dan publikasi source untuk review. Produksi menunggu persetujuan final.
+- Posisi: `codex/external-close-reconciliation` berbasis `afcdb17`, engine v16. Draft server dipakai sebagai referensi diff tanpa mengambil identitas commit.
+- Bukti produksi read-only: dua jurnal HYPE pada `a219bc1` masih OPEN, known orders sudah terminal, UID sudah terikat. Baseline wallet historis absen.
+- Hasil: adoption atomik dengan bukti REST, provenance external/unclassified, validasi income dan wallet snapshots. Aturan host ada di bagian atas AGENTS.md.
+- Verifikasi: 259 tes Windows lulus, 1 tes loopback dicakup oleh gate Docker Linux (211 lulus, cache dependensi lokal dengan versi pin yang sama). Detail canary dan rollback di keputusan external-close.
+- Terbuka: persetujuan final, build exact commit untuk produksi, signed preflight dan rehearsal backup, lalu canary satu writer per akun/simbol.

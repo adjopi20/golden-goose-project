@@ -50,6 +50,7 @@ class StateStore:
         self.db.execute("SAVEPOINT nested_write" if nested else "BEGIN IMMEDIATE")
         try:
             yield
+            self.db.execute("RELEASE nested_write" if nested else "COMMIT")
         except BaseException:
             if nested:
                 self.db.execute("ROLLBACK TO nested_write")
@@ -57,8 +58,6 @@ class StateStore:
             elif self.db.in_transaction:
                 self.db.execute("ROLLBACK")
             raise
-        else:
-            self.db.execute("RELEASE nested_write" if nested else "COMMIT")
 
     def record(self, account, kind, payload):
         self.db.execute("INSERT INTO journal(account,kind,payload) VALUES (?,?,?)",

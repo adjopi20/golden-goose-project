@@ -112,7 +112,7 @@ class FakeVenue:
         r['status'] = ('FILLED' if before+qty == D(r['origQty']) else 'EXPIRED') if terminal else 'PARTIALLY_FILLED'
         fee = D(0) if maker else price*qty*D('.0004')
         self.wallet += pnl-fee
-        self.fills.append(dict(symbol='ETHUSDC', id=len(self.fills)+1, orderId=r['orderId'], side=r['side'],
+        self.fills.append(dict(symbol='ETHUSDC', id=len(self.fills)+1, orderId=r['orderId'], side=r['side'], positionSide='BOTH',
                                qty=str(qty), price=str(price), realizedPnl=str(pnl), commission=str(fee),
                                commissionAsset='USDC', maker=maker, time=self.clock))
 

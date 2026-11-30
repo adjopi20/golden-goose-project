@@ -47,6 +47,7 @@
 !live_trading/live_model/btc_mvrv/model_config.json
 !live_trading/live_model/release.json
 !utils/engine/releases/shared_engine_20261129_v14.json
+!utils/engine/releases/shared_engine_20261130_v16.json
 !model_development/
 !model_development/models/
 !model_development/models/trend_following_preny_profile_15m/

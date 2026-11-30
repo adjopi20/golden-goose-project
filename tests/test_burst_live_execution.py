@@ -53,6 +53,8 @@ def env(tmp_path, monkeypatch):
     db = tmp_path / "hype.sqlite"
     store = BurstFuturesStore(db, cfg)
     venue = HypeVenue()
+    venue.account_uid = lambda: 12345
+    store.set_meta('portfolio_account_uid', hashlib.sha256(b'12345').hexdigest())
     engine = BurstFuturesExecutor(store, venue, cfg)
     try:
         yield engine, store, venue, clock
@@ -97,6 +99,179 @@ def test_milestones_and_48h_close(env, direction, sign):
     assert audit["reason"] == "time_exit_48h"
     assert Decimal(audit["net_pnl"]) < 0
     assert len(audit["fill_ids"]) == 2
+
+
+def add_external_receipts(lane, now, direction, *, fragments=2, extra=Decimal(0)):
+    sign = 1 if direction == "long" else -1
+    start = abs(lane.position)
+    close_price = Decimal(1000 - sign)
+    if extra:
+        lane.fills.append(dict(symbol="ETHUSDC", id=9990, orderId=8880,
+            side="BUY" if sign > 0 else "SELL", positionSide="BOTH", qty=str(extra),
+            price="1000", realizedPnl="0", commission="0", commissionAsset="USDC", maker=False, time=now))
+    for i in range(fragments):
+        quantity = (start + extra) / fragments
+        pnl, fee = -quantity, quantity * Decimal(".01")
+        lane.fills.append(dict(symbol="ETHUSDC", id=9991+i, orderId=8881,
+            side="SELL" if sign > 0 else "BUY", positionSide="BOTH", qty=str(quantity),
+            price=str(close_price), realizedPnl=str(pnl), commission=str(fee),
+            commissionAsset="USDC", maker=False, time=now))
+        lane.wallet += pnl - fee
+    lane.position = Decimal(0)
+    for order in lane.orders.values():
+        if order.get("algoStatus") == "NEW":
+            order["algoStatus"] = "CANCELED"
+        if order.get("status") == "NEW":
+            order["status"] = "CANCELED"
+    return start + extra
+
+
+def install_external_history(venue, lane, monkeypatch, fail=None):
+    original = venue.read
+    def history(path, **params):
+        if path == "/fapi/v3/balance":
+            snapshots = original("/fapi/v3/account")["assets"]
+            return [dict(asset=row["asset"], balance=str(Decimal(row["walletBalance"])
+                        + (Decimal(1) if fail == "snapshot" else Decimal(0)))) for row in snapshots]
+        if path == "/fapi/v1/userTrades" and "orderId" not in params:
+            rows = [r for r in lane.fills if params["startTime"] <= r["time"] <= params["endTime"]]
+            if fail == "missing":
+                rows = [r for r in rows if r["id"] >= 9990]
+            if fail == "saturated":
+                rows = [rows[0]] * 1000 if rows else []
+            if fail == "partial":
+                rows = rows[:-1]
+            if fail == "duplicate":
+                rows = rows + rows[-1:]
+            if fail == "conflict":
+                rows = [dict(r, price="1001") if r["id"] < 9990 else r for r in rows]
+            return [dict(r, symbol=params["symbol"], commissionAsset=(
+                "USDT" if params["symbol"].endswith("USDT") else "USDC")) for r in rows]
+        if path == "/fapi/v1/income" and params["incomeType"] != "FUNDING_FEE":
+            kind = params["incomeType"]
+            return [dict(tradeId=str(r["id"]), time=r["time"], incomeType=kind,
+                         symbol=params["symbol"], asset="USDT" if params["symbol"].endswith("USDT") else "USDC",
+                         income=str(Decimal(r["realizedPnl"]) if kind == "REALIZED_PNL" else -Decimal(r["commission"])))
+                    for r in lane.fills if fail != "income"
+                    and params["startTime"] <= r["time"] <= params["endTime"]]
+        if (fail, path) in {("regular", "/fapi/v1/openOrders"), ("algo", "/fapi/v1/openAlgoOrders")}:
+            return [{}]
+        return original(path, **params)
+    monkeypatch.setattr(venue, "read", history)
+
+
+@pytest.mark.parametrize("direction,extra", [("long", Decimal("0.02")), ("short", Decimal(0))])
+def test_external_flattening_closes_lifecycle_with_neutral_provenance(env, monkeypatch, direction, extra):
+    e, s, v, now = env
+    open_position(env, direction)
+    now[0] = v.clock = now[0] + 1000
+    volume = add_external_receipts(v, now[0], direction, extra=extra)
+    v.funding.append(dict(symbol="ETHUSDC", asset="USDC", tranId=742, time=now[0],
+                          incomeType="FUNDING_FEE", income="-.01"))
+    v.wallet -= Decimal(".01")
+    install_external_history(v, v, monkeypatch)
+    before = list(v.posts)
+    e.cycle(now[0], new_entries_ok=False)
+    assert list(v.posts) == before and s.active() is None
+    count = 3 if extra else 2
+    assert s.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0] == count
+    audit = json.loads(s.db.execute("SELECT payload FROM audit WHERE kind='trade_closed'").fetchone()[0])
+    assert audit["execution_origin"] == "external"
+    assert audit["external_cause"] == "unclassified"
+    assert Decimal(audit["realized"]) == -volume
+    assert Decimal(audit["funding"]) == Decimal("-.01")
+    assert Decimal(audit["fees"]) == sum(Decimal(r["commission"]) for r in v.fills)
+    assert s.equity(100) == v.wallet - Decimal(100)
+    path, cfg = s.path, e.c
+    s.close()
+    with closing(BurstFuturesStore(path, cfg)) as reopened:
+        restarted = BurstFuturesExecutor(reopened, v, cfg)
+        restarted.cycle(now[0], new_entries_ok=False)
+        assert reopened.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0] == count
+        assert reopened.db.execute("SELECT COUNT(*) FROM audit WHERE kind='trade_closed'").fetchone()[0] == 1
+        now[0] += 86_400_000
+        restarted.offer(dict(sample_id="next", direction=direction, initial_stop=990 if direction == "long" else 1010,
+                       eligible_timestamp_ms=now[0], expires_timestamp_ms=now[0]+1_000), now[0])
+        assert reopened.active()["state"] == "PENDING"
+        v.clock = now[0]
+        restarted.cycle(now[0])
+        assert reopened.active()["state"] == "OPEN"
+
+
+@pytest.mark.parametrize("failure", ["missing", "partial", "saturated", "duplicate", "conflict",
+                                     "regular", "algo", "income", "atomic", "uncertain", "uid", "wallet", "other_order", "other_fill", "commit", "snapshot"])
+def test_external_reconciliation_fails_closed_without_partial_writes(env, monkeypatch, failure):
+    e, s, v, now = env
+    open_position(env)
+    now[0] = v.clock = now[0] + 1000
+    add_external_receipts(v, now[0], "long")
+    install_external_history(v, v, monkeypatch, failure)
+    if failure == "atomic":
+        from sqlite3 import IntegrityError
+        s.db.execute("""CREATE TRIGGER fail_receipt BEFORE INSERT ON fill_provenance
+                       WHEN NEW.fill_id LIKE '%9992' BEGIN SELECT RAISE(ABORT, 'fixture'); END""")
+        expected = IntegrityError
+    else:
+        expected = ValueError
+    if failure == "uncertain":
+        session = s.active()
+        client_id = e._market(session, "CLOSE", Decimal(".01"), close=True)
+        s.db.execute("UPDATE orders SET state='UNKNOWN' WHERE client_id=?", (client_id,))
+    if failure == "commit":
+        import sqlite3
+
+        stops = s.db.execute("SELECT client_id FROM orders WHERE role='STOP'").fetchall()
+        for stop in stops:
+            e.drive(stop["client_id"])
+        orders = s.db.execute("SELECT * FROM orders").fetchall()
+
+        def refuse_adoption_commit(action, arg, *_):
+            if action == sqlite3.SQLITE_TRANSACTION and arg == "COMMIT":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        s.db.set_authorizer(refuse_adoption_commit)
+        expected = sqlite3.DatabaseError
+    if failure == "uid":
+        v.account_uid = lambda: 99999
+    if failure == "wallet":
+        v.wallet += Decimal(1)
+    if failure == "other_order":
+        s.db.execute("INSERT INTO orders(client_id,session_id,role,params,state,response) VALUES (?,?,?,?,?,?)",
+                     ("other", "other", "ENTRY", "{}", "FILLED", '{"orderId":8881}'))
+    if failure == "other_fill":
+        receipt = v.fills[-1]
+        s.db.execute("INSERT INTO fills VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     ("HYPEUSDT:9992", "8881", "other", receipt["qty"], receipt["price"],
+                      receipt["realizedPnl"], receipt["commission"], "USDT", 0, json.dumps(receipt)))
+    before = list(v.posts)
+    with pytest.raises(expected, match="fixture|external_|[Ww]allet|not authorized"):
+        if failure == "commit":
+            e._reconcile_external_flattening(s.active(), now[0], orders)
+        else:
+            e.cycle(now[0], new_entries_ok=False)
+    if failure == "commit":
+        s.db.set_authorizer(None)
+    assert list(v.posts) == before
+    assert not s.db.in_transaction
+    assert s.active()["state"] == "OPEN"
+    assert s.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0] == 0
+    assert s.db.execute("SELECT COUNT(*) FROM fills WHERE session_id=?",(s.active()["session"],)).fetchone()[0] == 1
+
+
+def test_external_history_splits_saturated_windows_without_gaps(env, monkeypatch):
+    engine, _, venue, _ = env
+    calls = []
+
+    def read(path, *, symbol, startTime, endTime, limit):
+        assert (path, symbol, limit) == ("/fapi/v1/userTrades", "HYPEUSDT", 1000)
+        calls.append((startTime, endTime))
+        return [{"time": startTime}] * (1000 if endTime - startTime == 3 else 1)
+
+    monkeypatch.setattr(venue, "read", read)
+    rows = engine._external_history("/fapi/v1/userTrades", 100, 103)
+    assert sorted(row["time"] for row in rows) == [100, 102]
+    assert sorted(calls) == [(100, 101), (100, 103), (102, 103)]
 
 
 def test_uncertain_replacement_keeps_protection_then_reconciles(env):

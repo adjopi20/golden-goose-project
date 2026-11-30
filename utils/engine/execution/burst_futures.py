@@ -796,6 +796,10 @@ class BurstFuturesExecutor(FuturesExecutor):
 
     def _record_closed(self, session):
         fills = self.s.db.execute("SELECT * FROM fills WHERE session_id=?", (session["session"],)).fetchall()
+        external = [row[0] for row in self.s.db.execute("""
+            SELECT fill_id FROM fill_provenance WHERE execution_origin='external'
+            AND fill_id IN (SELECT id FROM fills WHERE session_id=?) ORDER BY fill_id
+        """, (session["session"],))]
         plan = json.loads(session["plan"])
         gross = sum((Decimal(f["realized"]) for f in fills), Decimal(0))
         fees = sum((Decimal(f["commission"]) for f in fills), Decimal(0))
@@ -813,6 +817,9 @@ class BurstFuturesExecutor(FuturesExecutor):
             self.s.audit("trade_closed", dict(setup_id=session["id"], reason=session["reason"],
                         pnl_asset=self.s.asset, realized=str(gross), fees=str(fees), funding=str(funding),
                         net_pnl=str(gross-fees+funding), fill_ids=[f["id"] for f in fills],
+                        execution_origin="external" if external else "engine",
+                        external_cause="unclassified" if external else None,
+                        external_fill_ids=external,
                         plan=plan, **equity))
 
     def _cycle(self, now_ms, *, new_entries_ok=True):
@@ -888,6 +895,12 @@ class BurstFuturesExecutor(FuturesExecutor):
             session = self.s.active()
         plan = json.loads(session["plan"])
         orders = self.s.db.execute("SELECT * FROM orders WHERE session_id=?", (session["session"],)).fetchall()
+        if any(row["state"] == "PREPARED" and row["role"] == "CLOSE" for row in orders):
+            amount, _ = self.position()
+            if not amount:
+                self._cleanup(session, now_ms)
+                self._record_closures()
+                return
         for row in orders:
             if row["state"] in TERMINAL:
                 if row["role"] == "STOP":

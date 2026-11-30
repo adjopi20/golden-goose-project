@@ -16,7 +16,7 @@ LOG = logging.getLogger(__name__)
 GET_WEIGHT = {
     "/api/v3/account": 20,
     "/fapi/v1/time": 1, "/fapi/v1/exchangeInfo": 1, "/fapi/v1/aggTrades": 20,
-    "/fapi/v3/account": 5, "/fapi/v1/accountConfig": 5, "/fapi/v3/positionRisk": 5,
+    "/fapi/v3/account": 5, "/fapi/v3/balance": 5, "/fapi/v1/accountConfig": 5, "/fapi/v3/positionRisk": 5,
     "/fapi/v1/symbolConfig": 5, "/fapi/v1/commissionRate": 20,
     "/fapi/v1/order": 1, "/fapi/v1/algoOrder": 1, "/fapi/v1/userTrades": 5,
     "/fapi/v1/allOrders": 5, "/fapi/v1/allAlgoOrders": 5, "/fapi/v1/income": 30,

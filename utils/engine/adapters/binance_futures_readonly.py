@@ -44,7 +44,7 @@ class BinanceFuturesReadOnly:
     rest_background = False
     BASE = 'https://fapi.binance.com'
     PUBLIC = {'/fapi/v1/time', '/fapi/v1/exchangeInfo', '/fapi/v1/ticker/bookTicker'}
-    PRIVATE = {'/fapi/v3/account', '/fapi/v1/accountConfig', '/fapi/v3/positionRisk',
+    PRIVATE = {'/fapi/v3/account', '/fapi/v3/balance', '/fapi/v1/accountConfig', '/fapi/v3/positionRisk',
                '/fapi/v1/openOrders', '/fapi/v1/openAlgoOrders',
                '/fapi/v1/symbolConfig', '/fapi/v1/commissionRate'}
 
