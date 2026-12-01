@@ -175,3 +175,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Fixtures now use the maintained checkout and VWAP model instead of a laptop-specific external core. Exact-replay state comparison checks both daily entries and daily losses.
 - Packaging: Streamlit 1.67.0 added to existing requirements; install and launch instructions in model_development/README.md. Historical data/runs remain outside Git; old checkout and its local changes remain intact.
 - Next: publish this source-only allowlist to canonical main and verify the remote commit. No deployment is included.
+
+### 2026-12-01 - Codex - UI - research GUI port to main - selesai
+
+- Source commit 08a8725455ac162746c275f30b382d95d7bac91b published to GitHub main; ls-remote matched. Worktree research-gui-main now follows main, with a clean working tree after the source push.
+- Old divergent local main preserved as backup/local-main-before-gui-20261201. Old deploy/orb-live-agent checkout and its uncommitted research changes remain intact.
+- QA remains 57 passing tests and 90 subtests, one hard-link integration limit and unverified AppTest rendering as recorded above.
+- Next: open the GUI from this main checkout using model_development/README.md; supply local storage/run archives for market research. No service deployment performed.
