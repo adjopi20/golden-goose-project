@@ -2,6 +2,22 @@
 
 GUI Streamlit untuk histori riset dan sweep Burst Breakout, Mean Reversion by Volume Profile, dan Mean Reversion by VWAP.
 
+
+Setup clone laptop (2026-12-02): open the selected main checkout and run the
+commands below from its root. On this laptop the primary clone is
+`C:/Users/adjop/Projects/golden-goose-project`. Each checkout creates its own
+.venv. Activation is optional because the documented commands use its Python
+executable directly. Data storage/runs may be local folders or explicitly
+configured filesystem links. Keep their source locations available.
+
+For pytest on a host with an inaccessible old temporary directory, choose
+a fresh per-run location without changing its permissions:
+
+~~~powershell
+$ggTestTemp = Join-Path $env:TEMP ('gg-qa-' + [guid]::NewGuid().ToString('N'))
+.\.venv\Scripts\python.exe -B -m pytest --basetemp $ggTestTemp -p no:cacheprovider model_development/tests/test_research_run.py
+~~~
+
 Dari root checkout di Windows dengan Python 3.13, buat environment proyek lalu
 instal dependensi riset dan GUI dalam satu perintah.
 

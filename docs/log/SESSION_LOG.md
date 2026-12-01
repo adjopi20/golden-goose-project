@@ -192,3 +192,21 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Diagnostic only: host Python with the existing dependency search path renders the current GUI and switches to VP and VWAP without AppTest exceptions. This is not installed as a cross-checkout import solution; a clean environment at the chosen code root is the proposed remedy.
 - Commit 08a8725 did not modify indicator/vwap.py, indicator/research/vwap.py, operational packages or shared engine. It did change research model/runner capabilities. Legacy and research VWAP std definitions already differ; broader trading parity is not claimed.
 - Recommendation pending approval: one primary clean code checkout on canonical main, separate worktrees for concurrent tasks, per-checkout venv, archive-only reports workspace, explicit data locations and dependency/model contracts; use existing HANDOFF/AGENTS/BRIEF/catalogue/session log. Do not relocate or reset the dirty old checkout.
+
+
+### 2026-12-02 WIB — Codex — Project System — audit struktur dan portabilitas
+
+- Scope: audit laptop dan proposal, tanpa migrasi. GitHub main dan worktree `research-gui-main` cocok pada `55454527f2b094ac560a7ca7c3891a85ddde5e91` sebelum perubahan dokumentasi.
+- Codex Projects mengarah ke checkout OneDrive lama `deploy/orb-live-agent` @ `c1a8b8e`; sesi ini berakar di arsip ChatGPT. Checkout lama dipertahankan. Enam file GUI/runner/tes setara dengan main, dua dokumen konteks berbeda. Bukti lokal byte-identik dan katalog berbeda hanya pada `ui_status`.
+- Uji TEMP mengonfirmasi perbedaan antara konteks sandbox dan Windows biasa. Launcher venv baru dan lama identik. Tidak ada kausalitas Defender/OneDrive yang dibuktikan. AppTest tiga tampilan lulus lewat probe Python dasar. Dua tes VWAP legacy lulus, deviasi legacy/riset berbeda pada input identik.
+- Hard link sintetis gagal di sandbox dan lulus di TEMP Windows. Replay v31 di luar sandbox masih tertahan TEMP pada venv lama. Penerimaan clone bersih, lintas AI dan parity historis menunggu tahap migrasi.
+- Temuan, inventaris, rancangan dan prosedur penerimaan dicatat di `docs/design/multi-session-workflow.md` §12. Berikutnya pilih root clone stabil dan review pekerjaan lokal yang belum setara sebelum memindahkan proyek Codex.
+
+### 2026-12-02 WIB — Codex — Project System — clone utama siap, UI project tertunda
+
+- Otorisasi proceed: clone utama C:/Users/adjop/Projects/golden-goose-project dari GitHub main 5545452, venv baru Python 3.13.7.
+- Dua dokumen audit lokal dibawa dari worktree research-gui-main. HANDOFF dan README dev mencatat root, environment dan binding data.
+- Verifikasi: pip check lulus; TEMP dan import clone lulus; 60 tes dan 90 subtest lulus termasuk v31 raw/replay; tiga view GUI AppTest lulus.
+- Pytest default awal gagal pada izin folder pytest-of-adjop. Basetemp baru per run menyelesaikan pemeriksaan, tanpa perubahan ACL.
+- Storage dan runs Burst/Quiet/VWAP/Volume Profile/Pre-NY memakai junction ke data lama; kedua path mengakses data sama. Checkout lama dan diff pengguna dipertahankan.
+- Batas: menu project Codex tidak membuka pengaturan lewat input UI yang tersedia. Pengguna perlu memilih clone baru sebagai root project. Migrasi source/environment siap, perubahan registrasi project belum terverifikasi.

@@ -15,6 +15,28 @@ service was changed by this host-rule rollout; the mixed-image fleet was
 verified unchanged. See the latest `SESSION_LOG.md` entry and the existing
 `docs/operations/PRODUCTION_HOST_BOUNDARY.md` and `live_trading/deploy/README.md`.
 
+
+## Primary laptop checkout — 2026-12-02
+
+Use the main checkout at `C:/Users/adjop/Projects/golden-goose-project` on this
+laptop. Relative source paths resolve from that root. Its .venv is Python 3.13.7,
+installed from requirements.txt. Use `.venv/Scripts/python.exe` directly.
+A new machine clones main, creates its own venv, and supplies local market data.
+
+Local data bindings are Windows junctions: storage and runs for Burst, Quiet,
+VWAP, Volume Profile and Pre-NY point into the old OneDrive checkout. Both paths
+access the same data. Keep the old data targets available until a separately
+verified data relocation. Cache and GUI job state start in this clone's tmp.
+
+The old OneDrive checkout retains its dirty research/context changes and old
+branches. The research-gui-main worktree retains the original audit notes.
+The Codex project's registered path still requires selecting this new root
+through the application UI. An existing chat can retain its original workspace;
+verify its actual cwd before writing. Clone verification passed 60 tests and
+90 subtests, including synthetic v31 raw/replay, plus three AppTest views.
+Pytest needs a fresh explicit --basetemp if the old pytest-of-adjop directory
+is inaccessible. See model_development/README.md for the launch procedure.
+
 ## 0. Mulai atau lanjutkan sesi
 
 1. Baca bagian atas [AGENTS.md](AGENTS.md), lalu pilih kontrak sesi
@@ -46,7 +68,7 @@ Commit lokal dan file yang belum dibagikan hanya tersedia di checkout asal.
 
 | Role | Path |
 | --- | --- |
-| Code checkout (git, tests, runs) | `C:\Users\adjop\OneDrive\Documents\golden-goose-project` |
+| Code checkout (git, tests, runs) | `C:\Users\adjop\Projects\golden-goose-project` |
 | Documentation + evidence workspace (reports, protocol archive, staging snapshots) | `C:\Users\adjop\OneDrive\Documents\ChatGPT\GOLDEN GOOSE PROJECT` |
 
 Kode, paket, prosedur deploy, dan protokol riset yang dipelihara ada di checkout.

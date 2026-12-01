@@ -220,3 +220,216 @@ katalog, BRIEF) + pre-commit hook — reliabilitas yang sama tanpa server.
   v1 `docs/catalogue/burst_breakout.json`; `docs/log/SESSION_LOG.md`.
 - **Fase 2:** lint/validasi format + drill test fresh-checkout (belum).
 - **Fase 3 (opsional):** MCP/tools bila butuh enforce (belum).
+
+
+## 12. Audit dan desain konsolidasi — 2026-12-02 WIB
+
+Status: usulan untuk ditinjau. Referensi audit adalah GitHub `main` pada
+`55454527f2b094ac560a7ca7c3891a85ddde5e91`. Lokasi mesin saat audit tercatat di
+SESSION_LOG. Path dalam desain target relatif terhadap checkout atau dipilih
+melalui konfigurasi lokal.
+
+### Keadaan terverifikasi
+
+- Daftar Projects Codex menunjuk checkout OneDrive lama. Sesi audit ini masih
+  berakar di workspace ChatGPT. Checkout OneDrive berada di
+  `deploy/orb-live-agent` @ `c1a8b8e`, delapan file tracked berubah dan ada dua
+  entri untracked (katalog Volume Profile dan direktori bukti). Enam file
+  tracked GUI/runner/tes yang berubah terhadap HEAD lama sudah setara menurut
+  Git dengan main. Dua dokumen konteks masih berbeda. Dua file bukti lokal byte-identik
+  dengan file di main. Katalog untracked berbeda hanya pada `ui_status`
+  setelah dibandingkan sebagai JSON.
+- Worktree `research-gui-main` bersih sebelum audit dan berada di main
+  `5545452`, sama dengan `git ls-remote`. GitHub hanya mengembalikan ref
+  branch main. Checkout historis `work/binance-rest-budget` bersih pada
+  `fd7aa4d` dengan origin/main lokal yang tertinggal. Branch lama memiliki
+  58 commit di sisi lokal dan 46 di sisi main pada perbandingan ancestry.
+  Backup main lama punya dua commit di sisinya, termasuk ORB. Ancestry dan
+  patch-ID membantu memilih kandidat review. Banyak perubahan sudah masuk
+  melalui port terpilih sehingga jumlah commit tidak mengukur fitur tersisa.
+- Root yang dipelihara mencakup `model_development/` (Observe, Backtest,
+  Evaluate dan strategi), `indicator/`, `paper_trading/`, `live_trading/`,
+  `utils/engine/`, dan `tests/`. Registry live, pin model/engine, katalog Burst
+  dan Volume Profile, serta tiga BRIEF tersedia dalam Git. Inventaris
+  `legacy_frozen_candidates/inventory.json` hanya mencakup kandidat beku.
+  HANDOFF §2 sudah merupakan peta pemilik fakta dan dapat diperluas.
+- Data aggTrades terdapat di `storage/<symbol>/` lokal. Histori riset di
+  `model_development/models/<model>/runs/`; status batch/log GUI di
+  `tmp/research_gui/` dan cache di `tmp/`. Git mengabaikan storage, runs, tmp,
+  venv, berkas env, secrets, dan SQLite. Workspace ChatGPT berisi ekspor,
+  laporan serta snapshot historis. Bukti kurasi yang sudah dilacak, misalnya
+  `live_performance_review/`, punya peran tersendiri. Untuk state, broker,
+  config akun, dan rahasia, gunakan rujukan lokasi di runbook deploy dan
+  binding masing-masing service. Inventaris ini tidak memuat nilai rahasia.
+- Risiko portabilitas nyata: default Phase 3 `statistical_jump.py` serta
+  fixture `test_vwap_migration.py`, `test_core_relocation.py`, dan beberapa
+  fixture eksperimen Volume Profile menunjuk path laptop. Shim runner
+  langsung seperti `phase_2/backtest.py` menurunkan sys.path dari repo.
+  Binding historis eksplisit dalam `research_dependencies.py` menjaga
+  identitas modul dan menolak shadowing. GUI launcher menetapkan cwd ke
+  checkout, membersihkan PYTHONPATH, mengutamakan .venv checkout, lalu fallback
+  ke interpreter proses. Arsip yang direplay masih bergantung hard link
+  di `research_run.py`.
+- Konteks drift sudah terlihat. HANDOFF §1 menyebut checkout lama sebagai
+  code checkout. BRIEF Burst masih menyebut ADD pada live, sedangkan catatan
+  rollout serta kebijakan live terbaru mempertahankan no-new-ADD. Katalog
+  berperan sebagai kontrak variasi. Kepatuhan penuh GUI terhadap katalog
+  dinilai dengan pengujian kontrol yang benar-benar ditampilkan dan runner.
+
+### Environment dan batas bukti
+
+- Di TEMP sandbox saat ini, Python 3.13.7 dasar dan venv lama berhasil membuat
+  file kecil, dengan dan tanpa site. Di TEMP Windows dari proses di luar
+  sandbox, Python dasar lulus, venv lama gagal memilih direktori TEMP termasuk
+  dengan `-I -S`, dan venv diagnostik baru lulus. Launcher venv baru/lama
+  ber-SHA-256 identik, `200d001707ed494066ef00e31e38330e32490c2a74a450ca5d66d2179396fd0e`.
+  Konteks peluncuran/path berpengaruh. Mekanisme pastinya belum terisolasi.
+- Defender melaporkan antivirus/realtime/behavior/tamper aktif, Controlled
+  Folder Access 0, dan query tiga hari untuk 1121/1123/1124 tidak menemukan
+  event. Temuan itu membatasi dugaan, tanpa menetapkan penyebab. Pendaftaran
+  project, sandbox/approval, izin NTFS, proteksi endpoint, sinkronisasi OneDrive,
+  dan pemilihan interpreter adalah lapisan yang berbeda.
+- AppTest dengan Python dasar dan dependency path sementara dari venv lama
+  merender Burst, Volume Profile, dan VWAP tanpa exception. Ini bukti smoke
+  rendering, bukan uji browser, penerimaan environment, atau hasil trading.
+  Probe hard link sintetis gagal WinError 5 di sandbox dan berhasil di TEMP
+  Windows biasa. Uji ulang fixture replay v31 dengan launcher lama di luar
+  sandbox berhenti saat pytest menyiapkan TEMP, sebelum fixture berjalan.
+- Perbaikan yang diusulkan: venv baru per checkout aktif dari Python versi
+  terdokumentasi dan pin dependensi sesuai domain. Gunakan executable venv
+  langsung dan jalankan GUI dari root. Ganti hanya argumen lokal per proses
+  ketika mengisolasi masalah. Gunakan profil izin yang ada. Jika kegagalan
+  berulang, bandingkan executable, pengaturan TEMP dan kemampuan membuat file
+  pada direktori yang sama sebelum mengambil keputusan soal akses. Uji
+  launcher dan hard link dari dua konteks ketika relevan.
+
+### Kontrak indikator dan strategi
+
+| Konsumen | Basis dan perilaku yang perlu dipertahankan |
+|---|---|
+| VWAP generik lama, `indicator/vwap.py` | Harga/volume/group dari caller, kumulatif. Deviasi mengakumulasi residual terhadap mean pada masing-masing bar. Caller historis menentukan anchor, timezone, dan waktu pakai. |
+| VWAP riset, `indicator/research/vwap.py` | HLC3 × volume candle sebagai default, bulanan UTC, sesi default 00:00 UTC, minggu mulai Senin. Sumber/anchor bisa dikonfigurasi. Deviasi populasi berbobot terhadap mean anchor saat ini. Nilai bar final setelah close. Ini aproksimasi jika inputnya candle. |
+| Mean Reversion by VWAP | Memakai API riset dan CandleContext. Strategi memiliki pilihan anchor/pita, aturan retest/flow dan availability setup. Replay historis mempertahankan dependency dan receipt asalnya. |
+| Burst research | VWAP HLC3 dari candle 1m tertutup. Variasi rolling 24 jam/7 hari berbeda dari varian anchor kalender UTC (termasuk Senin). Slope menggunakan cutoff keputusan yang ditentukan strategi dan price-position bisa memakai timestamp breakout. Nama historis harus diresolusi dengan versi. |
+| Studi VWAP pada Volume Profile | Caller studi memutuskan reset UTC dan snapshot NY. `observe_vwap_filters.py` membekukan fitur sebelum 13:00 NY dari candle 1m. Runner GUI aktif memilih `frozen_sizing_v31/backtest.py` untuk setup Volume Profile, dengan konfigurasi riset tambahan sesudah v31. Bukti v31 asli tetap pada receipt asal. |
+
+Dua harga 100/110 berbobot sama memberi mean 105 pada kedua API. Deviasi lama
+3,5355339 dan deviasi riset 5 pada bar kedua. Dua tes unit legacy lulus.
+`08a8725` tidak mengubah modul indikator, paper/live, atau engine. Diff model
+dan runner risetnya tetap dapat mengubah keputusan, termasuk filter dan timing.
+Formula legacy adalah kompatibilitas historis dan pilihan rolling/calendar
+adalah variasi disengaja. Migrasi caller aktif atau klaim kesetaraan perlu
+replay yang sepadan. Belum ada dasar untuk penghapusan duplikat formula.
+
+Komponen lain yang perlu masuk pemeriksaan dampak: ATR modern Wilder dengan
+seed SMA berbeda dari ATR inisialisasi EWM pada legacy Pre-NY. CVD riset
+reset harian UTC dan order-flow mempunyai kontrak quantile, candle lengkap,
+serta availability. Value area sederhana memiliki aturan tie kiri dan
+ekspansi bin, sedangkan profil lengkap juga memiliki output POC/density/region.
+Lacak caller dan pin aktual untuk setiap fungsi. Tes impor saja tidak
+menjangkau efek pada fitur, setup, entry, exit, atau ledger.
+
+### Rancangan target dan pemilik fakta
+
+Gunakan README sebagai tautan onboarding dan HANDOFF sebagai satu titik
+masuk serta inventaris direktori/komponen pada §2. Tambahkan kolom ringkas
+identitas, status maintained/historical, dan rujukan pemiliknya. Gunakan path
+relatif dan ID model/dataset/receipt. Validasi tautan secara lokal; belum ada
+kebutuhan membuat registry global, launcher baru, atau metadata otomatis.
+
+| Fakta | Pemilik |
+|---|---|
+| Aturan kerja dan otorisasi | AGENTS dan kontrak sesi yang relevan. |
+| Source dan dependensi | Commit main, requirements domain, dan pin existing. |
+| Aturan strategi, indikator, candle clock | Script yang dipelihara dan dokumen model/protokol. BRIEF merujuk checkpoint dan iterasi. |
+| Variasi dan dukungan UI | Katalog model serta implementasi runner yang divalidasi bersama. |
+| Dataset dan bukti riset | Metadata sumber, provenance dan receipt run existing. Catat venue, simbol, range, hash/identitas data, clock, effective config, commit atau hash model/indikator/engine, hasil dan batas. |
+| Paket paper/live dan runtime | Registry/contract/pin menyatakan isi paket. Receipt rollout dan hasil audit menyatakan versi yang benar-benar berjalan. |
+| Progres dan keputusan | SESSION_LOG untuk status/owner/bukti/next; dokumen keputusan atau model untuk alasan. HANDOFF merujuk sumbernya. |
+
+Satu clone kerja stabil untuk serial work pada main, .venv per checkout,
+worktree per kebutuhan paralel dengan branch sementara dari SHA main yang
+diketahui. Usulan lokasi clone utama di folder lokal yang dapat ditulis dan
+tidak disinkronkan. Path aktual merupakan konfigurasi mesin. Folder laporan
+lama menjadi arsip; simpan data besar dan arsip run di lokasi data yang
+dipilih pengguna. Pertahankan layout storage/runs yang diharapkan pada tahap
+awal. Untuk penyimpanan eksternal, buat pengaturan root eksplisit hanya pada
+entrypoint existing bila perlu, dengan default relatif dan pesan ketika input
+tidak tersedia. Cache bersifat bisa dibangun ulang; state operasi tetap terikat
+pada mode, account, journal, dan release.
+
+Awal sesi: baca HANDOFF, AGENTS, kontrak dan entri aktif terbaru. Cocokkan
+root, branch/HEAD, SHA remote dan working status; catat scope/batas otorisasi,
+base SHA, pemilik/domain, bukti terakhir, serta langkah sekarang. Satu penulis
+aktif per domain. Dua pekerjaan independen dapat memakai worktree berbeda.
+Pemilik domain bersama mengintegrasikan kontrak dan tes yang berdampak pada
+strategi lain. Saat kerja paralel, masing-masing menambah entri log; integrator
+menggabung entri tanpa menghapus riwayat, dan hanya satu penulis memperbarui
+snapshot global serta baris inventaris domain. Jika target atau kewenangan
+tumpang tindih, selesaikan kepemilikan sebelum menulis file bersama.
+
+Akhir sesi: verifikasi status diff dan tes terkait, catat keputusan/alasan,
+batas bukti, commit/artifact dan next step. Kirim perubahan yang disepakati ke
+main setelah integrasi dan periksa SHA remote. AI berikutnya mengecek source,
+receipt atau job sebenarnya sebelum mengulang. Bukti lokal tak ikut Git;
+catatan harus menyatakan cara menemukannya atau menyebut belum tersedia.
+
+### Migrasi dan penerimaan
+
+1. Pilih path clone utama dan konfirmasi domain penulis. Snapshot kerja lama
+   secara selektif setelah review staged, unstaged dan untracked. Bedakan
+   cache/data/rahasia. Bandingkan patch, commit dan isi dengan main, review
+   khusus dokumen konteks lokal, `ui_status`, dan dua commit cadangan (termasuk ORB). Pertahankan
+   checkout/branch lama serta salinan historis selama verifikasi recovery.
+2. Buat clone terpisah di path terpilih dan venv baru. Uji TEMP, `sys.executable`,
+   `__file__` modul, install dari requirements existing dan AppTest dari tiga
+   view. Jalankan satu fixture v31 raw/replay dan skenario missing dataset.
+   Varian fixture harus menyelesaikan staging input pada platform target tanpa
+   bergantung pada hard link ketika tidak didukung; evaluasi opsi input
+   eksplisit atau penyalinan fixture kecil sebelum mengubah jalur data besar.
+3. Perubahan file minimum setelah disetujui: HANDOFF §1–2 untuk root dan peta
+   pemilik, AGENTS/kontrak sesi hanya bila aturan yang ada perlu diperjelas,
+   README model-development untuk instruksi clone+venv dan input/output.
+   Setelah ada bukti kegagalan portabilitas, perbaiki default/fixture yang
+   aktif (`statistical_jump.py`, fixture VWAP/core/Volume Profile) dan titik
+   staging existing. Legacy core/replay tetap harus dipilih eksplisit dan
+   menolak dependency yang salah. Perbarui BRIEF Burst untuk status ADD dengan
+   merujuk kebijakan/receipt yang berwenang.
+4. Sebelum integrasi perubahan bersama, buat matriks caller berdasarkan
+   import/runtime/pin. Uji VWAP dengan angka analitik, reset UTC/Minggu,
+   warm-up dan candle terlambat, lalu bandingkan fixture feature/entry/exit/
+   ledger pada input, config, biaya dan timing yang identik. Gunakan tes
+   Observe/Backtest dan shared-engine yang sudah ada. Variasi yang sengaja
+   berbeda memerlukan identitas terpisah dan receipt. Perubahan live hanya
+   mengikuti alur rilis tersendiri.
+5. Alihkan pendaftaran project Codex setelah clone diterima. Uji onboarding
+   AI baru dari clone dengan root berbeda: dapat menemukan source main,
+   pemilik domain, strategi dan variasi, status pekerjaan, pin versus runtime,
+   cara mulai GUI, dan bukti run yang tersedia tanpa membaca chat. Uji dengan
+   dua pekerjaan paralel dan satu integrator. Jadikan status workspace lama
+   eksplisit setelah pekerjaan lokal terselamatkan.
+
+Penerimaan akhir: HEAD utama cocok persis dengan remote, project membuka
+clone yang dimaksud, catatan status dan path inventaris valid, tidak ada
+import tidak sengaja dari checkout lama, test fixture dan GUI clone baru
+lulus, dan data historis serta state operasional tetap dapat dilacak.
+Audit ini belum menjalankan clone bersih dengan semua dependensi, replay
+market/parity historis, pemindahan data, integrasi perubahan lokal, atau
+intervensi keamanan. Keputusan pengguna sebelum migrasi: lokasi clone
+stabil dan pekerjaan historis mana yang akan dilanjutkan setelah diff
+selektif dipresentasikan. Perpindahan data besar baru perlu dipilih bila
+kapasitas/lokasi penyimpanan menjadi kendala.
+
+### Implementasi clone — 2026-12-02
+
+Pengguna menyetujui clone utama di C:/Users/adjop/Projects/golden-goose-project.
+Clone main berhasil, venv Python 3.13.7 terpasang dari requirements.txt,
+pip check lulus, TEMP Windows lulus, dan asal modul terverifikasi dari clone.
+Tes GUI/runner/history/lifecycle/Phase 2/VWAP lulus 60 tes dan 90 subtest,
+termasuk v31 raw/replay. Tiga view AppTest lulus dengan venv clone sendiri.
+Pytest memakai basetemp unik karena folder pytest lama gagal dibaca.
+Storage dan lima runs terhubung lewat junction ke data lama sebagai binding
+lokal sementara. Pemindahan data dan pemilihan pekerjaan ORB belum dilakukan.
+Project Codex masih perlu dipilih ke root baru melalui UI. Percobaan input
+pada menu proyek tidak menghasilkan dialog yang bisa dioperasikan. Catatan
+audit asli di worktree lama dipertahankan. Main baru memegang catatan lanjutan.
