@@ -372,7 +372,7 @@ class ObservationParser(argparse.ArgumentParser):
         batch = '--batch' in (sys.argv[1:] if args is None else args)
         for action in self._actions:
             if action.dest in ('start','end'):
-                action.required = not batch
+                action.required = not batch or '--prepared' in (sys.argv[1:] if args is None else args)
         return super().parse_args(args, namespace)
 
 
@@ -381,6 +381,10 @@ def parser():
     p.add_argument('--batch',action='store_true',help='Run assets and configuration grid into one master')
     p.add_argument('--resume-from',type=Path,help='Batch only: carry completed matching jobs from a finalized earlier run into a new output')
     p.add_argument('--id-policy',choices=('error','record'),default='error',help='Batch only: reject forward ID gaps, or record explicitly accepted source-continuity uncertainty')
+    p.add_argument('--segment-source',action='store_true',help='Batch raw replay: reset model state at recorded source gaps; requires --id-policy record')
+    p.add_argument('--prepared',action='store_true',help='Batch prepared-intention models through the shared lifecycle with fixed money risk')
+    p.add_argument('--train-months',type=int,default=8,help='Prepared observation: complete calendar months per rolling train')
+    p.add_argument('--train-step-months',type=int,default=1,help='Prepared observation: calendar-month step')
     p.add_argument('--grid-file',type=Path)
     p.add_argument('--cache-dir',type=Path)
     p.add_argument('--model',type=Path,required=True)
@@ -404,6 +408,9 @@ def parser():
 
 def main(argv=None):
     args=parser().parse_args(argv)
+    if args.prepared:
+        from model_development.phase_1.observe_batch import run_prepared_batch
+        return run_prepared_batch(args)
     if args.batch:
         from model_development.phase_1.observe_batch import run_batch
         return run_batch(args)

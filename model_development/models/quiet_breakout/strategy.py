@@ -97,10 +97,15 @@ def qualify_hourly_setups(setups, minutes, hourly_volume, volume_thresholds, rep
     return qualified
 
 
-def filter_confirmed_entries(entries, trace, minutes, window, entry_filter, *, audit_prefix="entry_filter"):
+def filter_confirmed_entries(entries, trace, minutes, window, entry_filter=None, *,
+                             audit_prefix="entry_filter", risk_percentile=None):
     """Apply one filter to the baseline's first confirmation for each setup."""
     entries = sorted(entries, key=lambda entry: entry["decision_timestamp_ms"])
-    family, quantile = ENTRY_FILTERS[entry_filter]
+    if risk_percentile is None:
+        family, quantile = ENTRY_FILTERS[entry_filter]
+    else:
+        entry_filter = f"risk_p{risk_percentile}"
+        family, quantile = "E", risk_percentile / 100
     risk_filter = family == "E"
     if risk_filter:
         scores = [
@@ -412,7 +417,8 @@ def prepare_backtest(request):
                 allowed = {entry["sample_id"] for entry in path_passed}
                 entries = [entry for entry in entries if entry["sample_id"] in allowed]
                 path_filter_info["passed_both"] = len(entries)
-        trace.to_parquet(request.output_dir / "orderflow.parquet", index=False)
+        if getattr(request, "write_model_artifacts", True):
+            trace.to_parquet(request.output_dir / "orderflow.parquet", index=False)
 
     boosted_entries = 0
     if risk_multiplier > 1:

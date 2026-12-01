@@ -19,10 +19,10 @@ def anchor_features(bars, anchor_period="month", sd_levels=(1, 2, 3)):
     # A truncated initial month must not silently become a full monthly anchor.
     first = bars.index[0]
     aligned = first.day == 1 if anchor_period == "month" else first.dayofweek == 0
-    if not aligned or first != first.normalize():
+    if anchor_period != "session" and (not aligned or first != first.normalize()):
         raise CandleNotReady(f"Supply history from the opening of the initial UTC {anchor_period}")
     mean = anchored_vwap(bars, source="hlc3", anchor_period=anchor_period)
-    frequency = "M" if anchor_period == "month" else "W-SUN"
+    frequency = {"month": "M", "week": "W-SUN", "session": "D"}[anchor_period]
     group = pd.Series(bars.index.tz_convert("UTC").tz_localize(None).to_period(frequency), index=bars.index)
     std = vwap_std(bars[["high", "low", "close"]].mean(axis=1), bars.volume, mean, group)
     result = pd.DataFrame({"vwap": mean, "std": std})
@@ -50,6 +50,7 @@ class Config:
     retest_initiative: bool = False
     micro_breakout: bool = False
     micro_breakout_require_flow: bool = True
+    burst_flow_confirmation: bool = False
 
 
 class MonthlySDReversion:
@@ -74,7 +75,15 @@ class MonthlySDReversion:
             raise ValueError("Micro breakout options must be booleans")
         if not config.micro_breakout and not config.micro_breakout_require_flow:
             raise ValueError("Price-only breakout requires micro_breakout")
-        if config.micro_breakout:
+        if type(config.burst_flow_confirmation) is not bool:
+            raise ValueError("burst_flow_confirmation must be a boolean")
+        if config.burst_flow_confirmation:
+            if (config.base_timeframe, config.calculation_timeframe, config.evaluation_timeframe) != ("1m", "8h", "1m"):
+                raise ValueError("Burst flow requires 1m base/entry and 8h setup candles")
+            if (config.micro_breakout or config.retest_initiative or config.daily_er_max is not None
+                    or config.order_flow_entry != "off"):
+                raise ValueError("Run burst flow without other entry filters")
+        elif config.micro_breakout:
             if (config.base_timeframe, config.calculation_timeframe, config.evaluation_timeframe) != ("5m", "8h", "5m"):
                 raise ValueError("Micro breakout requires 5m base/entry and 8h setup candles")
             if config.retest_initiative or config.daily_er_max is not None or config.order_flow_entry != "off":
@@ -86,8 +95,8 @@ class MonthlySDReversion:
                 raise ValueError("Run retest initiative without other entry filters")
         elif config.calculation_timeframe != config.evaluation_timeframe:
             raise ValueError("VWAP calculation and evaluation timeframes must match")
-        if config.anchor_period not in ("month", "week"):
-            raise ValueError("VWAP anchor_period must be month or week")
+        if config.anchor_period not in ("month", "week", "session"):
+            raise ValueError("VWAP anchor_period must be month, week or session")
         if (not config.sd_levels or len(set(config.sd_levels)) != len(config.sd_levels)
                 or any(isinstance(x,bool) or not math.isfinite(x) or x<=0 for x in config.sd_levels)):
             raise ValueError("SD levels must be unique positive finite numbers")
@@ -98,7 +107,7 @@ class MonthlySDReversion:
         if config.order_flow_entry not in ("off", "ready", "initiative"):
             raise ValueError("order_flow_entry must be off, ready or initiative")
         self.config = config
-        self.needs_observation_prints = config.micro_breakout
+        self.needs_observation_prints = config.micro_breakout or config.burst_flow_confirmation
         self.submodels = tuple(config.sd_levels)
         self.pending = {}
         self.positions = {}
@@ -110,7 +119,7 @@ class MonthlySDReversion:
     def evaluate(self, bars, *, decision_timestamp_ms):
         from utils.closed_candle_context import CandleContext, IndicatorSpec
 
-        if self.config.retest_initiative or self.config.micro_breakout:
+        if self.config.retest_initiative or self.needs_observation_prints:
             raise ValueError("Use the cached batch observer for multi-timeframe VWAP timing")
 
         context = CandleContext(bars, as_of_ms=decision_timestamp_ms,
@@ -145,7 +154,7 @@ class MonthlySDReversion:
     def prepare_observation_window(self, start, end, source_start_ms, source_end_ms):
         start = pd.to_datetime(source_start_ms,unit="ms",utc=True) if start is None else start
         end = pd.to_datetime(source_end_ms,unit="ms",utc=True) if end is None else end
-        if self.config.anchor_period == "month":
+        if self.config.anchor_period in ("month", "session"):
             window = complete_month_window(start,end,source_start_ms,source_end_ms)
         else:
             def utc(value):
@@ -172,8 +181,8 @@ class MonthlySDReversion:
 
     def prepare_observation(self, bars, *, as_of_ms):
         from utils.closed_candle_context import CandleContext, timeframe_ms
-        if self.config.micro_breakout:
-            raise ValueError("Micro breakout requires the cached batch observer with raw prints")
+        if self.needs_observation_prints:
+            raise ValueError("This entry mode requires the cached batch observer with raw prints")
         if self.config.retest_initiative:
             return self._prepare_retest(bars, as_of_ms)
         if self.config.base_timeframe != self.config.calculation_timeframe:
@@ -246,6 +255,8 @@ class MonthlySDReversion:
         return [(opening, opening + step) for opening in sorted(self._retest_candidates)]
 
     def prepare_observation_from_cache(self, minutes, *, start_ms, as_of_ms, prints):
+        if self.config.burst_flow_confirmation:
+            return self._prepare_burst_flow(minutes, start_ms, as_of_ms, prints)
         from indicator.research.order_flow import order_flow_features
         from model_development.observation_cache import aggregate_candles
         from utils.closed_candle_context import CandleContext, timeframe_ms
@@ -334,6 +345,66 @@ class MonthlySDReversion:
         step = timeframe_ms("5m")
         return [(opening, opening + step) for opening in sorted(self._retest_candidates)]
 
+    def _prepare_burst_flow(self, minutes, start_ms, as_of_ms, prints):
+        from model_development.models.burst_breakout.strategy import assess_breakout_flow, confirm_flow_entries
+        from model_development.observation_cache import aggregate_candles
+        from utils.closed_candle_context import CandleContext, timeframe_ms
+
+        step = timeframe_ms("1m")
+        higher = CandleContext(aggregate_candles(minutes, "8h", start_ms, as_of_ms),
+                               as_of_ms=as_of_ms, base_timeframe="8h").candles("8h")
+        bands = anchor_features(higher, self.config.anchor_period, self.submodels)
+        signals, setups = [], {}
+        funnel = {str(level): dict(setups=0, confirmed=0, mechanisms={}) for level in self.submodels}
+        self._retest_candidates = {}
+        self._used_retests.clear()
+        for stamp, bar in higher.iterrows():
+            start = int(bar.end_ms)
+            expiry = min(start + 60 * step, as_of_ms)
+            features = bands.loc[stamp]
+            if start >= expiry or features["std"] <= 0:
+                continue
+            for level in self.submodels:
+                direction = self._band_direction(features, bar.close, level)
+                if direction is None:
+                    continue
+                sign = 1 if direction == "long" else -1
+                target = float(features["vwap"])
+                sample = len(signals)
+                signals.append(dict(sample_id=sample, direction=direction,
+                                    feature_available_at_ms=start, entry_reference=float(bar.close),
+                                    stop=-math.inf if sign == 1 else math.inf))
+                hit = prints.crossing(prints.first(start), prints.first(expiry),
+                                      signals[-1]["stop"], target, sign)
+                target_hit = prints.tick(hit)["timestamp_ms"] if hit is not None else expiry
+                setups[sample] = (level, target, start, expiry, target_hit)
+                funnel[str(level)]["setups"] += 1
+
+        if signals:
+            observed = minutes.loc[minutes.timestamp_ms.ge(start_ms) & minutes.timestamp_ms.lt(as_of_ms)]
+            trace = assess_breakout_flow(observed, signals, step_minutes=1, window_minutes=5)
+            if trace.window_complete.any():
+                # The shared confirmation cancels at its reference level. Here that level is VWAP.
+                target_hits = {sample: setup[4] for sample, setup in setups.items()}
+                trace["poc_touched"] = trace.assessment_timestamp_ms.gt(trace.sample_id.map(target_hits))
+                confirmed, _ = confirm_flow_entries(trace, signals, as_of_ms,
+                                                    flow_interpretation="dynamic", window_minutes=5)
+                for entry in confirmed:
+                    level, target, start, expiry, _ = setups[entry["sample_id"]]
+                    available = entry["feature_available_at_ms"]
+                    if available >= expiry:
+                        continue
+                    candidate = (level, entry["direction"], target, entry["entry_reference"],
+                                 start, expiry, available)
+                    self._retest_candidates.setdefault(available - step, []).append(candidate)
+                    counts = funnel[str(level)]
+                    counts["confirmed"] += 1
+                    for mechanism in entry["confirmation_mechanisms"]:
+                        counts["mechanisms"][mechanism] = counts["mechanisms"].get(mechanism, 0) + 1
+        self.observation_diagnostics = {"per_sd": funnel}
+        print(f"VWAP burst-flow funnel per SD: {funnel}", flush=True)
+        return [(opening, opening + step) for opening in sorted(self._retest_candidates)]
+
     def _evaluate_retest(self, opening_ms, decision_timestamp_ms):
         from utils.closed_candle_context import timeframe_ms
         boundary = opening_ms + timeframe_ms(self.config.evaluation_timeframe)
@@ -353,7 +424,7 @@ class MonthlySDReversion:
         return {"decision": decisions}
 
     def evaluate_prepared(self, opening_ms, *, decision_timestamp_ms):
-        if self.config.retest_initiative or self.config.micro_breakout:
+        if self.config.retest_initiative or self.needs_observation_prints:
             return self._evaluate_retest(opening_ms, decision_timestamp_ms)
         from utils.closed_candle_context import CandleContext, IndicatorSpec
         stamp=pd.to_datetime(opening_ms,unit="ms",utc=True)
@@ -364,6 +435,14 @@ class MonthlySDReversion:
             evaluation_timeframe=self.config.evaluation_timeframe,
             indicators={"monthly":IndicatorSpec(self.config.calculation_timeframe,
                 lambda closed: self._prepared_features.loc[closed.index])})
+
+    @staticmethod
+    def _band_direction(features, close, level):
+        if close <= features[f"lower_{float(level):g}"]:
+            return "long"
+        if close >= features[f"upper_{float(level):g}"]:
+            return "short"
+        return None
 
     def _decide(self, snapshot, daily_er=None, order_flow=None):
         from utils.closed_candle_context import timeframe_ms
@@ -400,8 +479,7 @@ class MonthlySDReversion:
         if features["std"] <= 0:
             return decisions
         for level in self.submodels:
-            direction = ("long" if close <= features[f"lower_{float(level):g}"] else
-                         "short" if close >= features[f"upper_{float(level):g}"] else None)
+            direction = self._band_direction(features, close, level)
             if direction is None:
                 continue
             expiry = boundary + timeframe_ms(self.config.evaluation_timeframe)
@@ -472,12 +550,16 @@ def create_observer(config):
     # Load the model dependency before the global runner fingerprints imported code.
     import indicator.research.vwap
     config = dict(config)
+    # Batch fingerprints the first grid member, which may be the control.
+    import model_development.models.burst_breakout.strategy
     if (config.get("order_flow_entry", "off") != "off" or config.get("retest_initiative", False)
             or config.get("micro_breakout", False)):
         import indicator.research.order_flow
     if "timeframe" in config:
         timeframe = config.pop("timeframe")
-        if config.get("micro_breakout", False):
+        if config.get("burst_flow_confirmation", False):
+            entry_timeframe = "1m"
+        elif config.get("micro_breakout", False):
             entry_timeframe = "5m"
         else:
             entry_timeframe = "15m" if config.get("retest_initiative", False) else timeframe

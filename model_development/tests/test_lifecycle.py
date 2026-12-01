@@ -18,7 +18,7 @@ from model_development.lifecycle import Session, PreparedModel
 from model_development.phase_2.model import parser, run_model
 from utils.engine.adapters.paper_execution import Config
 
-CORE=Path('C:/Users/adjop/OneDrive/Documents/ChatGPT/GOLDEN GOOSE PROJECT/work/binance_futures_executor')
+CORE = ROOT
 
 
 def signal(sid='one', eligible=1000, force=9000):
@@ -123,7 +123,7 @@ class Lifecycle(unittest.TestCase):
             pq.write_table(pa.table(dict(timestamp=dates.as_unit('ms').asi8,agg_trade_id=list(range(len(dates))),
                 price=prices,qty=[1.]*len(dates))),raw)
             def args(output):
-                return parser().parse_args(['--model',str(ROOT/'model_development/models/mean_reversion_by_vwap/legacy/monthly_sd_reversion.py'),
+                return parser().parse_args(['--model',str(ROOT/'model_development/models/mean_reversion_by_vwap/monthly_sd_reversion.py'),
                     '--input',str(raw),'--output',str(base/output),'--shared-core',str(CORE),'--cache-dir',str(base/'cache'),
                     '--venue','synthetic','--product','linear_quote_margined','--quantity-unit','UNIT','--pnl-unit','USDT',
                     '--iteration','ITER-TEST','--inspection-status','development'])
@@ -861,7 +861,7 @@ class Lifecycle(unittest.TestCase):
                         self.assertTrue(stats['skip_inert_prints'])
                         self.assertLess(stats['processed_prints'], len(stamps))
                 before, after = sessions
-                for name in ('entries', 'blocks', 'event_counts', 'last_entry_day'):
+                for name in ('entries', 'blocks', 'event_counts', 'daily_entries', 'daily_losses'):
                     self.assertEqual(getattr(before, name), getattr(after, name))
                 for name in ('trades', 'orders', 'decisions', 'position', 'equity', 'equity_curve'):
                     self.assertEqual(getattr(before.portfolios['prepared'], name),

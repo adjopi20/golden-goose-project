@@ -1,6 +1,5 @@
 """Burst breakout research on hourly or daily closed candles."""
 
-from functools import partial
 from pathlib import Path
 import sys
 
@@ -8,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 # Historical cache namespaces and checkpoint IDs survive model renaming.
+FLOW_INTERPRETATIONS = ("static", "dynamic", "price_persistence", "static_or_persistence")
 
 def detect_breakout_entries(candles: pd.DataFrame, *, lookback_hours=12) -> pd.DataFrame:
     """Signal at candle close, with entry at the next observed hourly open."""
@@ -673,8 +673,13 @@ def confirm_flow_entries(trace, signals, end_ms, *, entry_gate_minutes=0,
     """Confirm immediately, or revalidate at the strictly next window boundary."""
     if type(entry_gate_minutes) is not int or entry_gate_minutes not in (0, 5, 10, 12):
         raise ValueError("Entry gate must be disabled or use a 5, 10 or 12-minute boundary")
-    if flow_interpretation not in ("static", "dynamic"):
-        raise ValueError("flow_interpretation must be static or dynamic")
+    if flow_interpretation not in FLOW_INTERPRETATIONS:
+        raise ValueError("flow_interpretation must be one of " + ", ".join(FLOW_INTERPRETATIONS))
+    union = flow_interpretation == "static_or_persistence"
+    persistence = flow_interpretation in ("price_persistence", "static_or_persistence")
+    if persistence and window_minutes not in (5, 10, 12):
+        raise ValueError("Price persistence requires a supported 5, 10 or 12-minute window")
+    assessment_step_ms = {5: 1, 10: 5, 12: 3}.get(window_minutes, 1) * 60_000
     confirmed = []
     trace = (interpret_dynamic_flow(trace, window_minutes=window_minutes)
              if flow_interpretation == "dynamic" else trace.copy())
@@ -686,19 +691,37 @@ def confirm_flow_entries(trace, signals, end_ms, *, entry_gate_minutes=0,
     )
     trace["decision"] = "waiting"
     trace["decision_reason"] = ""
+    if union:
+        trace["static_ready"] = False
+        trace["confirmation_route"] = pd.Series(None, index=trace.index, dtype="object")
+    if persistence:
+        if not trace.index.is_unique:
+            raise ValueError("Price persistence requires unique assessment row identities")
+        trace["persistence_progress_pct"] = np.nan
+        trace["persistence_previous_progress_pct"] = np.nan
+        trace["persistence_pair_ready"] = False
     if entry_gate_minutes:
         trace["provisional_confirmation_timestamp_ms"] = pd.Series(pd.NA, index=trace.index, dtype="Int64")
         trace["entry_gate_timestamp_ms"] = pd.Series(pd.NA, index=trace.index, dtype="Int64")
     for signal in signals:
         state, reason = "waiting", ""
         gate_due = provisional = None
+        previous_progress = previous_assessment = None
         indices = trace.index[trace.sample_id.eq(signal["sample_id"])]
+        if persistence:
+            stamps = trace.loc[indices, "assessment_timestamp_ms"]
+            if not stamps.diff().iloc[1:].gt(0).all():
+                raise ValueError("Price persistence requires chronological unique assessments")
+            if signal["direction"] not in ("long", "short") or signal["entry_reference"] <= 0:
+                raise ValueError("Price persistence requires a positive anchor and long/short bias")
         states, reasons = ["waiting"] * len(indices), [""] * len(indices)
         provisional_times, gate_times = [None] * len(indices), [None] * len(indices)
         for offset, row in enumerate(trace.loc[indices].itertuples()):
             state, reason = "waiting", ""
             if row.assessment_timestamp_ms >= end_ms:
                 state, reason = "unavailable", "outside_replay_window"
+            elif persistence and row.elapsed_minutes > 60:
+                state, reason = "expired", "no_confirmation_within_60_minutes"
             elif not row.path_complete:
                 state, reason = "cancelled", "missing_minute_in_setup_path"
             elif row.poc_touched:
@@ -718,6 +741,35 @@ def confirm_flow_entries(trace, signals, end_ms, *, entry_gate_minutes=0,
                     if pd.notna(getattr(row, name)) and bool(getattr(row, name))
                 ]
                 ready = bool(price_ready and mechanisms)
+                static_ready = ready
+                route = None
+                if union:
+                    trace.at[row.Index, "static_ready"] = static_ready
+                if persistence:
+                    side = 1 if signal["direction"] == "long" else -1
+                    progress = side * (float(row.close) / signal["entry_reference"] - 1) * 100
+                    consecutive = previous_assessment is not None and (
+                        row.assessment_timestamp_ms - previous_assessment == assessment_step_ms)
+                    ready = bool(np.isfinite(progress) and progress > 0 and consecutive
+                                 and previous_progress is not None and progress > previous_progress)
+                    trace.at[row.Index, "persistence_progress_pct"] = progress
+                    trace.at[row.Index, "persistence_previous_progress_pct"] = (
+                        previous_progress if consecutive else np.nan)
+                    trace.at[row.Index, "persistence_pair_ready"] = ready
+                    if not np.isfinite(progress) or progress <= 0:
+                        previous_progress = previous_assessment = None
+                        reason = "persistence_anchor_reset"
+                    else:
+                        reason = ("persistence_confirmed" if ready else
+                                  "persistence_no_further_progress" if consecutive else
+                                  "persistence_first_assessment")
+                        previous_progress, previous_assessment = progress, row.assessment_timestamp_ms
+                    if ready:
+                        mechanisms = ["price_persistence", *mechanisms]
+                if union:
+                    route = ("both" if static_ready and ready else
+                             "static" if static_ready else "price_persistence" if ready else None)
+                    ready = static_ready or ready
                 enter = ready
                 if entry_gate_minutes:
                     if gate_due is None and ready:
@@ -744,13 +796,18 @@ def confirm_flow_entries(trace, signals, end_ms, *, entry_gate_minutes=0,
                         force_exit_timestamp_ms=eligible + 24 * 3_600_000,
                         confirmation_mechanisms=mechanisms,
                     )
+                    if union:
+                        entry["confirmation_route"] = route
+                        trace.at[row.Index, "confirmation_route"] = route
                     if entry_gate_minutes:
                         entry.update(
                             provisional_confirmation_timestamp_ms=provisional,
                             entry_gate_minutes=entry_gate_minutes,
                         )
                     confirmed.append(entry)
-                    state, reason = "confirmed", "|".join(mechanisms)
+                    state, reason = "confirmed", "|".join(([route] if union else []) + mechanisms)
+            if persistence and not row.window_complete:
+                previous_progress = previous_assessment = None
             if state in ("waiting", "buffering") and row.elapsed_minutes == 60:
                 state, reason = "expired", "no_confirmation_within_60_minutes"
             states[offset], reasons[offset] = state, reason
@@ -796,6 +853,322 @@ def rm_e_stop(position, tick):
     return rm_a_stop(position, tick)
 
 
+def apply_va_stop(entries, features, stop_anchor):
+    """Resolve the initial stop from the frozen setup profile after confirmation."""
+    favored = stop_anchor == "breakout_side_va_boundary"
+    for entry in entries:
+        closing = entry.get("breakout_timestamp_ms", entry["feature_available_at_ms"])
+        column = "vah" if (entry["direction"] == "long") == favored else "val"
+        stop = float(features.at[closing, column])
+        if not np.isfinite(stop) or stop <= 0:
+            raise ValueError("Invalid frozen value area stop")
+        entry["stop"] = stop
+
+
+def filter_flow_entries(entries, trace, minutes, window_minutes, entry_filter=None,
+                        max_risk_distance_percentile=None):
+    """Intersect entry filters without calibrating either on the other's survivors."""
+    if entry_filter is None and max_risk_distance_percentile is None:
+        return entries, trace, {}
+    from model_development.models.quiet_breakout import strategy as quiet
+    baseline = list(entries)
+    accepted = baseline
+    details = {}
+    if entry_filter is not None:
+        accepted, trace, details['entry_filter'] = quiet.filter_confirmed_entries(
+            baseline, trace, minutes, window_minutes, entry_filter)
+    if max_risk_distance_percentile is not None:
+        risk_entries, trace, details['max_risk_distance'] = quiet.filter_confirmed_entries(
+            baseline, trace, minutes, window_minutes,
+            risk_percentile=max_risk_distance_percentile, audit_prefix='max_risk_distance')
+        allowed = {e['sample_id'] for e in risk_entries}
+        accepted = [e for e in accepted if e['sample_id'] in allowed]
+        details['max_risk_distance'].update(
+            anchor='selected initial stop', calibration_population='all baseline flow confirmations before any entry filter')
+        audit = pd.DataFrame.from_records(
+            ((entry["sample_id"], entry["decision_timestamp_ms"], entry["stop"], entry["entry_reference"])
+             for entry in baseline),
+            columns=["sample_id", "assessment_timestamp_ms", "max_risk_distance_initial_stop",
+                     "max_risk_distance_reference_price"],
+        )
+        if not audit.empty:
+            trace = trace.join(audit.set_index(["sample_id", "assessment_timestamp_ms"]),
+                               on=["sample_id", "assessment_timestamp_ms"])
+    from model_development.observation_cache import digest
+    details['code'] = {str(Path(quiet.__file__).resolve()): digest(quiet.__file__)}
+    return accepted, trace, details
+
+
+def filter_direct_entries(entries, minutes, window, path_filter, risk_percentile):
+    """Calibrate risk on all prior candidates and path only on complete windows."""
+    trace = pd.DataFrame.from_records(
+        ((entry["sample_id"], entry["decision_timestamp_ms"]) for entry in entries),
+        columns=["sample_id", "assessment_timestamp_ms"],
+    )
+    accepted, details = entries, {}
+    if path_filter is not None:
+        complete = np.ones(len(trace), dtype=bool)
+        if len(trace):
+            ends = trace["assessment_timestamp_ms"].to_numpy(dtype="int64")
+            required = ends[:, None] - 60_000 * np.arange(window, 0, -1)
+            prices = pd.Index(minutes.dropna(subset=["open", "close"])["timestamp_ms"])
+            complete = (prices.get_indexer(required.ravel()).reshape(required.shape) >= 0).all(axis=1)
+
+        baseline = [entry for entry, available in zip(entries, complete, strict=True) if available]
+        accepted, trace, details = filter_flow_entries(baseline, trace, minutes, window, path_filter)
+        trace = trace.reindex(columns=[
+            "sample_id", "assessment_timestamp_ms", "entry_filter_score", "entry_filter_threshold", "entry_filter_status",
+        ])
+        trace["entry_filter_status"] = trace["entry_filter_status"].astype("string").mask(~complete, "missing_window")
+        summary = details["entry_filter"]
+        summary["historical_candidates"] = summary.pop("historical_confirmations")
+        summary.update(
+            feature_window_minutes=window, evaluated_at="breakout candle close",
+            calibration_population="prior direct-entry Burst candidates with complete windows",
+            missing_window=int((~complete).sum()),
+        )
+    if risk_percentile is not None:
+        risk_entries, trace, risk_details = filter_flow_entries(
+            entries, trace, minutes, window, max_risk_distance_percentile=risk_percentile,
+        )
+        details.update(risk_details)
+        summary = details["max_risk_distance"]
+        summary["historical_candidates"] = summary.pop("historical_confirmations")
+        summary.update(
+            evaluated_at="breakout candle close",
+            calibration_population="all prior direct-entry Burst candidates before any entry filter",
+        )
+        allowed = {entry["sample_id"] for entry in risk_entries}
+        accepted = [entry for entry in accepted if entry["sample_id"] in allowed]
+    return accepted, trace, details
+
+
+def boost_direct_initiative(entries, minutes, window, risk_fraction):
+    """Set the initial risk using two complete pre-entry aggressor windows."""
+    flow_columns = ["buy_volume", "sell_volume"]
+    if not set(flow_columns).issubset(minutes.columns):
+        raise ValueError("Direct-entry initiative sizing requires aggressor-side minute volume")
+    bars = minutes.set_index("timestamp_ms")[["open", "close", *flow_columns]]
+    boosted, missing = 0, 0
+    for entry in entries:
+        end = entry["decision_timestamp_ms"]
+        path = bars.reindex(pd.RangeIndex(end - 2 * window * 60_000, end, 60_000))
+        if path.isna().any().any():
+            missing += 1
+            continue
+        previous, current = path.iloc[:window], path.iloc[window:]
+        long = entry["direction"] == "long"
+        favorable, opposing = flow_columns if long else reversed(flow_columns)
+        before = previous[flow_columns].sum()
+        now = current[flow_columns].sum()
+        progress = (1 if long else -1) * (current["close"].iat[-1] - current["open"].iat[0])
+        if (progress > 0 and now[favorable] > now[opposing] and now[favorable] > before[favorable]
+                and now[opposing] >= before[opposing]):
+            entry["entry_risk_fraction"] = risk_fraction * 1.5
+            boosted += 1
+    return dict(
+        multiplier=1.5, boosted_intentions=boosted, base_risk_intentions=len(entries) - boosted,
+        missing_window=missing, feature_window_minutes=window, evaluated_at="breakout candle close",
+        comparison="immediately preceding nonoverlapping window of the same length",
+    )
+
+
+def filter_ema200_slope(entries, minutes, source_start_ms):
+    """Use only closed hourly bars available at the entry decision; no magnitude threshold."""
+    from indicator.research.moving_average import moving_average
+    from indicator.research._common import _seeded_average
+    from model_development.observation_cache import digest
+
+    hour = 3_600_000
+    period = 200
+    closes = minutes.groupby((minutes.timestamp_ms // hour + 1) * hour).close.last()
+    # Discard the partially covered first source hour, without inventing earlier prices.
+    first_full_open = (int(source_start_ms) + hour - 1) // hour * hour
+    closes = closes.loc[closes.index >= first_full_open + hour]
+    if closes.empty:
+        closes = pd.Series(dtype=float)
+    else:
+        closes = closes.reindex(range(int(closes.index[0]), int(closes.index[-1]) + hour, hour))
+    ema = pd.Series(np.nan, index=closes.index, dtype=float)
+    segments = closes.notna().ne(closes.notna().shift()).cumsum()
+    for _, segment in closes.groupby(segments):
+        if segment.notna().all():
+            ema.loc[segment.index] = moving_average(segment, period, method='ema')
+    previous = ema.shift()
+    slope = ema - previous
+    accepted, rejected = [], []
+    counts = dict(passed=0, opposite=0, flat=0, unavailable=0)
+    for entry in entries:
+        decision = int(entry['decision_timestamp_ms'])
+        closing = decision // hour * hour
+        value, before, change = (float(series.get(closing, np.nan)) for series in (ema, previous, slope))
+        evidence = dict(sample_id=entry['sample_id'], direction=entry['direction'],
+                        decision_timestamp_ms=decision, ema_feature_as_of_ms=closing)
+        if not np.isfinite(change):
+            status = 'unavailable'
+        else:
+            evidence.update(ema200=value, ema200_previous=before, ema200_slope=change)
+            side = 1 if entry['direction'] == 'long' else -1
+            status = 'passed' if side * change > 0 else 'flat' if change == 0 else 'opposite'
+        counts[status] += 1
+        if status == 'passed':
+            entry.update(ema200=value, ema200_slope=change, ema_feature_as_of_ms=closing)
+            accepted.append(entry)
+        else:
+            rejected.append(dict(evidence, reason='ema200_slope_' + status))
+    code = {str(Path(sys.modules[fn.__module__].__file__).resolve()):
+            digest(sys.modules[fn.__module__].__file__) for fn in (moving_average, _seeded_average)}
+    return accepted, dict(enabled=True, timeframe='1h', period=period,
+        method='SMA-seeded EMA alpha=2/(200+1); restart after an empty clock hour',
+        slope='latest completed EMA minus the preceding completed hourly EMA',
+        direction_rule='long: slope > 0; short: slope < 0; flat/unavailable: skip',
+        evaluated_at='entry decision; last hourly close <= decision timestamp',
+        calibration='path/risk percentiles retain their unfiltered baseline histories',
+        input_signals=len(entries), status_counts=counts, rejected_entries=rejected, code=code)
+
+
+TRAIL_X = "be_at_1r_double_r"
+TRAIL_Y = "initial_stop_until_2r_double_r"
+PARTIAL_L = "tp10_at_1r"
+PARTIAL_M = "tp50_at_half_hold"
+RM_COMPONENTS = {
+    "none": ("none", "none"),
+    "rm-a": (TRAIL_X, "none"),
+    "rm-b": (TRAIL_X, PARTIAL_M),
+    "rm-c": (TRAIL_X, "none"),
+    "rm-d": (TRAIL_X, PARTIAL_L),
+    "rm-e": (TRAIL_Y, PARTIAL_L),
+}
+HOLD_HOURS = (24, 48, 72)
+STOP_ANCHORS = {
+    "poc": "POC",
+    "opposite_va_boundary": "Opposite VA line",
+    "breakout_side_va_boundary": "Favored VA line",
+}
+DIRECT_FEATURE_WINDOWS = (5, 10, 12, 15, 30, 60)
+DAILY_ENTRY_PROFILES = {"1x": (1, None), "2x": (2, None), "4x": (4, 2), "unlimited": (None, None)}
+INITIATIVE_SIZING_MODES = ("initiative_1p5", "initiative_1p5_add_at_2r")
+INITIATIVE_SIZING_FLOW_INTERPRETATIONS = ("static", "static_or_persistence")
+PATH_FILTERS = ("path_p15", "path_p10", "path_p5", "path_p2", "path_p1")
+RISK_DISTANCE_PERCENTILES = (85, 90, 95, 99)
+
+
+SLOPE_FILTERS = {
+    "off": "Off",
+    "ema200": "EMA 200",
+    "weekly_rolling_vwap": "Weekly Rolling VWAP",
+    "session_rolling_vwap": "Session Rolling VWAP",
+}
+LEGACY_ANCHORED_SLOPES = {
+    "weekly_vwap": "Weekly Anchored VWAP",
+    "session_vwap": "Session Anchored VWAP",
+}
+PRICE_POSITION_FILTERS = {
+    "off": "Off",
+    "weekly_vwap": "Weekly Rolling VWAP",
+    "session_vwap": "Session Rolling VWAP",
+}
+_VWAP_DAY_MS = 86_400_000
+_VWAP_PERIODS = {"weekly_vwap": 7 * _VWAP_DAY_MS, "session_vwap": _VWAP_DAY_MS}
+_VWAP_SLOPE_PERIODS = _VWAP_PERIODS | {
+    "weekly_rolling_vwap": 7 * _VWAP_DAY_MS,
+    "session_rolling_vwap": _VWAP_DAY_MS,
+}
+
+
+def _vwap_anchor(cutoff, indicator):
+    period = _VWAP_PERIODS[indicator]
+    monday = 4 * _VWAP_DAY_MS if indicator == "weekly_vwap" else 0
+    # At a reset boundary, the last fully observable value is the period that just closed.
+    return ((cutoff - 1 - monday) // period) * period + monday
+
+
+def _slope_window_start(cutoff, indicator, period):
+    return _vwap_anchor(cutoff, indicator) if indicator in LEGACY_ANCHORED_SLOPES else cutoff - period
+
+
+def vwap_history_start(start_ms, slope, price_position):
+    earliest = start_ms
+    if slope in _VWAP_SLOPE_PERIODS:
+        period = _VWAP_SLOPE_PERIODS[slope]
+        earliest = _slope_window_start(start_ms - period, slope, period)
+    if price_position in _VWAP_PERIODS:
+        earliest = min(earliest, start_ms - _VWAP_PERIODS[price_position])
+    return earliest
+
+
+def filter_vwap_context(entries, minutes, source_start_ms, slope, price_position):
+    """Filter VWAP slope at entry decision and price position at breakout close."""
+    if entries:
+        stamps = minutes.timestamp_ms.to_numpy()
+        volume = minutes.volume.to_numpy(dtype=float)
+        typical = ((minutes.high + minutes.low + minutes.close) / 3).to_numpy()
+        quantity = np.r_[0., np.cumsum(volume)]
+        notional = np.r_[0., np.cumsum(typical * volume)]
+
+    def window_vwap(start, end):
+        if start < source_start_ms:
+            return None
+        first, last = np.searchsorted(stamps, [start, end], side="left")
+        weight = quantity[last] - quantity[first]
+        value = (notional[last] - notional[first]) / weight if weight > 0 else np.nan
+        return float(value) if np.isfinite(value) else None
+
+    accepted = list(entries)
+    details = {}
+    for field, indicator in (("slope_filter", slope), ("price_position_filter", price_position)):
+        is_slope = field == "slope_filter"
+        periods = _VWAP_SLOPE_PERIODS if is_slope else _VWAP_PERIODS
+        if indicator not in periods:
+            continue
+        period = periods[indicator]
+        counts = dict(passed=0, opposite=0, flat=0, unavailable=0)
+        kept, rejected = [], []
+        for entry in accepted:
+            if is_slope:
+                cutoff = int(entry["decision_timestamp_ms"]) // 60_000 * 60_000
+                previous = cutoff - period
+                value = window_vwap(_slope_window_start(cutoff, indicator, period), cutoff)
+                reference = window_vwap(_slope_window_start(previous, indicator, period), previous)
+                difference = value - reference if value is not None and reference is not None else None
+            else:
+                cutoff = int(entry.get("breakout_timestamp_ms", entry["feature_available_at_ms"]))
+                reference = float(entry.get("breakout_anchor", entry["entry_reference"]))
+                value = window_vwap(cutoff - period, cutoff)
+                difference = reference - value if value is not None else None
+            side = 1 if entry["direction"] == "long" else -1
+            if difference is None or not np.isfinite(difference):
+                status = "unavailable"
+            elif difference == 0:
+                status = "flat"
+            else:
+                status = "passed" if side * difference > 0 else "opposite"
+            counts[status] += 1
+            evidence = dict(as_of_ms=cutoff, vwap=value, reference=reference, difference=difference)
+            if status == "passed":
+                entry[field] = evidence
+                kept.append(entry)
+            else:
+                rejected.append(dict(sample_id=entry["sample_id"], direction=entry["direction"],
+                                     reason=status, **evidence))
+        if indicator in LEGACY_ANCHORED_SLOPES and is_slope:
+            window = "UTC anchored VWAP compared with its as-of value one period earlier"
+        elif is_slope:
+            window = "two adjacent full rolling periods ending at the entry decision"
+        else:
+            window = "rolling full period ending at setup close"
+        details[field] = dict(
+            indicator=indicator, period_ms=period,
+            basis="volume-weighted HLC3 of closed 1m bars",
+            window=window,
+            direction_rule="long: difference > 0; short: difference < 0; flat/unavailable: skip",
+            input_signals=len(accepted), status_counts=counts, rejected_entries=rejected,
+        )
+        accepted = kept
+    return accepted, details
+
+
+
 def prepare_backtest(request):
     """Prepare breakout intentions for the shared Phase 2 print replay."""
     from model_development.observation_cache import aggregate_candles, candle_cache
@@ -822,20 +1195,70 @@ def prepare_backtest(request):
     if daily and (flow_confirmation or request.model_config.get("flow_observation_minutes", 0)):
         raise ValueError("Daily Burst runs without minute order-flow confirmation or observation")
     entry_filter = request.model_config.get("entry_filter")
+    feature_window = request.model_config.get("feature_window_minutes")
+    direct_path = not flow_confirmation and entry_filter in PATH_FILTERS
     if entry_filter is not None and (
-        entry_filter not in ("risk_p85", "risk_p90", "path_p15", "path_p10", "path_p2", "path_p1")
-        or mode != "profile_burst" or not flow_confirmation
+        entry_filter not in ("risk_p85", "risk_p90") + PATH_FILTERS
+        or mode != "profile_burst" or daily or (not flow_confirmation and not direct_path)
     ):
-        raise ValueError("Entry filter requires a supported risk or path percentile and hourly profile_burst with flow confirmation")
+        raise ValueError("Entry filter requires hourly Burst and a supported risk or path percentile")
+    stop_anchor = request.model_config.get("stop_anchor", "poc")
+    if "stop_anchor" in request.model_config and (
+        not isinstance(stop_anchor, str) or stop_anchor not in STOP_ANCHORS or mode != "profile_burst" or daily
+    ):
+        raise ValueError("stop_anchor must be poc, opposite_va_boundary or breakout_side_va_boundary for hourly Burst")
+    max_risk_distance_percentile = request.model_config.get("max_risk_distance_percentile")
+    if max_risk_distance_percentile is not None:
+        if (type(max_risk_distance_percentile) is not int or max_risk_distance_percentile not in RISK_DISTANCE_PERCENTILES
+                or mode != "profile_burst" or daily):
+            allowed = "/".join(map(str, RISK_DISTANCE_PERCENTILES))
+            raise ValueError(f"Maximum risk distance requires {allowed} and hourly profile_burst")
+        if entry_filter in ("risk_p85", "risk_p90"):
+            raise ValueError("Declare the maximum risk distance filter only once")
+    ema_slope_filter = request.model_config.get("ema_slope_filter", False)
+    if type(ema_slope_filter) is not bool or (ema_slope_filter and (mode != "profile_burst" or daily)):
+        raise ValueError("EMA slope filter must be boolean and requires hourly profile_burst")
+    legacy_slope = "ema200" if ema_slope_filter else "off"
+    slope_filter = request.model_config.get("slope_filter", legacy_slope)
+    price_position = request.model_config.get("price_position_filter", "off")
+    if (not isinstance(slope_filter, str) or slope_filter not in (SLOPE_FILTERS | LEGACY_ANCHORED_SLOPES)
+            or not isinstance(price_position, str) or price_position not in PRICE_POSITION_FILTERS):
+        raise ValueError("Unknown Slope Filter or Price Position Relative to Indicator value")
+    if "ema_slope_filter" in request.model_config and slope_filter != legacy_slope:
+        raise ValueError("slope_filter conflicts with legacy ema_slope_filter")
+    if (slope_filter != "off" or price_position != "off") and (mode != "profile_burst" or daily):
+        raise ValueError("Slope and price position filters require hourly profile_burst")
+    max_fee_r = request.model_config.get("max_fee_r")
+    if max_fee_r is not None and (type(max_fee_r) not in (int, float)
+            or not np.isfinite(max_fee_r) or max_fee_r <= 0 or mode != "profile_burst" or daily):
+        raise ValueError("Maximum fee/R requires a positive finite value and hourly profile_burst")
     daily_limit = request.model_config.get("one_entry_per_utc_day", mode != "body_volume")
     if type(daily_limit) is not bool:
         raise ValueError("one_entry_per_utc_day must be boolean")
+    max_entries, max_losses = (1 if daily_limit else None), None
+    daily_profile = request.model_config.get("daily_entry_profile")
+    if "daily_entry_profile" in request.model_config:
+        if mode != "profile_burst" or daily:
+            raise ValueError("daily_entry_profile requires hourly profile_burst")
+        if not isinstance(daily_profile, str) or daily_profile not in DAILY_ENTRY_PROFILES:
+            raise ValueError("daily_entry_profile must be 1x, 2x, 4x or unlimited")
+        if "one_entry_per_utc_day" in request.model_config:
+            raise ValueError("Specify daily_entry_profile or one_entry_per_utc_day, not both")
+        max_entries, max_losses = DAILY_ENTRY_PROFILES[daily_profile]
+        daily_limit = max_entries == 1
     long_only = request.model_config.get("long_only", False)
     if type(long_only) is not bool:
         raise ValueError("long_only must be boolean")
+    legacy_direction = "long_only" if long_only else "both"
+    direction = request.model_config.get("direction", legacy_direction)
+    if "direction" in request.model_config:
+        if mode != "profile_burst" or daily or direction not in ("both", "long_only", "short_only"):
+            raise ValueError("Hourly Burst direction must be both, long_only, or short_only")
+        if "long_only" in request.model_config and direction != legacy_direction:
+            raise ValueError("direction conflicts with legacy long_only")
     setup_variant = request.model_config.get("setup_variant", "b")
     risk_management = request.model_config.get("risk_management", "none")
-    if setup_variant not in ("a", "b") or risk_management not in ("none", "rm-a", "rm-b", "rm-c", "rm-d", "rm-e"):
+    if setup_variant not in ("a", "b") or not isinstance(risk_management, str) or risk_management not in RM_COMPONENTS:
         raise ValueError("Expected setup_variant a/b and risk_management none/rm-a/rm-b/rm-c/rm-d/rm-e")
     if mode != "profile_burst" and (setup_variant != "b" or risk_management != "none"):
         raise ValueError("Setup variants and risk management require profile_burst")
@@ -843,16 +1266,39 @@ def prepare_backtest(request):
     if position_exit not in ("baseline", "hourly-atr"):
         raise ValueError("position_exit must be baseline or hourly-atr")
     hourly_atr = position_exit == "hourly-atr"
+    trailing, partial_exit = RM_COMPONENTS[risk_management]
+    if {"trailing", "partial_exit"} & request.model_config.keys():
+        if mode != "profile_burst" or daily or hourly_atr:
+            raise ValueError("Independent trailing and partial exit require baseline hourly Burst")
+        trailing = request.model_config.get("trailing", "none")
+        partial_exit = request.model_config.get("partial_exit", "none")
+        if trailing not in ("none", TRAIL_X, TRAIL_Y) or partial_exit not in ("none", PARTIAL_L, PARTIAL_M):
+            raise ValueError("Unknown Burst trailing or partial exit policy")
+        if "risk_exit_hours" not in request.model_config:
+            raise ValueError("Independent exits require an explicit risk_exit_hours")
+        if "risk_management" in request.model_config and (trailing, partial_exit) != RM_COMPONENTS[risk_management]:
+            raise ValueError("RM preset conflicts with the selected trailing and partial exit")
+        if "risk_management" not in request.model_config:
+            risk_management = next(
+                (name for name, pair in RM_COMPONENTS.items() if pair == (trailing, partial_exit)), "custom",
+            )
     position_sizing = request.model_config.get("position_sizing")
     if position_sizing is not None and (
         position_sizing not in ("initiative_1p5", "add_at_2r", "initiative_1p5_add_at_2r")
         or mode != "profile_burst" or daily or hourly_atr
     ):
         raise ValueError("Position sizing requires an hourly profile_burst baseline exit")
-    initiative_sizing = position_sizing in ("initiative_1p5", "initiative_1p5_add_at_2r")
+    initiative_sizing = position_sizing in INITIATIVE_SIZING_MODES
+    direct_initiative = initiative_sizing and not flow_confirmation
+    direct_features = direct_path or direct_initiative
+    if direct_features and (type(feature_window) is not int or feature_window not in DIRECT_FEATURE_WINDOWS):
+        allowed = ", ".join(map(str, DIRECT_FEATURE_WINDOWS))
+        raise ValueError(f"Direct-entry features require feature_window_minutes in {allowed}")
+    if not direct_features and feature_window is not None:
+        raise ValueError("feature_window_minutes applies only to Flow Off with path efficiency or initiative sizing")
+    if initiative_sizing and not 0 < request.risk_fraction * 1.5 < 1:
+        raise ValueError("Initiative sizing requires valid boosted risk")
     profit_add = position_sizing in ("add_at_2r", "initiative_1p5_add_at_2r")
-    if profit_add and risk_management not in ("rm-a", "rm-c", "rm-d", "rm-e"):
-        raise ValueError("Adding at +2R requires the doubled R stop ladder")
     default_exit_hours = 336 if daily else 48 if risk_management in ("rm-b", "rm-c") else 24
     risk_exit_hours = request.model_config.get("risk_exit_hours", None if hourly_atr else default_exit_hours)
     if hourly_atr:
@@ -863,9 +1309,10 @@ def prepare_backtest(request):
         if risk_management not in ("rm-a", "rm-d", "rm-e") or type(risk_exit_hours) is not int or risk_exit_hours != 336:
             raise ValueError("Daily Burst supports rm-a/rm-d/rm-e with a 14-day full time exit")
     else:
-        allowed_exits = (24, 48) if risk_management in ("rm-a", "rm-d", "rm-e") else (default_exit_hours,)
+        flexible = mode == "profile_burst" and risk_management != "rm-c"
+        allowed_exits = HOLD_HOURS if flexible else (default_exit_hours,)
         if type(risk_exit_hours) is not int or risk_exit_hours not in allowed_exits:
-            raise ValueError("risk_exit_hours must be 24/48 for rm-a/rm-d/rm-e; legacy RM exit clocks are fixed")
+            raise ValueError(f"risk_exit_hours must be one of {allowed_exits}")
     default_lookback = 24 if mode == "profile_burst" else 12
     lookback_key = "lookback_days" if daily else "lookback_hours"
     incompatible_key = "lookback_hours" if daily else "lookback_days"
@@ -880,12 +1327,19 @@ def prepare_backtest(request):
         raise ValueError("Profile breakout uses a fixed 12-hour profile")
     lookback_hours = lookback * (bar_ms // hour_ms)
     warmup_hours = 30 * 24 if mode == "profile_aggression" else lookback_hours + bar_ms // hour_ms
+    vwap_start = vwap_history_start(start_ms, slope_filter, price_position)
+    warmup_hours = max(warmup_hours, (start_ms - vwap_start) // hour_ms)
     warmup_ms = start_ms - warmup_hours * hour_ms
     minutes, cache = candle_cache([request.input], request.cache_dir, id_policy=request.id_policy)
     if cache["source_start_ms"] > warmup_ms or cache["source_end_ms"] < end_ms - 60_000:
         raise ValueError(f"Source must cover the UTC test window and {warmup_hours} hours of warm-up")
     replay_end = min(end_ms, cache["source_end_ms"] + 1)
-    timed_scale_out = (24 * hour_ms, 48 * hour_ms, 0.5) if mode == "profile_aggression" or risk_management == "rm-b" else None
+    timed_scale_out = None
+    if mode == "profile_aggression":
+        timed_scale_out = (24 * hour_ms, 48 * hour_ms, 0.5)
+    elif partial_exit == PARTIAL_M:
+        hold_ms = risk_exit_hours * hour_ms
+        timed_scale_out = (hold_ms // 2, hold_ms, 0.5)
     if mode != "body_volume":
         from indicator import volume_profile
         from model_development.observation_cache import digest
@@ -902,10 +1356,11 @@ def prepare_backtest(request):
                 cache_dir=request.cache_dir, cache_info=profile_cache, lookback_hours=lookback_hours,
             )
         signals = [signal for signal in signals if signal["entry_eligible_timestamp_ms"] < replay_end]
+        if not daily and (setup_variant == "a" or stop_anchor != "poc"):
+            features = pd.read_parquet(Path(profile_cache["path"]) / "profile_features.parquet").set_index("closing")
         if setup_variant == "a":
-            if not daily:
-                features = pd.read_parquet(Path(profile_cache["path"]) / "profile_features.parquet")
-            features = features.set_index("closing")
+            if daily:
+                features = features.set_index("closing")
             stamps = minutes.timestamp_ms.to_numpy()
             selected = []
             for signal in signals:
@@ -922,7 +1377,7 @@ def prepare_backtest(request):
             signals = selected
         details = dict(
             profile_bins=50, value_area_fraction=0.70, aggression_window_seconds=60,
-            stop_basis="frozen_profile_poc", partial_exit_hours=24, max_entries_per_utc_day=1 if daily_limit else None,
+            stop_basis="frozen_profile_poc", partial_exit_hours=24, max_entries_per_utc_day=max_entries,
             partial_exit_fraction=0.5, final_exit_hours=48, exit_clock="actual_entry_fill",
             aggression_baseline_days=30, aggression_quantile=0.85,
             entry_clock="first print with timestamp strictly after trigger, within 60 seconds",
@@ -934,20 +1389,21 @@ def prepare_backtest(request):
                 setup_variant=setup_variant,
                 baseline_checkpoint=f"breakout_kontol_cp001_{setup_variant}",
                 risk_management=risk_management, risk_exit_hours=risk_exit_hours,
+                trailing=trailing, partial_exit=partial_exit,
                 percentile_lookback_hours=lookback_hours,
-                price_partial_r=1.0 if risk_management in ("rm-d", "rm-e") else None,
-                price_partial_fraction=0.1 if risk_management in ("rm-d", "rm-e") else None,
-                risk_lock_milestones=("1R:POC unchanged, 2R:1R, 4R:2R, 8R:4R, doubling onward" if risk_management == "rm-e"
+                price_partial_r=1.0 if partial_exit == PARTIAL_L else None,
+                price_partial_fraction=0.1 if partial_exit == PARTIAL_L else None,
+                risk_lock_milestones=("1R:POC unchanged, 2R:1R, 4R:2R, 8R:4R, doubling onward" if trailing == TRAIL_Y
                                       else "1R:0R, 2R:1R, 4R:2R, 8R:4R, doubling onward")
-                                     if risk_management != "none" else None,
+                                     if trailing != "none" else None,
                 setup_close_rule=("previous close inside crossing side; current close outside"
                                   if setup_variant == "a" else "close > VAH or close < VAL; previous close unrestricted"),
                 profile_cache=profile_cache,
-                volume_quantile=0.85, stop_basis="frozen_profile_poc",
+                volume_quantile=0.85, stop_basis=f"frozen_profile_{stop_anchor}",
                 final_exit_hours=risk_exit_hours,
-                partial_exit_hours=24 if risk_management == "rm-b" else None,
-                partial_exit_fraction=0.5 if risk_management == "rm-b" else None,
-                exit_clock="actual_entry_fill", max_entries_per_utc_day=1 if daily_limit else None,
+                partial_exit_hours=risk_exit_hours // 2 if partial_exit == PARTIAL_M else None,
+                partial_exit_fraction=0.5 if partial_exit == PARTIAL_M else None,
+                exit_clock="actual_entry_fill", max_entries_per_utc_day=max_entries,
                 code=details["code"],
             )
     else:
@@ -987,14 +1443,12 @@ def prepare_backtest(request):
         )
 
     flow_interpretation = request.model_config.get("flow_interpretation", "static")
-    if flow_interpretation not in ("static", "dynamic"):
-        raise ValueError("flow_interpretation must be static or dynamic")
-    if flow_interpretation == "dynamic" and not flow_confirmation:
-        raise ValueError("Dynamic flow requires flow_entry_confirmation")
-    if initiative_sizing and (
-        not flow_confirmation or flow_interpretation != "static" or not 0 < request.risk_fraction * 1.5 < 1
-    ):
-        raise ValueError("Initiative sizing requires static flow confirmation and valid boosted risk")
+    if flow_interpretation not in FLOW_INTERPRETATIONS:
+        raise ValueError("flow_interpretation must be one of " + ", ".join(FLOW_INTERPRETATIONS))
+    if flow_interpretation != "static" and not flow_confirmation:
+        raise ValueError("Dynamic or price-persistence flow requires flow_entry_confirmation")
+    if initiative_sizing and flow_confirmation and flow_interpretation not in INITIATIVE_SIZING_FLOW_INTERPRETATIONS:
+        raise ValueError("Flow-confirmed initiative sizing requires Static or Static || Price Persistence")
     flow_timeframes = request.model_config.get("flow_timeframes", "1m_5m")
     flow_pairs = {"1m_5m": (1, 5), "5m_10m": (5, 10), "3m_12m": (3, 12)}
     if flow_timeframes not in flow_pairs:
@@ -1028,12 +1482,29 @@ def prepare_backtest(request):
             terminal = trace.groupby("sample_id", sort=False).tail(1)
             details["flow_entry_confirmation"] = dict(
                 status_counts=terminal.decision.value_counts().to_dict(),
-                urgency_min_percentile=75, deadline_minutes=60,
+                urgency_min_percentile=None if flow_interpretation in ("price_persistence", "static_or_persistence") else 75, deadline_minutes=60,
                 require_anchor_reclaimed=True,
-                **{f"require_positive_last_{step_minutes}m": True},
+                **{f"require_positive_last_{step_minutes}m": flow_interpretation not in ("price_persistence", "static_or_persistence")},
                 cancel_on_poc_touch=True, cancel_on_missing_minute=True,
                 setup_count=setup_count, confirmed_signals=len(signals),
                 interpretation=flow_interpretation,
+                confirmation_union=(dict(
+                    branches=["static", "price_persistence"], arbitration="first confirmation; simultaneous readiness recorded as both",
+                    confirmed_by_route={
+                        route: int(trace["confirmation_route"].eq(route).sum())
+                        for route in ("static", "price_persistence", "both")
+                    },
+                    static_urgency_min_percentile=75, persistence_requires_urgency=False,
+                    shared_lifecycle=True, shared_post_confirmation_filters=True,
+                    calibration_population="all first confirmations from either branch before filtering",
+                    gate_revalidation="either branch currently ready",
+                ) if flow_interpretation == "static_or_persistence" else None),
+                persistence_rules=(dict(
+                    consecutive_assessments=2, cadence_minutes=step_minutes,
+                    rule="Both closes strictly beyond the breakout anchor in bias direction; second progresses further",
+                    reset="Close at/across anchor, incomplete window, or nonconsecutive assessment",
+                    orderflow_role="Descriptive labels; no urgency or mechanism gate",
+                ) if flow_interpretation in ("price_persistence", "static_or_persistence") else None),
                 dynamic_rules=(dict(
                     comparison="Current window versus immediately preceding nonoverlapping window",
                     initiative="Favorable aggression dominates, with quantity and share holding or increasing",
@@ -1049,16 +1520,17 @@ def prepare_backtest(request):
                     origin="breakout close", failed_gate="wait for a new provisional confirmation",
                 ),
             )
-            if entry_filter is not None:
-                from model_development.models.quiet_breakout import strategy as quiet
-
-                signals, trace, details["entry_filter"] = quiet.filter_confirmed_entries(
-                    signals, trace, minutes, window_minutes, entry_filter,
-                )
-                details["code"][str(Path(quiet.__file__).resolve())] = digest(quiet.__file__)
-        trace.to_parquet(request.output_dir / "orderflow.parquet", index=False)
+            if stop_anchor != "poc":
+                apply_va_stop(signals, features, stop_anchor)
+            signals, trace, filter_details = filter_flow_entries(
+                signals, trace, minutes, window_minutes, entry_filter, max_risk_distance_percentile)
+            details["code"].update(filter_details.pop("code", {}))
+            details.update(filter_details)
+        write_trace = getattr(request, "write_model_artifacts", True)
+        if write_trace:
+            trace.to_parquet(request.output_dir / "orderflow.parquet", index=False)
         details["flow_observation"] = dict(
-            path="orderflow.parquet", horizon_minutes=observation_minutes,
+            path="orderflow.parquet" if write_trace else None, horizon_minutes=observation_minutes,
             window_minutes=window_minutes, update_minutes=step_minutes, baseline_hours=24,
             timeframes=flow_timeframes,
             profile_refresh=f"Hourly rolling {lookback_hours} completed 1H candles; each new setup uses its own frozen profile",
@@ -1068,33 +1540,82 @@ def prepare_backtest(request):
             effort_comparison=f"Current {window_minutes} minutes versus preceding nonoverlapping {window_minutes} minutes",
         )
 
-    if long_only:
-        # Filter confirmed entries before portfolio occupancy and the daily entry cap.
+    if not flow_confirmation and stop_anchor != "poc":
+        apply_va_stop(signals, features, stop_anchor)
+    if not flow_confirmation and (direct_path or max_risk_distance_percentile is not None):
+        signals, trace, filter_details = filter_direct_entries(
+            signals, minutes, feature_window, entry_filter if direct_path else None, max_risk_distance_percentile,
+        )
+        details["code"].update(filter_details.pop("code"))
+        details.update(filter_details)
+        if getattr(request, "write_model_artifacts", True):
+            artifact = "path_efficiency.parquet" if direct_path else "risk_distance.parquet"
+            trace.to_parquet(request.output_dir / artifact, index=False)
+            for summary in filter_details.values():
+                summary["path"] = artifact
+    if "stop_anchor" in request.model_config:
+        details["stop_anchor"] = stop_anchor
+
+    if slope_filter == "ema200":
+        signals, ema_details = filter_ema200_slope(signals, minutes, cache["source_start_ms"])
+        details["code"].update(ema_details.pop("code"))
+        details["ema_slope_filter"] = ema_details
+    if slope_filter in _VWAP_SLOPE_PERIODS or price_position != "off":
+        signals, vwap_details = filter_vwap_context(
+            signals, minutes, cache["source_start_ms"], slope_filter, price_position,
+        )
+        details.update(vwap_details)
+
+    if max_fee_r is not None:
+        for signal in signals:
+            signal["max_fee_r"] = float(max_fee_r)
+        details["fee_r_filter"] = dict(
+            max_fee_r=float(max_fee_r), evaluated_at="actual candidate entry fill; before position acceptance",
+            formula="2 * fee_bps_per_side / 10000 * entry_price / abs(entry_price - initial_stop)",
+            fee_bps_per_side=request.fee_bps, exit_price_assumption="same as candidate entry; no future exit price",
+            basis="estimated full round-trip fees divided by initial stop risk; quantity cancels",
+            actual_costs="all realized execution fees still charged; estimate is not an actual-fee guarantee")
+
+    if "direction" in request.model_config:
+        details["direction"] = direction
+    if direction == "long_only":
+        # Apply direction after signal calibration and before occupancy and daily entry limits.
         confirmed_count = len(signals)
         signals = [signal for signal in signals if signal["direction"] == "long"]
         details.update(long_only=True, excluded_short_signals=confirmed_count - len(signals))
+    elif direction == "short_only":
+        confirmed_count = len(signals)
+        signals = [signal for signal in signals if signal["direction"] == "short"]
+        details["excluded_long_signals"] = confirmed_count - len(signals)
 
-    if initiative_sizing:
+    if direct_initiative:
+        details["initiative_risk_sizing"] = boost_direct_initiative(
+            signals, minutes, feature_window, request.risk_fraction,
+        )
+    elif initiative_sizing:
         boosted_entries = 0
         for signal in signals:
             mechanisms = signal["confirmation_mechanisms"]
             if "initiative_candidate" in mechanisms and "exhaustion_candidate" not in mechanisms:
                 signal["entry_risk_fraction"] = request.risk_fraction * 1.5
                 boosted_entries += 1
-        details["initiative_risk_sizing"] = dict(multiplier=1.5, boosted_intentions=boosted_entries)
+        details["initiative_risk_sizing"] = dict(
+            multiplier=1.5, boosted_intentions=boosted_entries, base_risk_intentions=len(signals) - boosted_entries,
+            basis="initiative without exhaustion at the entry assessment, regardless of confirmation route",
+        )
 
     if daily:
         details.update(profile_timeframe="1d", lookback_days=lookback,
                        percentile_lookback_days=lookback, final_exit_days=14,
                        entry_clock="first observed trade in the next UTC daily candle")
-    risk_manager = rm_e_stop if risk_management == "rm-e" else rm_a_stop if risk_management != "none" else None
-    if profit_add:
-        from model_development.models.quiet_breakout import strategy as quiet
-
-        risk_manager = partial(quiet.stop_with_profit_add, stop_policy=risk_manager)
-        details["pyramid_add"] = dict(balance_mode="lock_1r", trigger_locked_r=1,
-                                      max_quantity_fraction=0.8, max_initial_risk_fraction=0.8)
-        details["code"][str(Path(quiet.__file__).resolve())] = digest(quiet.__file__)
+    risk_manager = {TRAIL_X: rm_a_stop, TRAIL_Y: rm_e_stop}.get(trailing)
+    limit_add = dict(trigger_r=2.0, max_quantity_fraction=0.8, max_initial_risk_fraction=0.8) if profit_add else None
+    if limit_add is not None:
+        details["pyramid_add"] = dict(
+            balance_mode="retracement_limit", **limit_add, placement="strictly beyond trigger",
+            fill="strict retracement through limit on a subsequent print, at limit price",
+            expiry="position exit, Max Hold or stop at/past limit",
+        )
     exit_options = {}
     if hourly_atr:
         from model_development.models.burst_breakout_longer_trend import strategy as longer
@@ -1152,20 +1673,25 @@ def prepare_backtest(request):
         if not expected or signal["force_exit_timestamp_ms"] != expected_exit:
             raise ValueError("Invalid breakout entry or exit deadline")
 
+    if daily_profile is not None:
+        details.update(daily_entry_profile=daily_profile, max_daily_loss_streak=max_losses)
     return dict(
         **exit_options,
         signals=signals,
         config=Config(request.initial_equity, request.risk_fraction,
                       request.fee_bps, request.max_leverage,
-                      tp1_r=1.0 if risk_management in ("rm-d", "rm-e") else None,
-                      tp1_fraction=0.1 if risk_management in ("rm-d", "rm-e") else None),
+                      tp1_r=1.0 if partial_exit == PARTIAL_L else None,
+                      tp1_fraction=0.1 if partial_exit == PARTIAL_L else None),
         start_day=start.date(),
         end_day=(end - pd.Timedelta(days=1)).date(),
         replay_window=(start_ms, replay_end),
         timing_validator=validate_timing,
         timed_scale_out=timed_scale_out,
         risk_manager=risk_manager,
+        limit_add=limit_add,
         one_entry_per_utc_day=daily_limit,
+        max_entries_per_utc_day=max_entries,
+        max_daily_loss_streak=max_losses,
         metadata=dict(model_id="burst_breakout", timezone="UTC", mode=mode,
                       warmup_hours=warmup_hours, lookback_hours=lookback_hours,
                       candidate_count=len(signals), one_entry_per_utc_day=daily_limit,

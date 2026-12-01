@@ -1,6 +1,7 @@
 """Internal Phase 2 grid orchestration; backtest.py is the sole public runner."""
 from copy import deepcopy
 from dataclasses import asdict
+from datetime import datetime, timezone
 import hashlib
 from itertools import product
 import json
@@ -25,7 +26,9 @@ def canonical(value):
 
 
 def plan(args):
-    grid = json.loads(args.grid_file.read_text(encoding='utf-8-sig')) if args.grid_file else {'schema_version':1}
+    grid = getattr(args, 'prepared_grid', None)
+    if grid is None:
+        grid = json.loads(args.grid_file.read_text(encoding='utf-8-sig')) if args.grid_file else {'schema_version':1}
     if (not isinstance(grid,dict) or type(grid.get('schema_version')) is not int or grid.get('schema_version')!=1
             or set(grid)-{'schema_version','model','execution','assets','model_cases'}):
         raise ValueError('Expected grid schema_version=1 with model/execution/assets/model_cases namespaces only')
@@ -79,6 +82,9 @@ def plan(args):
             execution={k:float(v) for k,v in execution.items()}
             validate_config(Config(**execution))
             effective=dict(instrument=instrument,model_sha256=model_sha,model_config=model,execution=execution,**market)
+            if getattr(args, 'fixed_risk', None) is not None:
+                effective['observation'] = dict(fixed_risk=args.fixed_risk, train_months=args.train_months,
+                                                train_step_months=args.train_step_months)
             job_id=instrument+'_'+hashlib.sha256(canonical(effective).encode()).hexdigest()[:16]
             if job_id in identities:raise ValueError('Duplicate effective job configuration')
             identities.add(job_id)
@@ -88,7 +94,6 @@ def plan(args):
 
 class Output:
     def __init__(self,args,grid,jobs,sources):
-        from datetime import datetime,timezone
         self.args=args;self.curves={};self.groups={};self.current=None
         self.per_job=args.batch_layout=='folders'
         self.metadata=dict(run_id=args.output_dir.name,phase='backtest',status='running',
@@ -98,8 +103,14 @@ class Output:
             created_at=datetime.now(timezone.utc).isoformat(),command=list(sys.argv),schema='phase2_lifecycle_batch_v1',
             reserved_oos=None,evidence_limits='No automatic final-OOS isolation or outcome-based selection',
             selection='All declared variants; no automatic winner selection; inspected outcomes remain development evidence')
+        if getattr(args, 'fixed_risk', None) is not None:
+            self.metadata.update(phase='observation', fixed_risk=args.fixed_risk,
+                train_months=args.train_months, train_step_months=args.train_step_months,
+                account_policy='Independent fixed-money-risk observations; no capital constraint or compounding')
         paths=[Path(__file__),*[Path(__file__).with_name(n) for n in ('backtest.py','model.py','stateful.py','lifecycle_output.py')],
                Path(__file__).parents[1]/'lifecycle.py',args.model]
+        if getattr(args, 'fixed_risk', None) is not None:
+            paths += [Path(__file__).parents[1]/'phase_1'/name for name in ('observe.py', 'observe_batch.py')]
         self.metadata['code']={str(p.resolve()):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
         args.output_dir.mkdir(parents=True,exist_ok=False)
         self.writer=pq.ParquetWriter(args.output_dir/'trades.parquet',result_schema(),compression='zstd')
@@ -118,10 +129,10 @@ class Output:
         if not schema.equals(result_schema()):raise ValueError('Inconsistent master schema across batch jobs')
         for offset in range(0,len(rows),4096):
             self.writer.write_table(pa.Table.from_pylist(rows[offset:offset+4096],schema=schema))
-        # Retain equity points only, not model state, raw prints or candle tables.
-        for account,(key,p) in zip(accounts,session.portfolios.items()):
+        # Fixed-risk observations publish no equity path.
+        curve_accounts = accounts if session.fixed_risk is None else []
+        for account,(key,p) in zip(curve_accounts,session.portfolios.items()):
             label=f"{metadata['instrument']} / {metadata['batch_job_id']} / {account['submodel_id']}"
-            from datetime import datetime, timezone
             start_ms=int(datetime.combine(start_day,datetime.min.time(),timezone.utc).timestamp()*1000)
             view=SimpleNamespace(equity_curve=deepcopy(p.equity_curve),end_timestamp_ms=end_ms,start_timestamp_ms=start_ms)
             self.curves[label]=view
@@ -131,6 +142,7 @@ class Output:
         metadata['accounts']=accounts
         metadata.pop('jobs',None)
         metadata['status']='complete'
+        self.current['finished_at'] = datetime.now(timezone.utc).isoformat()
         self.update(metadata)
         return metadata
 
@@ -139,7 +151,6 @@ class Output:
             self.writer.close();self.closed=True
 
     def complete(self):
-        from datetime import datetime,timezone
         self.close()
         if any(j['status']!='complete' for j in self.metadata['jobs']):
             raise ValueError('Cannot complete a batch with unfinished jobs')
@@ -178,8 +189,10 @@ class Output:
             if hashlib.sha256(Path(path).read_bytes()).hexdigest()!=expected:
                 raise ValueError('Orchestration/model source changed before completion')
         from datetime import date
-        plot_accounts(SimpleNamespace(portfolios=self.curves,groups=self.groups),self.args.output_dir,date(1970,1,1),0)
-        expected={'trades.parquet','run.json','equity_curve.png'}
+        expected={'trades.parquet','run.json'}
+        if getattr(self.args, 'fixed_risk', None) is None:
+            plot_accounts(SimpleNamespace(portfolios=self.curves,groups=self.groups),self.args.output_dir,date(1970,1,1),0)
+            expected.add('equity_curve.png')
         if self.per_job:
             expected.update(j['job_id'] for j in self.metadata['jobs'])
         if {p.name for p in self.args.output_dir.iterdir()}!=expected:
@@ -197,7 +210,9 @@ def run_batch(args):
     owner=Output(args,grid,jobs,sources)
     try:
         for job in jobs:
-            owner.current=job;job['status']='running';owner.save()
+            owner.current = job
+            job.update(status='running', started_at=datetime.now(timezone.utc).isoformat())
+            owner.save()
             if source_identity([Path(job['input'])])!=sources[job['instrument']]:
                 raise ValueError('Source identity changed between batch jobs')
             if hashlib.sha256(args.model.read_bytes()).hexdigest()!=job['model_sha256']:
@@ -218,10 +233,11 @@ def run_batch(args):
             if source_identity([path])!=identity:raise ValueError('Source changed before batch completion')
         return owner.complete()
     except BaseException as error:
-        from datetime import datetime,timezone
-        owner.metadata.update(status='failed',finished_at=datetime.now(timezone.utc).isoformat(),error=f'{type(error).__name__}: {error}')
+        finished_at = datetime.now(timezone.utc).isoformat()
+        description = f'{type(error).__name__}: {error}'
+        owner.metadata.update(status='failed', finished_at=finished_at, error=description)
         if owner.current is not None and owner.current['status']!='complete':
-            owner.current.update(status='failed',error=f'{type(error).__name__}: {error}')
+            owner.current.update(status='failed', finished_at=finished_at, error=description)
         owner.save()
         raise
     finally:

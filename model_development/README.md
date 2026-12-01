@@ -1,3 +1,157 @@
+## GUI histori riset lokal
+
+GUI Streamlit untuk histori riset dan sweep Burst Breakout, Mean Reversion by Volume Profile, dan Mean Reversion by VWAP.
+
+Dari root checkout di Windows dengan Python 3.13, buat environment proyek lalu
+instal dependensi riset dan GUI dalam satu perintah.
+
+~~~powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+~~~
+
+Untuk membuka GUI dari root checkout:
+
+~~~powershell
+.\.venv\Scripts\python.exe -B -E -m streamlit run model_development/research_gui.py --server.address 127.0.0.1 --server.headless true --server.fileWatcherType poll --server.runOnSave true --browser.gatherUsageStats false
+~~~
+
+Jika port 8501 sudah dipakai GUI proyek, buka tab yang sudah aktif. Launcher
+skill Golden Goose Research juga dapat membuka GUI pada mesin yang memilikinya.
+Polling memuat ulang modul Python ketika source berubah.
+
+Histori dan data pasar disimpan di luar Git. Salin arsip aggTrades ke storage/
+dan histori yang dibutuhkan ke folder runs/ strategi untuk meneruskan riset
+yang sama di laptop lain.
+
+Buka http://127.0.0.1:8501 dan pilih strategi serta mode **Observe** atau
+**Backtest**. Pilih **Batch run** untuk tabel satu batch atau **Semua batch** untuk seluruh histori.
+Matikan **Tampilkan tabel histori** untuk fokus ke analisis. Di **Filter histori**, grup **Setup**
+mengikuti strategi yang dipilih.
+Filter variasi menerima beberapa nilai, dan membiarkan pilihan kosong menampilkan
+semua nilai. Direction tetap satu pilihan. Centang kolom atau metrik yang ingin
+ditampilkan.
+**Metrik dan urutan** menyediakan dua tingkat sortir untuk seluruh hasil yang
+cocok. Pilih 50, 100, 250, atau **Semua** di **Baris per halaman**. Sortir dari
+header tabel berlaku pada halaman yang sedang terlihat.
+
+Klik baris untuk melihat pengaturan, path folder, bukti yang tersimpan, dan trade
+akun tersebut. Nilai historis yang tidak tercatat tampil kosong atau sebagai
+**Tidak tercatat** di filter.
+
+Di **Analisis hasil → Sensitivitas**, pilih acuan dalam satu batch, dua sumbu
+variasi, dan metrik. Heatmap mencocokkan dataset, periode, biaya, versi model,
+dan konfigurasi di luar sumbu. Arahkan pointer ke sel untuk melihat job, jumlah
+trade, dan selisih vs acuan. Sel tanpa hasil unik dan metrik valid tetap kosong.
+Metrik tail memakai trade dengan hasil net minimal +5R yang tercatat di hasil run.
+
+Tombol **Run** menjalankan runner Observe atau Backtest yang sudah ada. CLI juga
+tersedia. Output memakai folder baru di
+`model_development/models/<strategy>/runs/<run_id>/`.
+GUI membaca metadata `run.json` dan ledger `trades.parquet` dari sana. Klik **Muat
+ulang histori** untuk melihat run baru. Variabel model baru yang tercatat dalam
+konfigurasi hasil otomatis tersedia sebagai pilihan kolom/sortir/filter. Folder asli
+tetap menjadi rujukan untuk analisis lanjutan.
+
+Untuk Burst, buka **Konfigurasi Sweep** dan pilih **Candle → 1H** di tab Setup,
+pilih variasi, lalu nyalakan **Pratinjau kombinasi**. Flow Off dipilih sebagai kontrol awal dan dapat dilepas. Next Gate
+dan Flow interpretation hanya diekspansi pada varian Flow On. Min Path Efficiency
+memakai window cadence pada Flow On, dan pilihan terpisah 5/10/12/15/30/60 menit pada Flow
+Off. **Window fitur Direct Entry** ada di tab **Order flow** jika Path Efficiency
+atau Dynamic sizing aktif pada Flow Off. Keduanya memakai pilihan window yang
+sama dalam satu job. Di tab **Setup**, **Batas trade harian** dapat disweep
+dengan 1× (kontrol), 2×, 4×, atau Unlimited. Profil 4× menghentikan entry
+setelah dua trade berturut-turut ditutup dengan rugi net pada hari UTC yang sama.
+Trailing dan
+Partial TP mulai dari Off. Pemilihan manual menyilangkan kedua komponen, sedangkan
+klik preset menambah atau melepas pasangan yang bersangkutan. Preset yang cocok
+tercentang otomatis. Pasangan exit disilangkan dengan Stop Loss dan Max Hold.
+Di **Filter entry**, **Slope Filter** menawarkan Off, EMA 200, Weekly Rolling
+VWAP, dan Session Rolling VWAP. **Price Position Relative to Indicator**
+menawarkan Off serta Rolling VWAP 7 hari atau 24 jam. Keduanya dapat disweep
+secara independen, dan dalam satu job kedua filter aktif harus lolos. Dataset
+perlu mencakup warm-up VWAP sesuai pilihan.
+Stop Loss mendukung POC, Opposite VA, dan Favored VA dari profil setup. Pilih
+P85, P90, P95, atau P99 di Filter entry untuk menguji jarak ke stop tersebut pada Flow On atau
+Direct Entry. Ambang diuji lagi pada harga calon fill.
+Partial TP M menutup 50% pada separuh Max Hold sejak fill. Position sizing
+dimulai dari Off. Dynamic sizing, Capital addition, dan Keduanya membuka subopsi
+yang relevan. Pada Backtest Flow On, Dynamic sizing dapat dipakai dengan Static
+atau Static || Price Persistence. Boost 1,5× memerlukan initiative tanpa
+exhaustion pada cadence terpilih saat entry diputuskan. Capital addition di Backtest memasang satu limit di +2R setelah
+harga melewati level itu dan menunggu print retracement yang melewati limit.
+SL, Max Hold, dan partial diproses sebelum add. Centang Off bersama varian aktif
+untuk menyertakan baseline.
+Di tab **Dataset dan periode**, pilih satu Parquet aggTrades dari `storage/`,
+lalu isi venue sumber, periode, ID iterasi, biaya dan risiko sesuai mode. Dataset
+yang terlihat memakai pasangan USDT atau USDC. Cakupan dan warm-up diperiksa dari
+metadata Parquet. Pratinjau harus valid sebelum **Run** aktif. Tooltip tiap opsi
+menjelaskan definisi dan batas runner. Grid tetap dapat diunduh untuk CLI.
+
+Hanya satu batch GUI aktif sekaligus. Worker menggunakan environment riset
+`.venv` bila tersedia dan terus berjalan saat browser ditutup. Status, grid, dan
+log disimpan di `tmp/research_gui/<run_id>/`. Hasil muncul di tabel ruang kerja
+setelah batch berakhir. Untuk sumber dengan diskontinuitas ID, opsi **Catat
+untuk development** harus dipilih eksplisit. Lihat standar variasi di `models/README.md`.
+
+**Mean Reversion by Volume Profile** menjalankan konfigurasi pada satu dataset
+aggTrades per batch. **Lookback profile** menawarkan **Previous Day** (09:30
+kemarin–09:30 hari ini) dan **Pre-NY** (01:30–09:30 hari ini), semua dalam waktu
+NY. Kedua profil dibangun dari transaksi sebelum 09:30 dengan 50 bin dan value
+area 70%. Setiap pilihan menjadi job terpisah. Kualitas data diperiksa pada
+jendela masing-masing. **NY Open location** menyediakan **Di dalam VA**
+(VAL < open < VAH), **Di luar VA** (open ≤ VAL atau open ≥ VAH), dan **Di
+dalam OR di luar VA**. Pemilihan lokasi terpisah dari rute saat open di luar
+VA dan pemilihan batas **Batas pertama**, **Favored** (sisi open terhadap POC),
+atau **Adverse** (sisi seberang). Rute langsung membentuk kandidat pada print
+NY open. Favored dan Adverse memerlukan open pada salah satu sisi POC.
+
+**AggTrades** memakai sentuhan transaksi. **30m / 1H / 2H / 4H** mengikuti
+grid UTC dan membuka aturan posisi open/close candle. First push menunggu
+body final. Second push menunggu pullback terpisah dan retest batas yang
+sama. Retest bisa memakai body final atau intrabar. Second touch memakai
+dua kontak dan syarat pullback yang dipilih.
+
+**Entry execution** memilih print saat setup siap, next print, atau next
+candle. Untuk setup yang siap pada candle close, eksekusi langsung, next
+print, dan next candle memakai print pertama setelah konfirmasi close.
+Order flow menunggu konfirmasi CVD atau tiga interval delta 15m yang lengkap
+setelah kesiapan setup dan memerlukan kolom is_buyer_maker. Sinyalnya memakai
+definisi arah dari v23 dengan timing eksekusi lanjutan. **POC sebelum entry**
+dapat membatalkan kandidat jika POC sudah tercapai setelah kontak terakhir
+hingga calon fill. Pilihan **Lanjut** mempertahankan perilaku v31.
+
+Di **Filter entry**, pilih **Jarak minimum entry ke POC** (Off atau ambang)
+dan **Syarat lokasi open** (Off atau Open di luar VA). **Gabungkan syarat**
+muncul jika keduanya aktif. AND mewajibkan keduanya, OR cukup salah satu.
+Memilih AND dan OR menghasilkan job terpisah. Jika hanya satu syarat aktif,
+operator tidak menambah kombinasi. Jika keduanya Off, setiap kandidat yang
+lolos Setup diterima. Setup tetap disaring lebih dulu. Gunakan **Di dalam OR
+di luar VA** di Setup saat membandingkan pengaruh kedua operator.
+Definisi kontrol tercatat di docs/catalogue/mean_reversion_by_volume_profile.json.
+Setiap job punya satu threshold jarak dan satu reward:risk. TP tetap di POC.
+Observe memakai jumlah quote tetap. Backtest dapat menyilangkan kondisi boost
+dan pengali, serta memakai compounding dan batas notional.
+
+Default GUI mengikuti struktur irisan baseline v31. Pilih **Previous Day**,
+**AggTrades**, **Di luar VA**, **Tunggu sentuhan batas**, **Favored**,
+**First touch**, dan **Print saat setup siap**. Pakai **POC sebelum entry →
+Lanjut**, **Jarak minimum 1%**, **Syarat lokasi open Off**, **reward:risk
+1:1**, dan **boost Off**.
+Setup baru memasukkan open tepat di VAL atau VAH. v31 historis menerapkan
+batas eksklusif. Gunakan risiko dasar 0,5%,
+fee 4 bps per sisi dan batas notional 5×. **Seluruh dataset** memasukkan seluruh
+tanggal sesi dari file yang dipilih. Sesi tanpa data lengkap dikecualikan.
+ATR tinggi memakai ATR% SMA 30 hari dengan ambang P66⅔ dari 8 bulan sebelumnya,
+diperbarui tiap 2 bulan. Catatan studi lama tersedia di **Variasi historis**.
+Artefak v31 asli dapat dipilih dari histori Backtest.
+
+**Mean Reversion by VWAP** menyediakan sweep candle, anchor, band σ, dan filter
+order flow atau ER harian yang didukung model. Retest, micro breakout, dan Burst
+flow memakai setup 8H. Micro breakout dan Burst flow tersedia di Observe.
+Runner memakai minggu UTC lengkap untuk anchor mingguan serta bulan UTC lengkap
+untuk anchor bulanan atau harian. Waktu efektif tercatat di detail hasil.
+
 ## Current operational copies — 2026-11-03
 
 Research models remain here permanently. Operational copies are exclusively live

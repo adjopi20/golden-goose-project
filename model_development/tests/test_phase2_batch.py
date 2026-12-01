@@ -17,7 +17,7 @@ sys.path.insert(0,str(ROOT))
 from model_development.phase_2.model import parser,run_model
 from model_development.phase_2.batch import plan,run_batch
 
-CORE=Path('C:/Users/adjop/OneDrive/Documents/ChatGPT/GOLDEN GOOSE PROJECT/work/binance_futures_executor')
+CORE = ROOT
 ORIGIN=int(datetime(2026,8,1,tzinfo=timezone.utc).timestamp()*1000)
 
 
@@ -207,7 +207,7 @@ def prepare_backtest(a):
             grid['model']={'sd_levels':[[1],[1,2]]};grid['execution']={}
             (base/'grid.json').write_text(json.dumps(grid))
             command=[sys.executable,'-B',str(ROOT/'model_development/phase_2/backtest.py'),
-                '--batch','--model',str(ROOT/'model_development/models/mean_reversion_by_vwap/legacy/monthly_sd_reversion.py'),
+                '--batch','--model',str(ROOT/'model_development/models/mean_reversion_by_vwap/monthly_sd_reversion.py'),
                 '--input',str(base/'AAAUSDT-aggTrades-test.parquet'),str(base/'BBBUSDC-aggTrades-test.parquet'),
                 '--grid-file',str(base/'grid.json'),'--shared-core',str(CORE),'--cache-dir',str(base/'cache'),
                 '--iteration','ITER-TEST','--inspection-status','development','--output',str(base/'cli')]

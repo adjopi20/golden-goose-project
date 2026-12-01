@@ -18,6 +18,72 @@ import pyarrow.compute as pc
 from model_development.observation_cache import candle_cache, aggregate_candles, RawPrints, source_identity
 
 
+def run_prepared_batch(args):
+    """Use the maintained prepared lifecycle; only sizing and reporting differ from Phase 2."""
+    from model_development.phase_1.observe import infer_instrument
+    from model_development.phase_2.model import parser as replay_parser
+    from model_development.phase_2.batch import run_batch as replay_batch
+
+    if getattr(args, 'segment_source', False):
+        raise ValueError('Source segmentation applies to the raw-print batch observer')
+    if not args.batch or args.grid_file is None or args.resume_from is not None:
+        raise ValueError('Prepared observation requires --batch --grid-file; resume is unsupported')
+    if args.instrument is not None or args.baseline_run is not None:
+        raise ValueError('Prepared batch uses filename instrument identity and independent observations')
+    if (type(args.risk) not in (int, float) or not math.isfinite(args.risk) or args.risk <= 0
+            or not math.isfinite(2 * args.risk)):
+        raise ValueError('Observation risk must be positive and finite')
+    if args.entry_fee_bps != args.exit_fee_bps:
+        raise ValueError('Prepared lifecycle currently requires equal entry/exit fee rates')
+    if (type(args.train_months) is not int or args.train_months < 1
+            or type(args.train_step_months) is not int or args.train_step_months < 1):
+        raise ValueError('Train length and step must be positive calendar months')
+    start, end = pd.Timestamp(args.start, tz='UTC'), pd.Timestamp(args.end, tz='UTC')
+    if start != start.normalize() or end != end.normalize() or end <= start:
+        raise ValueError('Expected ordered UTC midnight observation boundaries; end is exclusive')
+    base = json.loads(args.model_config)
+    if not isinstance(base, dict) or {'start_date', 'end_date'} & base.keys():
+        raise ValueError('Model config must be an object; use --start/--end for observation dates')
+    base.update(start_date=start.date().isoformat(), end_date=(end - pd.Timedelta(days=1)).date().isoformat())
+    grid = json.loads(args.grid_file.read_text(encoding='utf-8-sig'))
+    if not isinstance(grid, dict):
+        raise ValueError('Prepared grid must be a schema_version=1 object')
+    parameters, cases = grid.get('model', {}), grid.get('model_cases', [{}])
+    if not isinstance(parameters, dict) or not isinstance(cases, list) or any(not isinstance(c, dict) for c in cases):
+        raise ValueError('Prepared grid requires model parameters and object model_cases')
+    if any({'start_date', 'end_date'} & c.keys() for c in [parameters, *cases]):
+        raise ValueError('Prepared grid dates must come from --start/--end')
+    if grid.get('execution'):
+        raise ValueError('Prepared observation uses --risk and explicit fees, not an execution equity grid')
+    assets = grid.setdefault('assets', {})
+    if not isinstance(assets, dict):
+        raise ValueError('Grid assets must map instruments to market metadata')
+    for path in args.input:
+        symbol = infer_instrument([path])
+        if symbol not in assets:
+            quote = next((q for q in ('USDT', 'USDC') if symbol.endswith(q)), None)
+            if quote is None or symbol == quote:
+                raise ValueError('Declare explicit grid asset units for this instrument')
+            assets[symbol] = dict(venue=args.venue, product='linear_quote_margined',
+                                 quantity_unit=symbol[:-len(quote)], pnl_unit=quote)
+    argv = ['--batch', '--model', str(args.model), '--input', *map(str, args.input),
+            '--grid-file', str(args.grid_file), '--model-config', json.dumps(base),
+            '--output', str(args.output), '--shared-core', str(args.shared_core),
+            '--fee-bps', str(args.entry_fee_bps), '--id-policy', args.id_policy,
+            '--iteration', args.iteration, '--inspection-status', args.inspection_status]
+    if args.cache_dir is not None:
+        argv += ['--cache-dir', str(args.cache_dir)]
+    if args.checkpoint is not None:
+        argv += ['--checkpoint', args.checkpoint]
+    replay_args = replay_parser().parse_args(argv)
+    replay_args.fixed_risk = args.risk
+    replay_args.train_months, replay_args.train_step_months = args.train_months, args.train_step_months
+    replay_args.prepared_grid = grid
+    result = replay_batch(replay_args)
+    print(f'Observation complete: {args.output}', flush=True)
+    return result
+
+
 LEGACY_ORCHESTRATORS = {
     'observe.py': {'3a469c9e076e461c468ccfb27e5f837da4215e9e74fc459a6b27b54d968fb727', 'e192abc87c884a84dd4f47680f5cc68302fedf8855e6fdf38d49e528040badb8'},
     'observe_batch.py': {'bdf499550107cbf7079b2887769325ca23e174b8cb5f401716a7ef7ca90af227', 'affc6feb783f530c567471316f89186ac3b63366fc56ced0b4739ebc1a514fe5', 'e8e6373f02be033898ca4a54cfabc185eec1b627ea44439b5167519e11cfda69'},
@@ -43,6 +109,8 @@ def resume_plan(args, grid, base, groups, schema):
         if saved.get(name)!=value:
             raise ValueError(f'Resume mismatch: {name}')
     original=observe.parser().parse_args(saved['command'][1:])
+    if getattr(original, 'segment_source', False) != getattr(args, 'segment_source', False):
+        raise ValueError('Resume source segmentation mismatch')
     if (original.start,original.end,original.venue)!=(args.start,args.end,args.venue):
         raise ValueError('Resume date/venue mismatch')
     if original.model.resolve()!=args.model.resolve() or original.shared_core.resolve()!=args.shared_core.resolve():
@@ -88,6 +156,24 @@ def resume_plan(args, grid, base, groups, schema):
     return dict(saved=saved,provenance=provenance),table,jobs
 
 
+def continuous_source_intervals(cache, start, end, duration):
+    """Keep complete evaluation buckets wholly inside each measured ID segment."""
+    cursor = start
+    intervals = []
+    for event in cache.get("discontinuities", []):
+        before, after = event["before"]["timestamp"], event["after"]["timestamp"]
+        if after < start or before >= end:
+            continue
+        stop = max(start, before // duration * duration)
+        resume = min(end, (after + duration - 1) // duration * duration)
+        if stop > cursor:
+            intervals.append((cursor, stop))
+        cursor = max(cursor, resume)
+    if cursor < end:
+        intervals.append((cursor, end))
+    return intervals
+
+
 class Lane:
     """Same shared next-print engine, advancing directly to relevant raw events."""
     def __init__(self, model, reader, identity, args, folds, emit):
@@ -95,6 +181,7 @@ class Lane:
         self.model,self.reader,self.identity,self.args,self.folds,self.emit = model,reader,identity,args,folds,emit
         self.portfolios = {k:Portfolio(str(k),[],1000.) for k in model.submodels}
         self.pending_fills = {}
+        self.record_trade_outcome = getattr(model, "record_trade_outcome", None)
         self.cursor = None
         self.closed = self.blocks = 0
 
@@ -121,6 +208,8 @@ class Lane:
             f['test_start_ms']<=row['entry_timestamp_ms']<f['test_end_ms']),None)
         self.emit(row)
         self.model.record_exit(key,price=tick['price'],timestamp_ms=tick['timestamp_ms'],reason=trade['exit_reason'])
+        if self.record_trade_outcome is not None:
+            self.record_trade_outcome(key, timestamp_ms=tick["timestamp_ms"], net_pnl=trade["pnl"])
         self.model.records[key].clear()
         portfolio.equity=1000.
         portfolio.orders.clear(); portfolio.equity_curve.clear()
@@ -199,6 +288,9 @@ def run_batch(args):
         raise ValueError('Batch requires --cache-dir and --grid-file')
     if args.instrument:
         raise ValueError('Batch infers each instrument from its own input filenames')
+    segmented = getattr(args, 'segment_source', False)
+    if segmented and getattr(args, 'id_policy', 'error') != 'record':
+        raise ValueError('--segment-source requires --id-policy record')
     if args.risk<=0 or not math.isfinite(args.risk):
         raise ValueError('Risk must be positive and finite')
     if any(not math.isfinite(v) or not 0<=v<10000 for v in (args.entry_fee_bps,args.exit_fee_bps)):
@@ -207,10 +299,15 @@ def run_batch(args):
     from model_development.research_dependencies import bind_clock
     bind_clock(args.shared_core)
     grid=json.loads(args.grid_file.read_text(encoding='utf-8-sig'))
-    if not isinstance(grid,dict) or not grid or any(not isinstance(v,list) or not v for v in grid.values()):
-        raise ValueError('Grid must map parameter names to nonempty lists')
-    keys=list(grid)
-    configurations=[dict(zip(keys,values)) for values in product(*(grid[k] for k in keys))]
+    if isinstance(grid, list):
+        if not grid or any(not isinstance(case, dict) or not case for case in grid):
+            raise ValueError('Explicit grid cases must be nonempty configuration objects')
+        configurations = grid
+    else:
+        if not isinstance(grid,dict) or not grid or any(not isinstance(v,list) or not v for v in grid.values()):
+            raise ValueError('Grid must map parameter names to nonempty lists')
+        keys=list(grid)
+        configurations=[dict(zip(keys,values)) for values in product(*(grid[k] for k in keys))]
     encoded=[json.dumps(c,sort_keys=True) for c in configurations]
     if len(set(encoded))!=len(encoded):
         raise ValueError('Duplicate grid configurations')
@@ -239,6 +336,7 @@ def run_batch(args):
         train_membership='train_start <= entry < test_start and exit < test_start; otherwise purge outcome',
         execution='shared next-print engine; raw first crossing then actual next print; decisions before same-boundary print',
         cache_directory=str(args.cache_dir.resolve()),id_policy=getattr(args,'id_policy','error'),sources={},jobs=completed_jobs,
+        source_gap_policy='independent_segments_with_censored_gap_positions' if segmented else 'error',
         dependencies=observe.dependency_fingerprints(args.shared_core,args.model))
     metadata['dependencies'].update({str(Path(__file__).resolve()):observe.sha(Path(__file__)),
         str((Path(__file__).resolve().parents[2]/'model_development/observation_cache.py').resolve()):observe.sha((Path(__file__).resolve().parents[2]/'model_development/observation_cache.py'))})
@@ -275,14 +373,23 @@ def run_batch(args):
                 window=model.prepare_observation_window(args.start,args.end,cache['source_start_ms'],cache['source_end_ms'])
                 start=int(pd.Timestamp(window['effective_start_utc']).timestamp()*1000)
                 end=int(pd.Timestamp(window['effective_end_exclusive_utc']).timestamp()*1000)
-                if getattr(model, "needs_observation_prints", False):
+                intervals = [(start, end)]
+                if segmented:
+                    from utils.closed_candle_context import timeframe_ms
+                    if not getattr(model, "needs_observation_prints", False):
+                        raise ValueError("Selected model does not support segmented raw-print preparation")
+                    intervals = continuous_source_intervals(cache, start, end,
+                                                           timeframe_ms(model.config.base_timeframe))
+                elif getattr(model, "needs_observation_prints", False):
                     if cache.get("discontinuities"):
-                        raise ValueError("Raw-print observation requires a contiguous source")
+                        raise ValueError("Raw-print observation requires a contiguous source; select --id-policy record --segment-source")
                     schedule=model.prepare_observation_from_cache(minutes,start_ms=start,as_of_ms=end,prints=reader)
                 else:
                     bars=aggregate_candles(minutes,model.config.base_timeframe,start,end)
                     schedule=model.prepare_observation(bars,as_of_ms=end)
                 configuration=asdict(model.config)
+                if segmented:
+                    configuration["source_gap_policy"] = "independent_segments"
                 config_id=hashlib.sha256(json.dumps(configuration,sort_keys=True).encode()).hexdigest()
                 if (instrument,config_id) in completed_keys:
                     print(f'Resume: {instrument} {parameters} already complete; skipping',flush=True)
@@ -292,7 +399,7 @@ def run_batch(args):
                     configuration_id=config_id,iteration_id=args.iteration,checkpoint_id=args.checkpoint,instrument=instrument,
                     venue=args.venue,timeframe=model.config.evaluation_timeframe,anchor_period=configuration.get('anchor_period'))
                 job=dict(instrument=instrument,configuration_id=config_id,configuration=configuration,window=window,
-                    status='running',source_continuity=cache.get('source_continuity','contiguous_ids_observed'),
+                    status='running',started_at=datetime.now(timezone.utc).isoformat(),source_continuity=cache.get('source_continuity','contiguous_ids_observed'),
                     folds=folds,fold_counts={str(f['fold']):dict(closed_train=0,purged_train=0,closed_test=0) for f in folds})
                 if hasattr(model, 'observation_diagnostics'):
                     job['diagnostics'] = model.observation_diagnostics
@@ -306,23 +413,53 @@ def run_batch(args):
                             if fold['complete'] and fold['test_start_ms']<=row['entry_timestamp_ms']<fold['test_end_ms']:
                                 c['closed_test']+=1
                     emit(row)
-                lane=Lane(model,reader,identity,args,folds,emit_job)
-                last_progress=time.monotonic()
-                for opening,closing in schedule:
-                    ref=reader.first(closing)
-                    if reader.tick(ref)['timestamp_ms']>=end:
-                        break
-                    lane.decision(opening,closing)
-                    if time.monotonic()-last_progress>=20:
-                        print(f"{instrument} {parameters}: through {pd.to_datetime(closing,unit='ms',utc=True)}, closed={lane.closed}",flush=True)
-                        last_progress=time.monotonic()
-                lane.advance(reader.first(end))
-                job.update(status='complete',counts=dict(closed_trades=lane.closed,position_blocks=lane.blocks,
-                    omitted_open_positions={str(k):int(p.position is not None) for k,p in lane.portfolios.items()}))
+                closed = blocks = 0
+                omitted = {str(k): 0 for k in model.submodels}
+                censored = dict(omitted)
+                if segmented:
+                    job["segments"] = []
+                for segment_start, segment_end in intervals:
+                    if segmented:
+                        model = observe.load_model(args.model, dict(base, **parameters))
+                        model.prepare_observation_window(args.start, args.end,
+                                                         cache["source_start_ms"], cache["source_end_ms"])
+                        schedule = model.prepare_observation_from_cache(
+                            minutes, start_ms=segment_start, as_of_ms=segment_end, prints=reader)
+                        receipt = dict(start_ms=segment_start, end_exclusive_ms=segment_end,
+                                       diagnostics=getattr(model, "observation_diagnostics", {}))
+                        job["segments"].append(receipt)
+                        save()
+                    lane=Lane(model,reader,identity,args,folds,emit_job)
+                    last_progress=time.monotonic()
+                    for opening,closing in schedule:
+                        ref=reader.first(closing)
+                        if ref[0] >= len(reader.groups) or reader.tick(ref)['timestamp_ms']>=segment_end:
+                            break
+                        lane.decision(opening,closing)
+                        if time.monotonic()-last_progress>=20:
+                            print(f"{instrument} {parameters}: through {pd.to_datetime(closing,unit='ms',utc=True)}, closed={closed + lane.closed}",flush=True)
+                            last_progress=time.monotonic()
+                    lane.advance(reader.first(segment_end))
+                    opened = {str(k): int(p.position is not None) for k,p in lane.portfolios.items()}
+                    closed += lane.closed
+                    blocks += lane.blocks
+                    if segment_end < end:
+                        for key, value in opened.items():
+                            censored[key] += value
+                    else:
+                        omitted = opened
+                    if segmented:
+                        receipt.update(closed_trades=lane.closed, position_blocks=lane.blocks,
+                                       censored_at_gap=opened if segment_end < end else {},
+                                       omitted_at_terminal=opened if segment_end == end else {})
+                counts = dict(closed_trades=closed, position_blocks=blocks, omitted_open_positions=omitted)
+                if segmented:
+                    counts["censored_positions_at_gaps"] = censored
+                job.update(status='complete', counts=counts, finished_at=datetime.now(timezone.utc).isoformat())
                 if source_identity(paths)!=cache['identity']['sources']:
                     raise ValueError('Raw source changed during observation')
                 flush(); save()
-                print(f"Complete {instrument} {parameters}: {lane.closed} closed trades",flush=True)
+                print(f"Complete {instrument} {parameters}: {closed} closed trades",flush=True)
             reader.close()
         flush(); writer.close(); metadata['status']='complete'
     except BaseException as error:

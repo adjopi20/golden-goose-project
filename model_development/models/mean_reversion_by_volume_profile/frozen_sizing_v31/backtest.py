@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -20,7 +21,63 @@ import pyarrow.parquet as pq
 NY = ZoneInfo("America/New_York")
 DAY = 86_400_000
 COLUMNS = ("timestamp", "price", "qty", "agg_trade_id")
+MAKER = "is_buyer_maker"
 ACTIVE = ("tp_first", "sl_first", "time_exit")
+CANDLE_MINUTES = {"aggtrades": 0, "30m": 30, "1h": 60, "2h": 120, "4h": 240}
+
+
+class SetupRules(NamedTuple):
+    candle_timeframe: str = "aggtrades"
+    open_location: str = "any"
+    outside_route: str = "wait"
+    boundary_selection: str = "favored"
+    setup_pattern: str = "first_touch"
+    candle_open_rule: str = "any"
+    candle_close_rule: str = "any"
+    pullback_rule: str = "half_touch"
+    entry_timing: str = "on_setup"
+    order_flow_signal: str = "off"
+    poc_before_entry: str = "allow"
+
+
+def setup_rules(case):
+    if not any(key in case for key in SetupRules._fields):
+        if case.get("setup_variant") in {"open_poc", "first_edge"}:
+            return None
+        raise ValueError("Konfigurasi setup Volume Profile kosong atau tidak dikenal.")
+    return SetupRules(**{key: case[key] for key in SetupRules._fields if key in case})
+
+
+def validate_setup_rules(rules):
+    if rules is None:
+        return
+    options = (
+        CANDLE_MINUTES, {"any", "inside", "outside", "inside_or_outside", "outside_inclusive", "both"},
+        {"wait", "direct"},
+        {"first", "favored", "adverse"},
+        {"first_touch", "second_touch", "first_push", "second_push", "second_push_intrabar"},
+        {"any", "inside", "outside"}, {"any", "inside", "outside"},
+        {"inside_closer", "half_touch", "half_close"},
+        {"on_setup", "next_print", "next_candle", "flow"}, {"off", "cvd", "delta15"}, {"allow", "cancel"},
+    )
+    for field, value, allowed in zip(SetupRules._fields, rules, options, strict=True):
+        if not isinstance(value, str) or value not in allowed:
+            raise ValueError(f"Nilai {field} tidak didukung: {value}")
+    if (rules.entry_timing == "flow") != (rules.order_flow_signal != "off"):
+        raise ValueError("Timing order flow memerlukan pilihan sinyal konfirmasi.")
+    if rules.candle_timeframe == "aggtrades" and (
+        "push" in rules.setup_pattern or rules.entry_timing == "next_candle"
+        or rules.candle_open_rule != "any" or rules.candle_close_rule != "any"
+        or (rules.setup_pattern == "second_touch" and rules.pullback_rule != "half_touch")
+    ):
+        raise ValueError("Pola atau timing ini memerlukan candle.")
+    if rules.setup_pattern == "second_push_intrabar" and rules.candle_close_rule != "any":
+        raise ValueError("Retest intrabar memerlukan aturan candle close Any.")
+DEFAULT_PROFILE_WINDOW = "previous_ny_24h"
+PROFILE_WINDOWS = {
+    DEFAULT_PROFILE_WINDOW: (-1, time(9, 30)),
+    "pre_ny": (0, time(1, 30)),
+}
 CASES = {1: ("union", "location"), 2: ("intersection", "location"),
          3: ("intersection", "atr_high"), 4: ("union", "atr_high"),
          5: ("union", "location_and_atr"), 6: ("intersection", "location_and_atr")}
@@ -56,17 +113,22 @@ def ny_midnight(value):
     return stamp(pd.Timestamp(value).tz_localize(NY))
 
 
-def bounds(day):
-    return tuple(int(datetime.combine(day+timedelta(days=i), time(9, 30), NY).timestamp()*1000)
-                 for i in (-1, 0, 1))
+def bounds(day, profile_window=DEFAULT_PROFILE_WINDOW):
+    offset, start_clock = PROFILE_WINDOWS[profile_window]
+    # Match the historical Pre-NY clock: 01:30 is its first occurrence when DST ends.
+    start = datetime.combine(day+timedelta(days=offset), start_clock, NY)
+    opening = datetime.combine(day, time(9, 30), NY)
+    end = datetime.combine(day+timedelta(days=1), time(9, 30), NY)
+    return tuple(int(clock.timestamp()*1000) for clock in (start, opening, end))
 
 
 def iso(ms):
     return datetime.fromtimestamp(int(ms)/1000, NY).isoformat()
 
 
-def empty_arrays():
-    return [np.array([], dtype=t) for t in (np.int64, float, float, np.int64)]
+def empty_arrays(include_flow=False):
+    types = (np.int64, float, float, np.int64, bool) if include_flow else (np.int64, float, float, np.int64)
+    return [np.array([], dtype=t) for t in types]
 
 
 def unique_trades(arrays):
@@ -77,7 +139,7 @@ def unique_trades(arrays):
     _, first, inverse = np.unique(ids, return_index=True, return_inverse=True)
     originals = first[inverse]
     repeated = np.flatnonzero(np.arange(len(ids)) != originals)
-    for name, values in zip(COLUMNS[:3], arrays[:3]):
+    for name, values in zip((*COLUMNS[:3], MAKER), [*arrays[:3], *arrays[4:]]):
         mismatch = repeated[values[repeated] != values[originals[repeated]]]
         if len(mismatch):
             raise ValueError(f"Conflicting repeated aggregate ID {int(ids[mismatch[0]])}: different {name}; source repair required")
@@ -107,18 +169,21 @@ class Archive:
     Multiple non-overlapping Parquet files are supported; overlapping archives fail
     explicitly rather than double-counting or silently deduplicating transactions.
     """
-    def __init__(self, folder):
+    def __init__(self, folder=None, *, paths=None, include_flow=False):
+        self.columns = (*COLUMNS, MAKER) if include_flow else COLUMNS
         self.files, self.groups, self.sources = [], [], []
         self.cache, self.groups_read = OrderedDict(), 0
-        paths = sorted(Path(folder).rglob("*.parquet"))
+        paths = sorted(Path(folder).rglob("*.parquet") if paths is None else paths)
         if not paths:
             raise ValueError(f"No Parquet archives in {folder}")
         try:
             for path in paths:
                 f = pq.ParquetFile(path)
                 self.files.append(f)
-                if not set(COLUMNS).issubset(f.schema_arrow.names) or not f.metadata.num_rows:
+                if not set(self.columns).issubset(f.schema_arrow.names) or not f.metadata.num_rows:
                     raise ValueError(f"Missing columns or empty archive: {path}")
+                if include_flow and str(f.schema_arrow.field(MAKER).type) != "bool":
+                    raise ValueError(f"Boolean {MAKER} required: {path}")
                 for col in COLUMNS:
                     dtype = str(f.schema_arrow.field(col).type)
                     allowed = ("int64", "int32") if col in ("timestamp", "agg_trade_id") else ("int64", "double", "float", "int32")
@@ -159,10 +224,11 @@ class Archive:
             i = int(i)
             if i not in self.cache:
                 _, _, file_no, group_no = self.groups[i]
-                t = self.files[file_no].read_row_group(group_no, columns=list(COLUMNS))
-                if any(t[c].null_count for c in COLUMNS):
+                t = self.files[file_no].read_row_group(group_no, columns=list(self.columns))
+                if any(t[c].null_count for c in self.columns):
                     raise ValueError(f"Null transaction field in row group {i}")
-                self.cache[i] = [t[c].combine_chunks().to_numpy() for c in COLUMNS]
+                self.cache[i] = [t[c].combine_chunks().to_numpy(zero_copy_only=c != MAKER)
+                                 for c in self.columns]
                 self.groups_read += 1
                 if len(self.cache) > 8:
                     self.cache.popitem(last=False)
@@ -170,7 +236,8 @@ class Archive:
             a = self.cache[i]
             keep = (a[0] >= start) & (a[0] < end)
             parts.append([v[keep] for v in a])
-        return [np.concatenate([p[i] for p in parts]) for i in range(4)] if parts else empty_arrays()
+        return ([np.concatenate([p[i] for p in parts]) for i in range(len(self.columns))]
+                if parts else empty_arrays(MAKER in self.columns))
 
     def unchanged(self):
         return all(Path(r["path"]).stat().st_size == r["bytes"] and
@@ -219,50 +286,260 @@ def daily_bar(arrays, start, first_ms, last_ms, previous_id):
     return row
 
 
-def analyse(day, arrays, builder):
-    start, opening, end = bounds(day)
-    ts, price, qty, ids = arrays
+def analyse(day, arrays, builder, *, variants=None, fee_bps=4., profile_window=DEFAULT_PROFILE_WINDOW):
+    """Build one frozen profile and score the setups using it."""
+    if variants is None:
+        return analyse(day, arrays, builder, variants=[("open_poc", 1.)],
+                       fee_bps=fee_bps, profile_window=profile_window)[0]
+    def skip(reason):
+        return [dict(row, status=reason) for _ in variants]
+    start, opening, end = bounds(day, profile_window)
+    ts, price, qty, ids = arrays[:4]
     i, j, k = np.searchsorted(ts, (start, opening, end))
     row = dict(session_date=str(day), valid_session=False, profile_start_ms=start,
                opening_ms=opening, end_ms=end, period_hours=(end-opening)/3_600_000)
     for label, left, right, lo, hi in (("profile", i, j, start, opening),
                                       ("observation", j, k, opening, end)):
-        reason = quality([a[left:right] for a in arrays], lo, hi)
+        reason = quality([a[left:right] for a in arrays[:4]], lo, hi)
         if reason != "valid":
-            return dict(row, status=label+"_"+reason)
+            return skip(label+"_"+reason)
     if ids[j] != ids[j-1]+1:
-        return dict(row, status="aggregate_id_gap_at_ny_open")
+        return skip("aggregate_id_gap_at_ny_open")
     vp = builder(pd.DataFrame(dict(price=price[i:j], qty=qty[i:j])), n_bins=50, value_area_pct=.7)
     poc, val, vah = (float(vp[c]) for c in ("poc_price", "val", "vah"))
     row.update(poc=poc, val=val, vah=vah, profile_volume=float(vp["total_volume"]),
                profile_rows=int(j-i), observation_rows=int(k-j), opening_price=float(price[j]))
     if not 0 < val < poc < vah:
-        return dict(row, status="degenerate_profile")
+        return skip("degenerate_profile")
+    row.update(valid_session=True, location=bool(price[j] < val or price[j] > vah))
     p, t, trade_ids = price[j:k], ts[j:k], ids[j:k]
-    side = int(np.sign(poc-p[0]))
-    row.update(valid_session=True, location=bool(p[0] < val or p[0] > vah), side=side)
-    if not side:
-        return dict(row, status="open_at_poc")
-    edge, boundary = ("val", val) if side == 1 else ("vah", vah)
     previous = np.r_[p[0], p[:-1]]
-    hits = np.flatnonzero((p == boundary) | ((previous-boundary)*(p-boundary) < 0))
-    if not len(hits):
-        return dict(row, status="no_selected_edge_touch")
-    a = int(hits[0])
-    entry, risk = float(p[a]), float(side*(poc-p[a]))
+    levels = {"val": val, "vah": vah}
+    touches = {edge: np.flatnonzero((p == level) | ((previous-level)*(p-level) < 0))
+               for edge, level in levels.items()}
+    hits = {edge: (int(indices[0]), levels[edge]) for edge, indices in touches.items() if len(indices)}
+    candidates = {}
+    for method in dict.fromkeys(variant[0] for variant in variants if len(variant) == 2 or variant[2] is None):
+        if method == "open_poc":
+            side = int(np.sign(poc-p[0]))
+            edge = "val" if side == 1 else "vah"
+            candidates[method] = side, edge, "open_at_poc" if not side else None
+        elif method == "first_edge":
+            edge = min(hits, key=lambda name: hits[name][0], default=None)
+            candidates[method] = (1 if edge == "val" else -1), edge, (
+                None if val < p[0] < vah else "open_outside_va"
+            )
+        else:
+            raise ValueError(f"Unknown volume profile setup: {method}")
+    result = []
+    candle_cache = {}
+    signal_cache = {}
+    for variant in variants:
+        method, reward = variant[:2]
+        rules = variant[2] if len(variant) == 3 else None
+        if rules is not None:
+            result.append(score_setup(row.copy(), arrays, j, k, touches, rules, reward, fee_bps,
+                                      candle_cache, signal_cache))
+            continue
+        side, edge, reason = candidates[method]
+        setup = dict(row, side=side)
+        if reason or edge not in hits:
+            result.append(dict(setup, status=reason or "no_selected_edge_touch"))
+            continue
+        a, boundary = hits[edge]
+        result.append(score_touch(setup, p, t, trade_ids, a, edge, boundary, poc, reward, fee_bps))
+    return result
+
+
+class SetupEvent(NamedTuple):
+    contact: int
+    seen: int | None
+    ready_ms: int
+
+
+def session_candles(ts, price, start, stop, opening, end, width):
+    if not width:
+        return ()
+    starts = np.arange(opening // width * width, end, width, dtype=np.int64)
+    ends = starts + width
+    first = np.searchsorted(ts, starts)
+    last = np.minimum(np.searchsorted(ts, ends), stop)
+    return [(int(right_ms), int(max(a, start)-start), int(b-start), float(price[a]), float(price[b-1]))
+            for right_ms, a, b in zip(ends, first, last, strict=True) if b > max(a, start)]
+
+
+def candle_side(rule, price, level, side):
+    return rule == "any" or side*(price-level)*(1 if rule == "inside" else -1) > 0
+
+
+def contact_event(indices, prices, ts, candles, level, side, start, end, rules, *, body="none"):
+    """Return the first eligible contact, with the print or clock at which it is known."""
+    first = np.searchsorted(indices, start)
+    if first == len(indices):
+        return None
+    if body == "none" and rules.candle_open_rule == rules.candle_close_rule == "any":
+        i = int(indices[first])
+        return SetupEvent(i, i, int(ts[i]))
+    confirm_close = body == "close" or rules.candle_close_rule != "any"
+    for bar_end, left, right, op, cl in candles:
+        if right <= start or (confirm_close and bar_end > end):
+            continue
+        if not candle_side(rules.candle_open_rule, op, level, side):
+            continue
+        i = np.searchsorted(indices, max(left, start))
+        candidates = indices[i:np.searchsorted(indices, right)]
+        if body == "close" and not min(op, cl) <= level <= max(op, cl):
+            continue
+        if body == "intrabar":
+            candidates = candidates[(op-level)*(prices[candidates]-level) <= 0]
+        if not len(candidates) or (confirm_close and not candle_side(rules.candle_close_rule, cl, level, side)):
+            continue
+        contact = int(candidates[0])
+        return SetupEvent(contact, None if confirm_close else contact,
+                          bar_end if confirm_close else int(ts[contact]))
+    return None
+
+
+def pullback_end(event, prices, ts, candles, row, level, side, rules):
+    """Earliest index at which a later retest may qualify."""
+    pattern = rules.setup_pattern
+    start = event.seen + 1 if event.seen is not None else int(np.searchsorted(ts, event.ready_ms))
+    if start >= len(ts):
+        return len(ts)
+    mid = (row["poc"] + level) / 2
+    if pattern == "second_touch" and rules.pullback_rule == "half_touch":
+        hits = np.flatnonzero(side*(prices[start:]-mid) >= 0)
+        return start+int(hits[0])+1 if len(hits) else len(ts)
+    reference = prices[start-1]
+    for bar_end, left, right, _, close in candles:
+        if right <= start or bar_end >= row["end_ms"]:
+            continue
+        if pattern.startswith("second_push") and left < start:
+            continue
+        if (pattern.startswith("second_push") or rules.pullback_rule == "inside_closer") and not (
+            row["val"] < close < row["vah"] and abs(close-row["poc"]) < abs(reference-row["poc"])
+        ):
+            continue
+        if rules.pullback_rule == "half_close" and side*(close-mid) < 0:
+            continue
+        if rules.pullback_rule == "half_touch" and not np.any(side*(prices[max(left, start):right]-mid) >= 0):
+            continue
+        return right
+    return len(ts)
+
+
+def flow_fill(ts, prices, qty, maker, opening, event, side, signal, cache):
+    if signal not in cache:
+        delta = np.where(maker, -qty, qty)
+        if signal == "cvd":
+            cumulative = np.cumsum(delta)
+            cache[signal] = {s: np.flatnonzero(s*cumulative > 0) for s in (-1, 1)}
+        else:
+            width = 15*60_000
+            ends = np.arange(opening, ts[-1]+1, width, dtype=np.int64)
+            positions = np.searchsorted(ts, ends)
+            sums = np.r_[0., np.cumsum(delta)]
+            bins = np.diff(sums[positions])
+            valid = np.diff(positions) > 0
+            closes = prices[np.maximum(positions[1:]-1, 0)]
+            cache[signal] = {}
+            for s in (-1, 1):
+                pressure = -s*bins
+                ready = valid[:-2] & valid[1:-1] & valid[2:] & (pressure[:-2] > pressure[1:-1]) & (
+                    pressure[1:-1] > pressure[2:]) & (-s*(closes[2:]-closes[:-2]) > 0)
+                cache[signal][s] = (ends[3:][ready], positions[3:][ready])
+    if signal == "cvd":
+        indices = cache[signal][side]
+        start = event.seen+1 if event.seen is not None else int(np.searchsorted(ts, event.ready_ms))
+        i = np.searchsorted(indices, start)
+        return int(indices[i])+1 if i < len(indices) else len(ts)
+    clocks, indices = cache[signal][side]
+    i = np.searchsorted(clocks, event.ready_ms, side="right")
+    return int(indices[i]) if i < len(indices) else len(ts)
+
+
+def score_setup(row, arrays, start, stop, touches, rules, reward, fee_bps, candle_cache, signal_cache):
+    full_ts, full_price, qty, ids = arrays[:4]
+    ts, prices = full_ts[start:stop], full_price[start:stop]
+    poc = row["poc"]
+    levels = {"val": row["val"], "vah": row["vah"]}
+    opening_price = prices[0]
+    inside = levels["val"] < opening_price < levels["vah"]
+    # The old IDs keep their strict opening classification for saved grids.
+    outside = not inside if rules.open_location in {"outside_inclusive", "both"} else row["location"]
+    row["location"] = outside
+    allowed = {"any": True, "both": True, "inside": inside, "outside": outside,
+               "outside_inclusive": outside, "inside_or_outside": inside or outside}
+    if not allowed[rules.open_location]:
+        return dict(row, status="open_location_rejected")
+    width = CANDLE_MINUTES[rules.candle_timeframe]*60_000
+    if outside and rules.outside_route == "direct":
+        edge = "val" if opening_price <= levels["val"] else "vah"
+        event = SetupEvent(0, 0, int(ts[0]))
+    else:
+        favored = "val" if opening_price < poc else "vah"
+        if rules.boundary_selection == "first":
+            contacts = [(int(indices[0]), edge) for edge, indices in touches.items() if len(indices)]
+            if not contacts:
+                return dict(row, status="no_selected_edge_touch")
+            _, edge = min(contacts, key=lambda hit: (hit[0], abs(prices[max(0, hit[0]-1)]-levels[hit[1]])))
+        elif opening_price == poc:
+            return dict(row, status="open_at_poc")
+        else:
+            edge = favored if rules.boundary_selection == "favored" else ("vah" if favored == "val" else "val")
+        if width not in candle_cache:
+            candle_cache[width] = session_candles(full_ts, full_price, start, stop,
+                                                  row["opening_ms"], row["end_ms"], width)
+        candles = candle_cache[width]
+        side = 1 if edge == "val" else -1
+        event = contact_event(touches[edge], prices, ts, candles, levels[edge], side,
+                              0, row["end_ms"], rules, body="close" if "push" in rules.setup_pattern else "none")
+        if event is None:
+            return dict(row, status="no_selected_edge_touch")
+        if rules.setup_pattern.startswith("second"):
+            after = pullback_end(event, prices, ts, candles, row, levels[edge], side, rules)
+            body = {"second_push": "close", "second_push_intrabar": "intrabar"}.get(rules.setup_pattern, "none")
+            event = contact_event(touches[edge], prices, ts, candles, levels[edge], side,
+                                  after, row["end_ms"], rules, body=body)
+            if event is None:
+                return dict(row, status="no_completed_retest")
+    side = 1 if edge == "val" else -1
+    row.update(side=side, setup_touch_ms=int(ts[event.contact]), setup_ready_ms=event.ready_ms,
+               setup_touch_agg_trade_id=int(ids[start+event.contact]))
+    if rules.entry_timing == "flow":
+        fill = flow_fill(ts, prices, qty[start:stop], arrays[4][start:stop],
+                         row["opening_ms"], event, side, rules.order_flow_signal, signal_cache)
+    elif rules.entry_timing == "next_candle" and event.seen is not None:
+        fill = int(np.searchsorted(ts, (event.ready_ms//width+1)*width))
+    elif event.seen is None:
+        fill = int(np.searchsorted(ts, event.ready_ms))
+    else:
+        fill = event.seen + (rules.entry_timing == "next_print")
+    if fill >= len(ts):
+        return dict(row, status="no_entry_before_session_end")
+    if rules.poc_before_entry == "cancel" and np.any(side*(prices[event.contact:fill+1]-poc) >= 0):
+        return dict(row, status="poc_reached_before_entry")
+    return score_touch(row, prices, ts, ids[start:stop], fill, edge, levels[edge], poc, reward, fee_bps)
+
+
+def score_touch(row, p, t, trade_ids, a, edge, boundary, poc, reward, fee_bps):
+    side = row["side"]
+    entry, target = float(p[a]), float(side*(poc-p[a]))
+    risk = target / reward
+    stop = 2*entry-poc if reward == 1 else entry-side*risk
     row.update(touch_edge=edge, touch_boundary=boundary, entry=entry, entry_ms=int(t[a]),
                entry_agg_trade_id=int(trade_ids[a]))
-    if risk <= 0 or 2*entry-poc <= 0:
+    if target <= 0 or stop <= 0:
         return dict(row, status="invalid_first_touch_geometry")
     delta = side*(p[a+1:]-entry)
-    barriers = np.flatnonzero((delta >= risk) | (delta <= -risk))
+    barriers = np.flatnonzero((delta >= target) | (delta <= -risk))
     b = a+1+int(barriers[0]) if len(barriers) else len(p)-1
-    status = ("tp_first" if side*(p[b]-entry) >= risk else "sl_first") if len(barriers) else "time_exit"
+    status = ("tp_first" if side*(p[b]-entry) >= target else "sl_first") if len(barriers) else "time_exit"
     exit_price = float(p[b])
     gross = float(side*(exit_price-entry)/risk)
-    cost = RULES["fee_bps_per_side"]*.0001*(entry+exit_price)/risk
-    distance = 100*risk/entry
-    return dict(row, status=status, risk_price=risk, sl=2*entry-poc, tp=poc,
+    cost = fee_bps*.0001*(entry+exit_price)/risk
+    distance = 100*target/entry
+    return dict(row, status=status, risk_price=risk, sl=stop, tp=poc,
                 exit_ms=int(t[b]), exit_agg_trade_id=int(trade_ids[b]), exit_price=exit_price,
                 gross_r=gross, net_r=gross-cost, fee_r=cost, distance_pct=distance,
                 distance=bool(distance >= RULES["distance_min_pct"]),
@@ -287,10 +564,17 @@ def read_checkpoint(path, resume):
     return rows
 
 
-def raw_pass(archive, path, builder, resume):
+def raw_pass(archive, path, builder, resume, *, variants=None, first_date=None, last_date=None, fee_bps=4.):
+    if variants is not None and resume:
+        raise ValueError("Sweep uses a fresh session scan")
+    by_window = {}
+    for window, *variant in variants or ():
+        by_window.setdefault(window, []).append(tuple(variant))
     rows = read_checkpoint(path, resume)
     first = archive.first_ms//DAY*DAY
     last = archive.last_ms//DAY*DAY+DAY  # flush final partial NY session visibly
+    if last_date is not None:
+        last = min(last, bounds(last_date)[-1] // DAY * DAY)
     begin = rows[-1]["utc_start_ms"]+DAY if rows else first
     if rows and rows[0]["utc_start_ms"] != first:
         raise ValueError("Checkpoint does not start at the archive's first UTC day")
@@ -305,11 +589,15 @@ def raw_pass(archive, path, builder, resume):
             previous_id = int(a[3][-1])
     first_session = datetime.fromtimestamp(archive.first_ms/1000, NY).date()
     last_session = datetime.fromtimestamp(archive.last_ms/1000, NY).date()
+    if first_date is not None:
+        first_session = max(first_session, first_date)
+    if last_date is not None:
+        last_session = min(last_session, last_date)
     with path.open("a", encoding="utf-8") as log:
         for d in range(begin, last+1, DAY):
             raw = archive.window(d, d+DAY)
             a, dropped = unique_trades(raw)
-            bar = daily_bar(a, d, archive.first_ms, archive.last_ms, previous_id)
+            bar = daily_bar(a[:4], d, archive.first_ms, archive.last_ms, previous_id)
             bar.update(raw_observations=len(raw[0]), exact_duplicates_removed=dropped)
             if dropped:
                 print(f"{path.stem}: {pd.Timestamp(d, unit='ms').date()} | "
@@ -320,10 +608,18 @@ def raw_pass(archive, path, builder, resume):
             session_day = pd.Timestamp(d, unit="ms", tz="UTC").date()-timedelta(days=1)
             session = None
             if first_session <= session_day <= last_session:
-                combined = [np.concatenate([b[c] for b in buffer]) for c in range(4)]
+                combined = [np.concatenate([b[c] for b in buffer]) for c in range(len(a))]
                 if (np.diff(combined[0]) < 0).any() or (np.diff(combined[3]) <= 0).any():
                     raise ValueError("Raw ordering/duplicate failure across UTC days")
-                session = analyse(session_day, combined, builder)
+                if variants is None:
+                    session = analyse(session_day, combined, builder, fee_bps=fee_bps)
+                else:
+                    session = [
+                        dict(row, profile_window=window)
+                        for window, cases in by_window.items()
+                        for row in analyse(session_day, combined, builder, variants=cases,
+                                           fee_bps=fee_bps, profile_window=window)
+                    ]
             record = dict(utc_start_ms=d, daily=bar, session=session)
             log.write(json.dumps(record, allow_nan=False)+"\n")
             log.flush()
@@ -333,7 +629,12 @@ def raw_pass(archive, path, builder, resume):
                       f"days {len(rows)} | row groups read {archive.groups_read}", flush=True)
     if not archive.unchanged():
         raise ValueError("Source archives changed during the backtest")
-    sessions = pd.DataFrame([r["session"] for r in rows if r["session"] is not None])
+    selected = [r["session"] for r in rows if r["session"] is not None]
+    if variants is None:
+        sessions = pd.DataFrame(selected)
+    else:
+        keys = [(window, *variant) for window, cases in by_window.items() for variant in cases]
+        sessions = {key: pd.DataFrame([row[i] for row in selected]) for i, key in enumerate(keys)}
     return sessions, pd.DataFrame([r["daily"] for r in rows])
 
 
@@ -405,15 +706,42 @@ def scenarios():
     return result
 
 
-def simulate(trades, parent, condition, multiplier):
-    mask = trades.distance | trades.location if parent == "union" else trades.distance & trades.location
-    d = trades.loc[mask].sort_values("entry_ms").reset_index(drop=True).copy()
+def entry_filter_preset(case):
+    if "filter_location_enabled" not in case:
+        return case["entry_filter_preset"]
+    location = case["filter_location_enabled"]
+    threshold = case.get("min_target_distance_pct")
+    operator = case.get("filter_operator", "and")
+    if type(location) is not bool or operator not in {"and", "or"}:
+        raise ValueError("Syarat lokasi atau operator filter tidak valid.")
+    if threshold is not None and (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
+                                  or not np.isfinite(threshold) or threshold <= 0):
+        raise ValueError("Jarak minimum harus positif atau Off.")
+    if threshold is not None and location:
+        return "intersection" if operator == "and" else "union"
+    if threshold is not None:
+        return "distance"
+    return "location" if location else "off"
+
+
+def select_trades(trades, parent):
+    mask = {
+        "off": pd.Series(True, index=trades.index),
+        "distance": trades.distance, "location": trades.location,
+        "union": trades.distance | trades.location,
+        "intersection": trades.distance & trades.location,
+    }[parent]
+    return trades.loc[mask].sort_values("entry_ms").reset_index(drop=True).copy()
+
+
+def simulate(trades, parent, condition, multiplier, *, base_risk=.005, max_notional=5.):
+    d = select_trades(trades, parent)
     flag = (d.location if condition == "location" else d.atr_high if condition == "atr_high" else
             d.location & d.atr_high if condition == "location_and_atr" else pd.Series(False, index=d.index))
     distance = d.risk_price/d.entry
-    normal = np.minimum(.005, 5*distance)
-    target = .005*np.where(flag, multiplier, 1.)
-    actual = np.minimum(target, 5*distance)
+    normal = np.minimum(base_risk, max_notional*distance)
+    target = base_risk*np.where(flag, multiplier, 1.)
+    actual = np.minimum(target, max_notional*distance)
     returns = actual*d.net_r
     if (returns <= -1).any():
         raise ValueError("Account exhausted in print-proxy simulation; no liquidation model")
@@ -426,7 +754,7 @@ def simulate(trades, parent, condition, multiplier):
     d["notional_equity"] = actual/distance
     d["cap_binding"] = actual < target-1e-15
     d["net_trade_return_fraction"] = returns
-    d["capital_weighted_net_r"] = d.net_r*actual/.005
+    d["capital_weighted_net_r"] = d.net_r*actual/base_risk
     d["equity_before"], d["equity_after"] = curve[:-1], curve[1:]
     d["net_cash_pnl"] = curve[:-1]*returns
     d["fee_cash"] = curve[:-1]*actual*d.fee_r

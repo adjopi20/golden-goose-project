@@ -1,0 +1,301 @@
+"""Synthetic checks for dispatch and the maintained research runners."""
+
+from datetime import datetime, timedelta, timezone
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from model_development import research_run
+
+
+@pytest.mark.parametrize("mode", ["Backtest", "Observe"])
+def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, mode):
+    storage = tmp_path / "storage"
+    jobs = tmp_path / "jobs"
+    runs = tmp_path / "results"
+    for name, path in (("STORAGE", storage), ("JOBS", jobs), ("RUNS", runs), ("CACHE", tmp_path / "cache")):
+        monkeypatch.setattr(research_run, name, path)
+    asset = storage / "SYNTHUSDT"
+    asset.mkdir(parents=True)
+    dataset = asset / "SYNTHUSDT-aggTrades-synthetic.parquet"
+    start = datetime(2026, 3, 31, tzinfo=timezone.utc)
+    timestamps = [int((start + timedelta(minutes=i)).timestamp() * 1000) for i in range(4 * 1440)]
+    rows = len(timestamps)
+    pq.write_table(pa.table({
+        "timestamp": timestamps, "agg_trade_id": list(range(rows)),
+        "price": [100.0] * rows, "qty": [1.0] * rows, "is_buyer_maker": [False, True] * (rows // 2),
+    }), dataset, row_group_size=800)
+
+    relpath = dataset.relative_to(storage).as_posix()
+    settings = dict(mode=mode, dataset=relpath, first="2026-04-02", last="2026-04-03",
+                    inspection="development", iteration="synthetic-check", fee_bps=4.0, id_policy="error",
+                    venue="binance", initial_equity=1000.0, risk_pct=1.0, leverage=5.0, quote_risk=10.0)
+    cases = [{
+        "mode": "profile_burst", "profile_timeframe": "1h", "long_only": False,
+        "setup_variant": "b", "lookback_hours": 12, "flow_entry_confirmation": False, "entry_gate": False,
+        "trailing": "none", "partial_exit": "none", "risk_exit_hours": 24, "position_sizing": None,
+    }]
+    cases = [{**cases[0], "daily_entry_profile": profile} for profile in ("1x", "2x", "4x", "unlimited")]
+    cases[1].update(stop_anchor="opposite_va_boundary", max_risk_distance_percentile=85)
+    cases[2].update(stop_anchor="breakout_side_va_boundary", max_risk_distance_percentile=90,
+                    flow_entry_confirmation=True, flow_interpretation="static")
+    cases.extend({**cases[2], "flow_interpretation": interpretation}
+                 for interpretation in ("price_persistence", "static_or_persistence"))
+    cases.extend(dict(case, max_risk_distance_percentile=p) for case in (cases[1], cases[2]) for p in (95, 99))
+    cases.append(dict(cases[0], slope_filter="session_rolling_vwap", price_position_filter="session_vwap"))
+    assert research_run.list_datasets() == [relpath]
+    data = research_run.dataset_info(relpath)
+    direct_dynamic = {**cases[0], "position_sizing": "initiative_1p5", "feature_window_minutes": 5}
+    with pytest.raises(ValueError, match="is_buyer_maker"):
+        research_run.validate_launch(settings, [direct_dynamic], {**data, "aggressor_side": False})
+    assert (data["first"], data["last"]) == (timestamps[0], timestamps[-1])
+    with pytest.raises(ValueError, match="warm-up"):
+        research_run.validate_launch({**settings, "first": "2026-03-31"}, cases, data)
+    with pytest.raises(ValueError, match="di storage"):
+        research_run.dataset_path(str(__file__))
+
+    calls = []
+    monkeypatch.setattr(research_run.subprocess, "Popen", lambda args, **kwargs: calls.append((args, kwargs)))
+    monkeypatch.setattr(research_run.sys, "argv", list(research_run.sys.argv))
+    run_id = research_run.launch_run(settings, cases)
+    assert calls[0][0][-2:] == ["model_development.research_run", run_id]
+    assert research_run.run_status()[1]
+    with pytest.raises(research_run.RunBusy):
+        research_run.launch_run(settings, cases)
+    research_run.worker(run_id)
+
+    status, busy = research_run.run_status()
+    assert status["status"] == "complete", status.get("error")
+    assert datetime.fromisoformat(status["started_at"]) <= datetime.fromisoformat(status["finished_at"])
+    assert not busy
+    receipt = research_run.read_json(runs / run_id / "run.json")
+    assert receipt["status"] == "complete"
+    assert receipt["phase"] == ("observation" if mode == "Observe" else "backtest")
+    assert len(receipt["jobs"]) == 11
+    assert {(job["model_config"]["flow_entry_confirmation"], job["model_config"]["max_risk_distance_percentile"])
+            for job in receipt["jobs"] if job["model_config"].get("max_risk_distance_percentile") in (95, 99)
+            } == {(False, 95), (False, 99), (True, 95), (True, 99)}
+    last_meta = receipt["jobs"][-1]["metadata"]
+    assert last_meta["slope_filter"]["indicator"] == "session_rolling_vwap"
+    assert last_meta["price_position_filter"]["period_ms"] == 86_400_000
+    assert {job["model_config"]["flow_interpretation"] for job in receipt["jobs"]
+            if job["model_config"]["flow_entry_confirmation"]} == {"static", "price_persistence", "static_or_persistence"}
+    limits = {"1x": (1, None), "2x": (2, None), "4x": (4, 2), "unlimited": (None, None)}
+    for job in receipt["jobs"]:
+        assert job["status"] == "complete"
+        assert datetime.fromisoformat(job["started_at"]) <= datetime.fromisoformat(job["finished_at"])
+        profile = job["model_config"]["daily_entry_profile"]
+        metadata = job["metadata"]
+        assert metadata["daily_entry_profile"] == profile
+        if job["model_config"]["flow_entry_confirmation"]:
+            flow = metadata["flow_entry_confirmation"]
+            assert flow["interpretation"] == job["model_config"]["flow_interpretation"]
+            if flow["interpretation"] == "static_or_persistence":
+                assert flow["confirmation_union"]["confirmed_by_route"] == {
+                    "static": 0, "price_persistence": 0, "both": 0,
+                }
+        assert (metadata["max_entries_per_utc_day"], metadata["max_daily_loss_streak"]) == limits[profile]
+        if "stop_anchor" in job["model_config"]:
+            assert metadata["stop_anchor"] == job["model_config"]["stop_anchor"]
+            assert metadata["max_risk_distance"]["quantile"] == job["model_config"]["max_risk_distance_percentile"] / 100
+    assert receipt["jobs"][0]["model_config"]["end_date"] == "2026-04-03"
+    assert receipt["jobs"][0]["execution"]["fee_bps"] == 4.0
+    if mode == "Backtest":
+        assert receipt["jobs"][0]["execution"]["risk_fraction"] == 0.01
+    else:
+        assert receipt["fixed_risk"] == 10.0
+    assert (runs / run_id / "trades.parquet").is_file()
+
+
+
+def test_v31_raw_and_ledger_replay_share_the_gui_worker(tmp_path, monkeypatch):
+    import pandas as pd
+    from model_development import research_results
+
+    storage = tmp_path / "storage"
+    runs = tmp_path / research_run.VOLUME_PROFILE / "runs"
+    for key, value in (("STORAGE", storage), ("JOBS", tmp_path / "jobs"), ("VP_RUNS", runs)):
+        monkeypatch.setattr(research_run, key, value)
+    monkeypatch.setattr(research_run.subprocess, "Popen", lambda *args, **kwargs: None)
+
+    first = pd.Timestamp("2025-01-01", tz="UTC")
+    times = pd.date_range(first, periods=4*1440, freq="min")
+    datasets = {}
+    for symbol in research_run.VP_PAIRS:
+        path = storage / f"{symbol}-aggTrades-synthetic.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(pa.table(dict(timestamp=[int(t.timestamp()*1000) for t in times],
+                                     agg_trade_id=list(range(len(times))),
+                                     price=[100 + i % 100 / 20 for i in range(len(times))],
+                                     qty=[1.0]*len(times))), path)
+        datasets[symbol] = path.name
+
+    base = dict(strategy=research_run.VOLUME_PROFILE, mode="Backtest")
+    with pytest.raises(ValueError, match="mendukung Backtest"):
+        research_run.launch_run({**base, "mode": "Observe", "input_mode": "raw"}, [])
+    with pytest.raises(ValueError, match="tidak cocok"):
+        research_run.launch_run({**base, "input_mode": "raw",
+                                 "datasets": dict.fromkeys(datasets, datasets["LTCUSDC"])}, [])
+
+    raw_id = research_run.launch_run({**base, "input_mode": "raw", "datasets": datasets}, [])
+    research_run.worker(raw_id)
+    status, busy = research_run.run_status()
+    assert status["status"] == "complete", status.get("error")
+    assert status["total"] == 28 and not busy
+    raw_audit = runs / raw_id / "audit.json"
+    raw_bytes = raw_audit.read_bytes()
+    assert research_run.read_json(raw_audit)["raw_pass_completed"] is True
+
+    monkeypatch.setattr(research_run, "VP_ORIGINAL", raw_audit.parent)
+    replay_id = research_run.launch_run({**base, "input_mode": "ledger"}, [])
+    research_run.worker(replay_id)
+    status, busy = research_run.run_status()
+    assert status["status"] == "complete", status.get("error")
+    assert not busy and raw_audit.read_bytes() == raw_bytes
+
+    replay_audit = runs / replay_id / "audit.json"
+    assert research_run.read_json(replay_audit)["raw_pass_completed"] is False
+    rows, skipped = research_results.catalog([raw_audit, replay_audit])
+    assert not skipped and len(rows) == 56
+    assert {(row["config:entry_filter_preset"], row["config:risk_multiplier"]) for row in rows} == {
+        (name, weight) for name in ("Irisan (AND)", "Gabungan (OR)") for weight in (1., 1.5, 2.)
+    }
+    assert [row["return_geometric"] for row in rows[:28]] == [row["return_geometric"] for row in rows[28:]]
+    assert "record_type" in research_results.read_ledger(rows[0])
+    with raw_audit.with_name("summary.csv").open("ab") as handle:
+        handle.write(b"\\n")
+    with pytest.raises(ValueError, match="Hash artefak"):
+        research_run.volume_profile_inputs({**base, "input_mode": "ledger"})
+
+
+
+@pytest.mark.parametrize("strategy", [research_run.VOLUME_PROFILE, research_run.VWAP])
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_mean_reversion_sweeps_write_selectable_results(tmp_path, monkeypatch, strategy, mode):
+    import numpy as np
+    import pandas as pd
+    from model_development import research_plan, research_results
+
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    path = storage / "SYNTHUSDT-aggTrades-synthetic.parquet"
+    first = pd.Timestamp("2026-03-01", tz="UTC")
+    index = np.arange(10 * 1440)
+    ts = first.value // 1_000_000 + index * 60_000
+    prices = 100. + 5. * np.sin(index / 61.) + 2. * np.cos(index / 270.)
+    pq.write_table(pa.table(dict(timestamp=ts, agg_trade_id=index, price=prices,
+                                 qty=np.ones_like(prices), is_buyer_maker=index % 2 == 0)), path,
+                   row_group_size=1600)
+    runs = tmp_path / strategy / "runs"
+    for name, value in (("STORAGE", storage), ("JOBS", tmp_path / "jobs"), ("VP_RUNS", runs),
+                        ("CACHE", tmp_path / "cache")):
+        monkeypatch.setattr(research_run, name, value)
+    if strategy == research_run.VWAP:
+        monkeypatch.setattr(research_run, "job_output", lambda job: runs / job["id"])
+    monkeypatch.setattr(research_run.subprocess, "Popen", lambda *args, **kwargs: None)
+    monkeypatch.setattr(research_run.sys, "argv", list(research_run.sys.argv))
+
+    settings = dict(strategy=strategy, mode=mode, dataset=path.name, iteration="synthetic",
+        inspection="development", id_policy="error", venue="binance", fee_bps=4.,
+        initial_equity=1., risk_pct=.5, leverage=5., quote_risk=10.)
+    if strategy == research_run.VOLUME_PROFILE:
+        settings.update(first="2026-03-02", last="2026-03-07")
+        cases, blocked, _ = research_plan.volume_profile_cases(
+            dict(setup=["open_poc"], entry_filter=["off", "intersection"], reward=[1., 1.5],
+                 distance=[.3, 1.], boost=["none"], multiplier=[1.5, 2.],
+                 profile_window=list(research_plan.VP_PROFILE_WINDOWS)),
+            observe=mode == "Observe")
+        assert len(cases) == 12
+        assert len([case for case in cases if case["entry_filter_preset"] == "off"]) == 4
+        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import SetupRules
+
+        base = {k: v for k, v in cases[0].items() if k != "setup_variant"}
+        advanced = dict(base, **SetupRules()._asdict())
+        flow = dict(advanced, entry_timing="flow", order_flow_signal="cvd")
+        explicit = {k: v for k, v in advanced.items() if k != "entry_filter_preset"}
+        cases.extend([dict(explicit, min_target_distance_pct=.3, filter_location_enabled=True, filter_operator=operator)
+                      for operator in ("and", "or")])
+        cases.extend([advanced, dict(advanced, candle_timeframe="1h", entry_timing="next_candle"), flow])
+        info = research_run.dataset_info(path.name)
+        with pytest.raises(ValueError, match="is_buyer_maker"):
+            research_run.validate_launch(settings, [flow], dict(info, aggressor_side=False))
+        with pytest.raises(ValueError, match="Lookback profile"):
+            research_run.validate_launch(settings, [dict(cases[0], profile_window="unknown")],
+                                         research_run.dataset_info(path.name))
+    else:
+        settings.update(first="2026-03-02", last="2026-03-08")
+        cases, blocked, _ = research_plan.vwap_cases(
+            dict(setup=["base"], candle=["1h"], anchor=["week"], sd=[1., 2.], flow=["off"], er=[None]),
+            observe=mode == "Observe")
+        assert len(cases) == 2
+    assert not blocked
+
+    run_id = research_run.launch_run(settings, cases)
+    research_run.worker(run_id)
+    status, busy = research_run.run_status()
+    assert status["status"] == "complete" and not busy, status.get("error")
+    rows, skipped = research_results.catalog([runs / run_id / "run.json"])
+    assert not skipped and len(rows) == len(cases)
+    assert all(row["portfolio"] and row["job_status"] == "complete" for row in rows)
+    assert all(row["start"] == settings["first"] and row["end"] == settings["last"] for row in rows)
+    assert research_results.read_ledger(rows[0]) is not None
+    if strategy == research_run.VOLUME_PROFILE:
+        baseline_ledgers = {}
+        for window, minutes in (("previous_ny_24h", 1440), ("pre_ny", 480)):
+            window_rows = [row for row in rows if row["config:profile_window"] == window
+                           and row.get("config:setup_variant") == "open_poc"]
+            assert len(window_rows) == 6
+            one, other = (research_results.read_ledger(row) for row in window_rows[:2])
+            assert len(one) > 0 and len(other) > 0
+            assert set(one["profile_window"]) == {window}
+            assert set(one["profile_rows"]) == {minutes}
+            assert set(one["opening_ms"] - one["profile_start_ms"]) == {minutes * 60_000}
+            np.testing.assert_allclose(abs(one["target"] - one["entry_price"]),
+                                       abs(one["stop"] - one["entry_price"]))
+            np.testing.assert_allclose(abs(other["target"] - other["entry_price"]),
+                                       1.5 * abs(other["stop"] - other["entry_price"]))
+            baseline_ledgers[window] = one.set_index("session_date").poc
+        aligned = pd.DataFrame(baseline_ledgers).dropna()
+        assert not aligned.empty and aligned["previous_ny_24h"].ne(aligned["pre_ny"]).any()
+        assert rows[0]["trade_count"] == rows[-3]["trade_count"]
+        legacy, new = (research_results.read_ledger(row) for row in (rows[0], rows[-3]))
+        evidence = ["entry_agg_trade_id", "exit_agg_trade_id", "net_R", "net_pnl"]
+        pd.testing.assert_frame_equal(legacy[evidence], new[evidence])
+        paired = [research_results.read_ledger(row) for row in rows[-5:-3]]
+        assert rows[-5]["config:filter_operator"] == "and"
+        assert rows[-4]["config:filter_operator"] == "or"
+        reference = research_results.read_ledger(rows[2])
+        pd.testing.assert_frame_equal(paired[0][evidence], reference[evidence])
+        assert (paired[0].location & paired[0].distance).all()
+        assert (paired[1].location | paired[1].distance).all()
+        assert set(paired[0].entry_agg_trade_id).issubset(set(paired[1].entry_agg_trade_id))
+        for row in rows[-2:]:
+            ledger = research_results.read_ledger(row)
+            assert not ledger.empty
+            assert (ledger.entry_timestamp_ms >= ledger.setup_ready_ms).all()
+
+
+
+def test_volume_profile_filter_expansion_and_truth_table():
+    import pandas as pd
+    from model_development.research_plan import volume_profile_cases
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+
+    choices = dict(setup=["open_poc"], distance_filter=[None, 1.],
+                   location_filter=[False, True], filter_operator=["and", "or"],
+                   reward=[1.], boost=["none"], multiplier=[], profile_window=["previous_ny_24h"])
+    cases, blocked, _ = volume_profile_cases(choices, observe=True)
+    assert not blocked and len(cases) == 5
+    data = pd.DataFrame(dict(entry_ms=range(4), distance=[False, True, False, True],
+                             location=[False, False, True, True]))
+    expected = {"off": [0, 1, 2, 3], "distance": [1, 3], "location": [2, 3],
+                "intersection": [3], "union": [1, 2, 3]}
+    for case in cases:
+        preset = backtest.entry_filter_preset(case)
+        assert backtest.select_trades(data, preset).entry_ms.tolist() == expected[preset]
+    assert {backtest.entry_filter_preset(c) for c in cases} == set(expected)
+    for bad in (dict(cases[0], filter_location_enabled="on"),
+                dict(cases[0], filter_operator="xor"), dict(cases[0], min_target_distance_pct=-1)):
+        with pytest.raises(ValueError):
+            backtest.entry_filter_preset(bad)

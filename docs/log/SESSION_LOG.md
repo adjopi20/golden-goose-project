@@ -158,3 +158,20 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Tujuh worker Futures tetap container ID/image semula dan healthy: dua HYPE Quiet image 3e72ed8, lima lain a219bc1. ETH image aktif menunjukkan ETHUSDC risk 0.01, initiative multiplier 1.0, kedua ADD_ENABLED False; HYPE Quiet ADD_ENABLED False.
 - Tidak ada build image, restart, recreate, order, journal/config/state edit, atau deployment receipt model karena tidak ada penggantian service. BTC MVRV, private shadow dan collector tetap pada image sebelumnya.
 - Batas: lifecycle order baru dan source-to-image receipt untuk deployment model berikutnya belum terobservasi; aturan AGENTS adalah instruksi agen, bukan pembatasan filesystem.
+
+### 2026-12-01 — Codex — UI — port GUI riset ke main — berjalan
+
+- Otorisasi: pengguna menyetujui pemindahan seluruh GUI Observe/Backtest dan filter Volume Profile ke main.
+- Basis fd7aa4d, worktree research-gui-main, branch codex/research-gui-main. Checkout lama beserta diff lokal tetap utuh.
+- Progres: modul GUI, tes, katalog filter dan dependensi strategi/batch/lifecycle riset dipindahkan terpilih. Paket live/paper tidak diedit.
+- Bukti: 11 tes GUI/runner lulus. Uji raw/replay v31 tertahan izin hard link Windows.
+- Lanjut: selesaikan QA, tinjau diff, integrasikan dan publish ke main.
+
+### 2026-12-01 - Codex - UI - research GUI port to main - verified for publication
+
+- Scope: user approved the full Observe/Backtest GUI port, including independent Volume Profile distance/location/AND-OR controls. Selected research strategy and batch/lifecycle dependencies are included; no operational package or engine source changed.
+- Verification: 57 tests and 90 subtests passed across GUI dispatch/history, lifecycle and Phase 2 model/batch. One raw/replay v31 integration test remains unverified because Windows denied fixture hard links. No real-market study was run.
+- UI limitation: AppTest could not start its Windows event loop/temp runtime in this checkout, including elevated attempts; visual rendering is not claimed verified here. Module imports passed and the three strategy runner paths were tested with synthetic data.
+- Fixtures now use the maintained checkout and VWAP model instead of a laptop-specific external core. Exact-replay state comparison checks both daily entries and daily losses.
+- Packaging: Streamlit 1.67.0 added to existing requirements; install and launch instructions in model_development/README.md. Historical data/runs remain outside Git; old checkout and its local changes remain intact.
+- Next: publish this source-only allowlist to canonical main and verify the remote commit. No deployment is included.

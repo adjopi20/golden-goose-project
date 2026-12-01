@@ -1,0 +1,107 @@
+{
+  "schema": "catalogue_v1",
+  "strategy": "mean_reversion_by_volume_profile",
+  "updated": "2026-11-30",
+  "source": [
+    "model_development/models/mean_reversion_by_volume_profile/frozen_sizing_v31/backtest.py"
+  ],
+  "scope": "Independent entry-filter controls approved in this conversation. Existing setup catalogue remains pending.",
+  "fields": [
+    {
+      "id": "distance_filter",
+      "gui_title": "Jarak minimum entry ke POC",
+      "group": "Filter entry",
+      "supported": true,
+      "runner_key": "min_target_distance_pct",
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off",
+          "help": "Lewatkan syarat jarak."
+        },
+        {
+          "value": 0.3,
+          "label": "0.3%",
+          "help": "|POC − entry aktual| ÷ entry aktual × 100% ≥ 0.3%."
+        },
+        {
+          "value": 0.5,
+          "label": "0.5%",
+          "help": "|POC − entry aktual| ÷ entry aktual × 100% ≥ 0.5%."
+        },
+        {
+          "value": 0.7,
+          "label": "0.7%",
+          "help": "|POC − entry aktual| ÷ entry aktual × 100% ≥ 0.7%."
+        },
+        {
+          "value": 1.0,
+          "label": "1%",
+          "help": "|POC − entry aktual| ÷ entry aktual × 100% ≥ 1%."
+        },
+        {
+          "value": 2.0,
+          "label": "2%",
+          "help": "|POC − entry aktual| ÷ entry aktual × 100% ≥ 2%."
+        }
+      ]
+    },
+    {
+      "id": "location_filter",
+      "gui_title": "Syarat lokasi open",
+      "group": "Filter entry",
+      "supported": true,
+      "runner_key": "filter_location_enabled",
+      "alternatives": [
+        {
+          "value": false,
+          "label": "Off",
+          "help": "Lewatkan syarat lokasi tambahan. Lokasi di Setup tetap berlaku."
+        },
+        {
+          "value": true,
+          "label": "Open di luar VA",
+          "help": "NY open ≤ VAL atau ≥ VAH, termasuk tepat di batas."
+        }
+      ]
+    },
+    {
+      "id": "filter_operator",
+      "gui_title": "Gabungkan syarat",
+      "group": "Filter entry",
+      "supported": true,
+      "runner_key": "filter_operator",
+      "active_when": "distance_filter != null AND location_filter = true",
+      "alternatives": [
+        {
+          "value": "and",
+          "label": "AND",
+          "help": "Jarak minimum DAN lokasi open harus sama-sama lolos."
+        },
+        {
+          "value": "or",
+          "label": "OR",
+          "help": "Cukup jarak minimum ATAU lokasi open lolos. Setup tetap berlaku."
+        }
+      ]
+    }
+  ],
+  "resolution": {
+    "inactive_operator": "and",
+    "legacy_presets": "off / distance / location / intersection / union remain accepted",
+    "setup_precedence": "NY Open location is evaluated before entry filters.",
+    "multiple_selections": "Each selected alternative is a separate run. AND and OR together produce two jobs."
+  },
+  "ui_status": {
+    "implemented": [
+      "distance_filter",
+      "location_filter",
+      "filter_operator"
+    ],
+    "pending": [
+      "Existing setup catalogue"
+    ],
+    "last_sync": "2026-12-01",
+    "verification": "Runner truth table and synthetic Observe/Backtest passed. AppTest on this worktree blocked before render by Windows socket/temp permissions."
+  }
+}

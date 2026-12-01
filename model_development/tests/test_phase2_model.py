@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from model_development.phase_2.model import parser, run_model, load_model
 from model_development.phase_2 import backtest as engine
 
-CORE = Path('C:/Users/adjop/OneDrive/Documents/ChatGPT/GOLDEN GOOSE PROJECT/work/binance_futures_executor')
+CORE = ROOT
 
 
 def signal(sid='a', eligible=1000, force=5000):

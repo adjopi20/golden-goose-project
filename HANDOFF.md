@@ -95,13 +95,14 @@ Twelve families under `model_development/models/` (plus `legacy_frozen_candidate
 | `long_trend_by_onchain_funding` | research, **no maintained doc** | 0 runs |
 | `legacy_frozen_candidates` | frozen history, never promote | six original candidates + `release.json` |
 
-**Work in progress right now (2026-11-26):** the local Streamlit research GUI.
-Files touched today: `model_development/research_gui.py` (~92 KB),
-`research_plan.py`, `research_run.py`, `research_results.py`, `README.md`.
-This implements the 2026-11-19 "Observe/backtest GUI overall design" in
-`models/README.md`. Launch command and behaviour are documented at the top of
-`model_development/README.md` (port 8501, one batch at a time, worker survives
-browser close, artifacts under `tmp/research_gui/<run_id>/`).
+**Research GUI - 2026-12-01:** Observe/Backtest GUI ported from the old research
+checkout to main through the research-gui-main worktree. Sweep, progress, history,
+detail and sensitivity live in model_development/research_{gui,plan,run,results}.py.
+Sweep supports Burst Breakout, Volume Profile and VWAP. Volume Profile entry
+filters separate distance, open location and AND/OR per job. Related research
+strategy and batch/lifecycle capabilities are aligned. Installation and launch
+commands are in model_development/README.md. Data and saved runs remain external.
+See docs/log/SESSION_LOG.md for QA results and Windows verification limits.
 
 ### 3.2 Paper
 
