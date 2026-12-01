@@ -182,3 +182,13 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Old divergent local main preserved as backup/local-main-before-gui-20261201. Old deploy/orb-live-agent checkout and its uncommitted research changes remain intact.
 - QA remains 57 passing tests and 90 subtests, one hard-link integration limit and unverified AppTest rendering as recorded above.
 - Next: open the GUI from this main checkout using model_development/README.md; supply local storage/run archives for market research. No service deployment performed.
+
+### 2026-12-01 - Codex - system audit - checkout and Python security diagnosis - selesai
+
+- Scope: diagnose conflicting project roots, cross-session context and Python/TEMP failures; recommend structure without migrating folders or changing security policy.
+- Project inventory now points to OneDrive/Documents/golden-goose-project, but that checkout remains deploy/orb-live-agent at c1a8b8e with local changes. Canonical main bb317eb is checked out in .codex/worktrees/research-gui-main/golden-goose-project. Git main does not automatically switch the old checkout.
+- Host Python313 creates TEMP files successfully. Old repo .venv/Scripts/python.exe fails TEMP writes even with -I -S. A fresh disposable --without-pip venv under this worktree passes. Old/new launcher SHA256 bytes are identical (200d001707ed494066ef00e31e38330e32490c2a74a450ca5d66d2179396fd0e); exact path-specific cause remains unresolved. No venv/dependency/security setting permanently changed.
+- Defender status: antivirus/realtime/behavior/tamper protection true; Controlled Folder Access 0; no ASR/CFA events 1121/1123/1124 found in the three-day query. Registered antivirus Windows Defender. No evidence supports disabling Defender.
+- Diagnostic only: host Python with the existing dependency search path renders the current GUI and switches to VP and VWAP without AppTest exceptions. This is not installed as a cross-checkout import solution; a clean environment at the chosen code root is the proposed remedy.
+- Commit 08a8725 did not modify indicator/vwap.py, indicator/research/vwap.py, operational packages or shared engine. It did change research model/runner capabilities. Legacy and research VWAP std definitions already differ; broader trading parity is not claimed.
+- Recommendation pending approval: one primary clean code checkout on canonical main, separate worktrees for concurrent tasks, per-checkout venv, archive-only reports workspace, explicit data locations and dependency/model contracts; use existing HANDOFF/AGENTS/BRIEF/catalogue/session log. Do not relocate or reset the dirty old checkout.
