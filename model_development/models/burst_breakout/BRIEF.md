@@ -7,8 +7,11 @@ field dan opsi runner.
 
 ## Status
 - **Research:** aktif (155 run). Keluarga variasi terstandarisasi v1 (2026-11-18).
-- **Live (3):** HYPEUSDT (B 16H 3m/12m RM-E48 P1, initiative 1.5× + add),
+- **Live (3):** HYPEUSDT (B 16H 3m/12m RM-E48 P1, initiative 1.5×),
   INJUSDT (B 24H 5m/10m RM-E48 P15), UNIUSDC (B 12H 1m/5m RM-A48 P10).
+  The 2026-11-30 live policy disables new ADD and retains recovery for prior
+  ADD orders. Capital addition is still a selectable research variation. See
+  [live status and rollout evidence](../../../HANDOFF.md).
 - **Prepared & disarmed (1):** XAUUSDT (B 24H static-OR 5m/10m, P90 stop, EMA200
   1H slope, 7D VWAP, RM-A48, 0.5%/0.75%). Tidak ada di portfolio/feeds/notifier.
 

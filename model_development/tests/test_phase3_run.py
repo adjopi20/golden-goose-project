@@ -273,11 +273,11 @@ class Phase3Run(unittest.TestCase):
             pq.write_table(pa.Table.from_pylist(rows),source/'trades.parquet')
             with self.assertRaisesRegex(ValueError,'Overlapping'):load_run(source,{})
 
-    def test_legacy_render_run_flag_stays_forwarded(self):
-        with patch.object(evaluate,'launch',return_value=7) as launch:
-            self.assertEqual(evaluate.main(['--task','statistical-jump','--','render','--run','saved','--output','new']),7)
-            launch.assert_called_once_with('model_development/phase_3/statistical_jump.py',
-                ['render','--run','saved','--output','new'],module=False)
+    def test_retired_task_is_rejected(self):
+        for args in ([], ['--run', 'saved']):
+            with self.subTest(args=args), self.assertRaises(SystemExit) as error:
+                evaluate.main(['--task', 'statistical-jump', *args])
+            self.assertEqual(error.exception.code, 2)
 
     def test_public_cli_from_neutral_directory(self):
         with tempfile.TemporaryDirectory() as temp:

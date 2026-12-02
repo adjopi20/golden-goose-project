@@ -229,7 +229,9 @@ rebuild, model-rule change, order, service/state activation or deployment occurr
 
 # Model Development output contracts
 
-## Statistical-jump selected-run output — 2026-11-01
+## Historical output contract: statistical jump — 2026-11-01
+
+The statistical-jump diagnostic was retired from Phase 3 on 2026-12-02. Earlier formula, command, and output records describe archived behavior. Recover its source from Git history when inspecting a historical receipt.
 
 evaluate.py --task statistical-jump --run <completed-run> writes a NEW folder
 containing regimes.parquet, attributed_trades.parquet, equity_regimes.png and

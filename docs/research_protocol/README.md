@@ -1,3 +1,5 @@
+> **Status 2026-12-02:** Phase 3 has retired the statistical-jump task. References to its implementation or CLI below describe prior revisions.
+
 ## Remaining legacy-root relocation — 2026-11-01
 
 Root market_data, models, analytics and apps are retired by explicit user request.

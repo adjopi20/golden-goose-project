@@ -23,15 +23,16 @@ laptop. Relative source paths resolve from that root. Its .venv is Python 3.13.7
 installed from requirements.txt. Use `.venv/Scripts/python.exe` directly.
 A new machine clones main, creates its own venv, and supplies local market data.
 
-Local data bindings are Windows junctions: storage and runs for Burst, Quiet,
-VWAP, Volume Profile and Pre-NY point into the old OneDrive checkout. Both paths
-access the same data. Keep the old data targets available until a separately
-verified data relocation. Cache and GUI job state start in this clone's tmp.
+Market data lives in the physical storage directory of this clone. The
+OneDrive storage directory was emptied after moving and verifying 444 files
+(121,374,992,265 bytes). Runs for Burst, Quiet, VWAP, Volume Profile and Pre-NY
+still use junctions into the old checkout. Keep those run targets available
+until moved and verified separately. Cache and GUI job state use local tmp.
 
 The old OneDrive checkout retains its dirty research/context changes and old
 branches. The research-gui-main worktree retains the original audit notes.
-The Codex project's registered path still requires selecting this new root
-through the application UI. An existing chat can retain its original workspace;
+The Codex project's registered path points to this root. An existing chat can
+retain its original workspace;
 verify its actual cwd before writing. Clone verification passed 60 tests and
 90 subtests, including synthetic v31 raw/replay, plus three AppTest views.
 Pytest needs a fresh explicit --basetemp if the old pytest-of-adjop directory
@@ -235,8 +236,10 @@ akun, atau state produksi.
    units — never copy paper DBs/positions/cursors.
 4. Observe is fixed-risk fee-only (4 bps/side default); Backtest is geometric;
    never force-close at end of data; open outcomes are censored, not scored.
-5. Anything chosen by looking at outcomes is selection; development and OOS stay
-   separate; no OOS claim from a run shorter than ten months.
+5. Outcome-based choices are selection. The default eight months of training
+   plus two months of validation apply to internal rolling selection. Final OOS
+   uses a frozen candidate and an untouched period with predeclared bounds and
+   evidence criteria. See [the research protocol](docs/research_protocol/PROTOCOL.md).
 6. Never pool accounts/assets; label gross/net, money-PF vs R-PF, closed-equity
    DD vs MTM.
 7. One worker + one journal per submodel; one symbol per account; distinct

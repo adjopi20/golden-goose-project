@@ -1,3 +1,7 @@
+# Phase 3
+
+The statistical-jump diagnostic was retired from Phase 3 on 2026-12-02. Earlier formula, command, and output records describe archived behavior. Recover its source from Git history when inspecting a historical receipt.
+
 ## Remaining legacy-root relocation — 2026-11-01
 
 Root market_data, models, analytics and apps are retired by explicit user request.

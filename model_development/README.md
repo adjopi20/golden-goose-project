@@ -1,5 +1,7 @@
 ## GUI histori riset lokal
 
+The statistical-jump diagnostic was retired from Phase 3 on 2026-12-02. Earlier formula, command, and output records describe archived behavior. Recover its source from Git history when inspecting a historical receipt.
+
 GUI Streamlit untuk histori riset dan sweep Burst Breakout, Mean Reversion by Volume Profile, dan Mean Reversion by VWAP.
 
 
@@ -551,42 +553,6 @@ with --resamples/--simulations/--block-days/--seed. They are legacy reference
 settings, not calibrated per-model choices. Zero samples/no observed loss retain
 explicit unavailable-estimate statuses. Inspection/selection rules still apply.
 
-
-## Phase 3 jump --run precedence — 2026-11-01
-
-Statistical jump now also accepts the explicit selected Phase 1/2 --run contract
-through model_development/phase_3/evaluate.py, reusing the existing calculator
-and shared run_input reader. Require explicit market/provenance/window/inspection
-arguments and exactly one account; reject bounds dropping selected closed trades.
-Retain unknowns, source fields, gross/net/fees, hashes and censoring. Phase 2 chart
-uses original capital/monetary P&L at observed quantities; Phase 1 remains R.
-Default solver/formulas and legacy CLI/render stay compatible. No automatic
-phase transition, sizing application, entry filter or live migration. Other
-non-Kelly/MC/jump tasks still use native inputs. Canonical PROTOCOL.md and
-OUTPUT_CONTRACT.md record the output/coverage/cache contracts and evidence limits.
-
-### Statistical-jump diagnosis from an explicitly selected run
-
-Run independently when you choose this diagnosis. Replace placeholders and use
-additional --model-id/--configuration/--submodel selectors if ambiguous:
-
-```powershell
-python model_development/phase_3/evaluate.py `
-  --task statistical-jump --run <completed-run-folder> `
-  --portfolio <source-portfolio-id> `
-  --market <measured-daily-OHLCV.parquet> `
-  --instrument <source-symbol> --venue <declared-venue> --product <declared-product> `
-  --start <YYYY-MM-DD> --end <YYYY-MM-DD> --inspection-status development `
-  --output <new-diagnosis-folder>
-```
-
-Alternatively replace --market with --input <chronological-raw-parquets> and an
-optional --cache-dir, or --candle-cache <validated-cache-folder>. History must
-meet the fixed classifier warmup/training contract; start/end must retain every
-selected closed source outcome. No automatic scope reduction. Outputs and chart
-bases are defined in the newest canonical PROTOCOL.md/OUTPUT_CONTRACT.md record.
-Use --task statistical-jump -- render --run <saved-diagnosis> --output <new-folder>
-for the existing render-only operation, without fitting or changing originals.
 
 Local live consolidation now has six isolated candidate scripts; see the separate
 live_trading/README.md and release.json. This changes no research runner or phase

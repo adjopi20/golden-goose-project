@@ -1,3 +1,5 @@
+> **Status 2026-12-02:** Phase 3 has retired the statistical-jump task. References to its implementation or CLI below describe prior revisions.
+
 # Trading research agreement — 2026-10-27
 
 ## Minimal script convention — user precedence, 2026-11-02

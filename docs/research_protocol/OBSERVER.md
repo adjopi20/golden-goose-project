@@ -1,3 +1,5 @@
+> **Status 2026-12-02:** Phase 3 has retired the statistical-jump task. References to its implementation or CLI below describe prior revisions.
+
 ## Research/evaluation root retirement — 2026-11-01
 
 The user authorized eliminating root research/ and post_modelling_evaluation/.

@@ -1,3 +1,7 @@
+## Scope note — 2026-12-02
+
+The statistical-jump diagnostic was retired from Phase 3 on 2026-12-02. Earlier formula, command, and output records describe archived behavior. Recover its source from Git history when inspecting a historical receipt.
+
 ## Research copy and exclusive operational stage — user clarification, 2026-11-02
 
 The maintained research copy stays in model_development/models for every model,

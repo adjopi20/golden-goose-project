@@ -25,6 +25,10 @@ documentation is requested, sync and verify that commit's files on the host
 before calling the rollout complete. No branch workflow grants deployment or
 state-migration authorization by itself.
 
+## Retired research artifact — 2026-12-02
+
+The statistical-jump diagnostic was retired from Phase 3 on 2026-12-02. Earlier formula, command, and output records describe archived behavior. Recover its source from Git history when inspecting a historical receipt.
+
 ## Production server boundary — highest precedence
 
 This rule applies to production hosts. Application source development takes

@@ -210,3 +210,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Pytest default awal gagal pada izin folder pytest-of-adjop. Basetemp baru per run menyelesaikan pemeriksaan, tanpa perubahan ACL.
 - Storage dan runs Burst/Quiet/VWAP/Volume Profile/Pre-NY memakai junction ke data lama; kedua path mengakses data sama. Checkout lama dan diff pengguna dipertahankan.
 - Batas: menu project Codex tidak membuka pengaturan lewat input UI yang tersedia. Pengguna perlu memilih clone baru sebagai root project. Migrasi source/environment siap, perubahan registrasi project belum terverifikasi.
+
+### 2026-12-02 WIB - Codex - Project System - storage cutover and Phase 3 cleanup
+
+- Market storage now lives physically in the primary laptop checkout. Moved 28 subfolders (444 files, 121374992265 bytes) off the OneDrive path; names, sizes and mtime matched. The old storage root is empty. Five runs junctions remain.
+- Runner lists 25 datasets and reads Parquet metadata at the new location. Codex project registration points to the primary clone.
+- Retired statistical-jump from Phase 3 with its dedicated tests. Git retains history and output contracts. Updated stale ADD live status and clarified final OOS versus internal rolling validation.
+- Phase 3 regression: 52 tests and 14 subtests passed. One legacy preset test expects four configs absent from the baseline main checkout.
+- Follow-up: document resolved indicator dependencies with the strategy in scope. Review remaining historical artifacts by path and consumer before removal.
