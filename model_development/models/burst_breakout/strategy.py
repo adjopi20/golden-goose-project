@@ -1099,20 +1099,12 @@ def vwap_history_start(start_ms, slope, price_position):
 
 def filter_vwap_context(entries, minutes, source_start_ms, slope, price_position):
     """Filter VWAP slope at entry decision and price position at breakout close."""
-    if entries:
-        stamps = minutes.timestamp_ms.to_numpy()
-        volume = minutes.volume.to_numpy(dtype=float)
-        typical = ((minutes.high + minutes.low + minutes.close) / 3).to_numpy()
-        quantity = np.r_[0., np.cumsum(volume)]
-        notional = np.r_[0., np.cumsum(typical * volume)]
+    from indicator.research.vwap import candle_vwap_window_lookup
+
+    lookup = candle_vwap_window_lookup(minutes) if entries else None
 
     def window_vwap(start, end):
-        if start < source_start_ms:
-            return None
-        first, last = np.searchsorted(stamps, [start, end], side="left")
-        weight = quantity[last] - quantity[first]
-        value = (notional[last] - notional[first]) / weight if weight > 0 else np.nan
-        return float(value) if np.isfinite(value) else None
+        return lookup(start, end) if lookup is not None and start >= source_start_ms else None
 
     accepted = list(entries)
     details = {}
@@ -1160,7 +1152,8 @@ def filter_vwap_context(entries, minutes, source_start_ms, slope, price_position
         details[field] = dict(
             indicator=indicator, period_ms=period,
             basis="volume-weighted HLC3 of closed 1m bars",
-            window=window,
+            implementation="indicator.research.vwap.candle_vwap_window_lookup",
+            source="hlc3", candle_timeframe="1m", timezone="UTC", window=window,
             direction_rule="long: difference > 0; short: difference < 0; flat/unavailable: skip",
             input_signals=len(accepted), status_counts=counts, rejected_entries=rejected,
         )
@@ -1561,6 +1554,11 @@ def prepare_backtest(request):
         details["code"].update(ema_details.pop("code"))
         details["ema_slope_filter"] = ema_details
     if slope_filter in _VWAP_SLOPE_PERIODS or price_position != "off":
+        from indicator.research import vwap as shared_vwap
+        from model_development.phase_1.observe import sha
+
+        vwap_source = Path(shared_vwap.__file__).resolve()
+        details["code"][str(vwap_source)] = sha(vwap_source)
         signals, vwap_details = filter_vwap_context(
             signals, minutes, cache["source_start_ms"], slope_filter, price_position,
         )

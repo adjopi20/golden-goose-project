@@ -218,3 +218,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Retired statistical-jump from Phase 3 with its dedicated tests. Git retains history and output contracts. Updated stale ADD live status and clarified final OOS versus internal rolling validation.
 - Phase 3 regression: 52 tests and 14 subtests passed. One legacy preset test expects four configs absent from the baseline main checkout.
 - Follow-up: document resolved indicator dependencies with the strategy in scope. Review remaining historical artifacts by path and consumer before removal.
+
+### 2026-12-03 WIB - Codex - Model Development - shared research VWAP
+
+- The existing research VWAP module now resolves candle price sources for anchored statistics and repeated window lookups. Mean Reversion and Burst use it with their existing settings, time cutoffs and strategy rules.
+- Burst receipt records the HLC3/1m/UTC settings and the shared VWAP source hash. Model-dev contract documents shared indicator formulas, strategy configuration and BRIEF ownership.
+- Verification: 15 VWAP unit/model tests and 8 synthetic research-runner tests passed. Exact parity against the previous code on synthetic candles for three anchors and twelve combinations of Burst VWAP settings. The launcher fixture now uses an independent temporary directory.
+- Historical VWAP implementation and paper/live packages remain at their existing revisions. No market-data run or deployment.

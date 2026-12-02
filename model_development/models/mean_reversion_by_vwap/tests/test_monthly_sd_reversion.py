@@ -40,7 +40,7 @@ class MonthlySDTests(unittest.TestCase):
         import pyarrow as pa
         import pyarrow.parquet as pq
         core=Path(__import__('utils.closed_candle_context',fromlist=['x']).__file__).parents[1]
-        with tempfile.TemporaryDirectory(dir=Path.cwd()/'tmp') as directory:
+        with tempfile.TemporaryDirectory() as directory:
             base=Path(directory)
             path=base/'LTCUSDC-aggTrades-synthetic.parquet'
             dates=pd.date_range('2025-01-12','2025-03-20',freq='1D',tz='UTC')

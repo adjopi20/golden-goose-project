@@ -23,8 +23,20 @@ def anchored_vwap(
     a full-period value. Current-bar values are final only after its close.
     Candle-source VWAP approximates trade VWAP; it depends on bar resolution.
     """
-    if source not in VWAP_SOURCES:
-        raise ValueError(f"source must be one of {VWAP_SOURCES}")
+    price, volume, group = _anchored_inputs(bars, source, anchor_period, timezone)
+    return vwap(price, volume, group).rename("vwap")
+
+
+def anchored_vwap_stats(
+    bars: pd.DataFrame, source: str = "hlc3", anchor_period: str = "month", *, timezone: str = "UTC"
+) -> pd.DataFrame:
+    """VWAP and volume-weighted population std with the same source and anchor."""
+    price, volume, group = _anchored_inputs(bars, source, anchor_period, timezone)
+    mean = vwap(price, volume, group)
+    return pd.DataFrame({"vwap": mean, "std": vwap_std(price, volume, mean, group)})
+
+
+def _anchored_inputs(bars, source, anchor_period, timezone):
     if anchor_period not in VWAP_ANCHOR_PERIODS:
         raise ValueError(f"anchor_period must be one of {VWAP_ANCHOR_PERIODS}")
     index = bars.index
@@ -33,6 +45,19 @@ def anchored_vwap(
     if index.hasnans or not index.is_unique or not index.is_monotonic_increasing:
         raise ValueError("bars timestamps must be valid, unique and ascending")
     local = index.tz_convert(timezone).tz_localize(None)
+    if anchor_period == "decade":
+        keys = local.year // 10
+    else:
+        frequency = {"session": "D", "week": "W-SUN", "month": "M",
+                     "quarter": "Q", "year": "Y"}[anchor_period]
+        keys = local.to_period(frequency)
+    price, volume = _candle_inputs(bars, source)
+    return price, volume, pd.Series(keys, index=index)
+
+
+def _candle_inputs(bars, source):
+    if source not in VWAP_SOURCES:
+        raise ValueError(f"source must be one of {VWAP_SOURCES}")
     columns = {
         "hl2": ["high", "low"],
         "hlc3": ["high", "low", "close"],
@@ -46,16 +71,30 @@ def anchored_vwap(
     values = bars[required].astype(float)
     if not np.isfinite(values.to_numpy()).all() or (values["volume"] < 0).any():
         raise ValueError("source and volume must be finite; volume must be nonnegative")
-    if anchor_period == "decade":
-        keys = local.year // 10
-    else:
-        frequency = {"session": "D", "week": "W-SUN", "month": "M",
-                     "quarter": "Q", "year": "Y"}[anchor_period]
-        keys = local.to_period(frequency)
-    group = pd.Series(keys, index=index)
-    price = values[columns].mean(axis=1)
-    volume = values["volume"]
-    return vwap(price, volume, group).rename("vwap")
+    return values[columns].mean(axis=1), values["volume"]
+
+
+def candle_vwap_window_lookup(bars: pd.DataFrame, source: str = "hlc3"):
+    """Prepare repeated [start, end) VWAP lookups by integer millisecond bar opens.
+
+    The caller chooses window boundaries, supplies closed candles and verifies
+    coverage. An empty window or one without positive volume has no VWAP.
+    """
+    stamps = bars["timestamp_ms"].to_numpy()
+    if not np.issubdtype(stamps.dtype, np.integer) or (stamps[1:] <= stamps[:-1]).any():
+        raise ValueError("timestamp_ms must contain strictly increasing integer candle opens")
+    price, volume = _candle_inputs(bars, source)
+    weights = volume.to_numpy()
+    quantity = np.r_[0., np.cumsum(weights)]
+    notional = np.r_[0., np.cumsum(price.to_numpy() * weights)]
+
+    def window_vwap(start_ms, end_ms):
+        first, last = np.searchsorted(stamps, [start_ms, end_ms], side="left")
+        weight = quantity[last] - quantity[first]
+        value = (notional[last] - notional[first]) / weight if weight > 0 else np.nan
+        return float(value) if np.isfinite(value) else None
+
+    return window_vwap
 
 
 def vwap(price: pd.Series, volume: pd.Series, group: pd.Series | None = None) -> pd.Series:

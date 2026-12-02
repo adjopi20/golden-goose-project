@@ -1,3 +1,20 @@
+## VWAP untuk riset
+
+Gunakan `indicator/research/vwap.py` untuk VWAP pada candle riset.
+Rumusnya jumlah harga × volume dibagi jumlah volume. Input default HLC3,
+anchor bulanan dan timezone UTC. Anchor session default reset pukul 00:00 UTC.
+Fungsi anchor mendukung open, high, low, close, HL2, HLC3 dan OHLC4 serta anchor
+session, week, month, quarter, year dan decade. Model memilih setting yang
+didukung, timeframe dan cutoff sesuai aturan keputusan.
+
+Mean Reversion memakai statistik anchor dan deviasi populasi berbobot dari
+modul ini. Burst memilih batas window rolling atau anchor, lalu meminta nilai
+VWAP dari modul yang sama. Candle yang belum tersedia dan cakupan warm-up
+ditangani oleh pemanggil sesuai clock dan aturan strategi. Hasil tidak tersedia
+ketika volume total window nol. Implementasi `indicator/vwap.py` mencatat
+metode historis, termasuk deviasi legacy. Kode dan bukti riset lama tetap
+dirujuk menurut versi asalnya.
+
 # Standard research technical indicators — 2026-10-29
 
 Canonical home update, 2026-11-01: standard modules now live in main-project

@@ -23,6 +23,10 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
   terpisah. Setiap pilihan berbasis outcome = selection.
 - Satu strategi = satu script keputusan; variasi lewat konfigurasi. Tidak
   membuat runner backtest/observe/evaluate/sweep baru per model/iterasi.
+- Pakai implementasi riset bersama untuk nama indikator yang sama. Setting
+  seperti source, timeframe, anchor, panjang window, dan waktu keputusan masuk
+  konfigurasi model. Catat implementasi dan setting efektif melalui metadata run
+  existing. BRIEF merangkum status dan menunjuk aturan, konfigurasi, serta bukti.
 - Iterasi dinomori `ITER-nnn`; hanya milestone pilihan pengguna menjadi
   `CHECKPOINT-nnn`. Jangan renumber/daur ulang.
 - Commit git per unit kerja yang berarti; pesan commit menyebut jenis sesi.

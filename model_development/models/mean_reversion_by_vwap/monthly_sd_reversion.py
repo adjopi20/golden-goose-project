@@ -13,7 +13,7 @@ SHARED_INDICATOR_NAMESPACE = "indicator.research"
 
 
 def anchor_features(bars, anchor_period="month", sd_levels=(1, 2, 3)):
-    from indicator.research.vwap import anchored_vwap, vwap_std, vwap_bands
+    from indicator.research.vwap import anchored_vwap_stats, vwap_bands
     from utils.closed_candle_context import CandleNotReady
 
     # A truncated initial month must not silently become a full monthly anchor.
@@ -21,13 +21,9 @@ def anchor_features(bars, anchor_period="month", sd_levels=(1, 2, 3)):
     aligned = first.day == 1 if anchor_period == "month" else first.dayofweek == 0
     if anchor_period != "session" and (not aligned or first != first.normalize()):
         raise CandleNotReady(f"Supply history from the opening of the initial UTC {anchor_period}")
-    mean = anchored_vwap(bars, source="hlc3", anchor_period=anchor_period)
-    frequency = {"month": "M", "week": "W-SUN", "session": "D"}[anchor_period]
-    group = pd.Series(bars.index.tz_convert("UTC").tz_localize(None).to_period(frequency), index=bars.index)
-    std = vwap_std(bars[["high", "low", "close"]].mean(axis=1), bars.volume, mean, group)
-    result = pd.DataFrame({"vwap": mean, "std": std})
+    result = anchored_vwap_stats(bars, anchor_period=anchor_period)
     for level in sd_levels:
-        bands = vwap_bands(mean, std, level)
+        bands = vwap_bands(result.vwap, result["std"], level)
         result[f"upper_{float(level):g}"] = bands.vwap_upper
         result[f"lower_{float(level):g}"] = bands.vwap_lower
     return result
