@@ -299,3 +299,96 @@ def test_volume_profile_filter_expansion_and_truth_table():
                 dict(cases[0], filter_operator="xor"), dict(cases[0], min_target_distance_pct=-1)):
         with pytest.raises(ValueError):
             backtest.entry_filter_preset(bad)
+
+
+@pytest.mark.parametrize("code", [5, 32, 33])
+def test_atomic_json_retries_windows_locks(tmp_path, monkeypatch, code):
+    import json
+    from pathlib import Path
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+
+    target = tmp_path / "run.json"
+    target.write_text('{"old": true}')
+    original = Path.replace
+    attempts, sleeps = [], []
+
+    def locked(source, destination):
+        attempts.append(source)
+        assert json.loads(target.read_text()) == {"old": True}
+        if len(attempts) <= 2:
+            error = PermissionError("Windows sharing/access lock")
+            error.winerror = code
+            raise error
+        return original(source, destination)
+
+    monkeypatch.setattr(Path, "replace", locked)
+    monkeypatch.setattr(backtest, "sleep", sleeps.append)
+    backtest.write_json_atomic(target, {"new": True})
+    assert json.loads(target.read_text()) == {"new": True}
+    assert len(attempts) == 3 and len(set(attempts)) == 1
+    assert sleeps == [.05, .1]
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("code,attempt_count", [(5, 9), (17, 1)])
+def test_atomic_json_preserves_last_receipt_on_failure(tmp_path, monkeypatch, code, attempt_count):
+    from pathlib import Path
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+
+    target = tmp_path / "run.json"
+    prior = b'{"old": true}'
+    target.write_bytes(prior)
+    attempts = []
+
+    def blocked(source, destination):
+        attempts.append(source)
+        error = PermissionError("persistent or unrelated failure")
+        error.winerror = code
+        raise error
+
+    monkeypatch.setattr(Path, "replace", blocked)
+    monkeypatch.setattr(backtest, "sleep", lambda delay: None)
+    with pytest.raises(PermissionError):
+        backtest.write_json_atomic(target, {"new": True})
+    assert len(attempts) == attempt_count
+    assert target.read_bytes() == prior
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_atomic_json_encoding_failure_keeps_receipt(tmp_path):
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    target = tmp_path / "run.json"
+    target.write_bytes(b'{"old": true}')
+    with pytest.raises(ValueError):
+        backtest.write_json_atomic(target, {"invalid": float("nan")}, allow_nan=False)
+    assert target.read_bytes() == b'{"old": true}'
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Native Windows file sharing")
+def test_atomic_json_waits_for_real_windows_reader(tmp_path):
+    import ctypes
+    import json
+    from ctypes import wintypes
+    from threading import Timer
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+
+    target = tmp_path / "run.json"
+    target.write_bytes(b'{"old": true}')
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                  ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    # Share reads/writes but deny delete/rename, reproducing the Windows reader race.
+    handle = kernel.CreateFileW(str(target), 0x80000000, 3, None, 3, 0x80, None)
+    assert handle != wintypes.HANDLE(-1).value, ctypes.get_last_error()
+    release = Timer(.2, lambda: kernel.CloseHandle(handle))
+    release.start()
+    try:
+        backtest.write_json_atomic(target, {"new": True})
+    finally:
+        release.join()
+    assert json.loads(target.read_text()) == {"new": True}
+    assert not list(tmp_path.glob("*.tmp"))

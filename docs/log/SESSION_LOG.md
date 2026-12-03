@@ -225,3 +225,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Burst receipt records the HLC3/1m/UTC settings and the shared VWAP source hash. Model-dev contract documents shared indicator formulas, strategy configuration and BRIEF ownership.
 - Verification: 15 VWAP unit/model tests and 8 synthetic research-runner tests passed. Exact parity against the previous code on synthetic candles for three anchors and twelve combinations of Burst VWAP settings. The launcher fixture now uses an independent temporary directory.
 - Historical VWAP implementation and paper/live packages remain at their existing revisions. No market-data run or deployment.
+
+### 2026-12-03 WIB - Codex - GUI - Windows atomic status publication - selesai
+
+- Trigger: VP Observe gui_20261203_153506_519818_42347ffd failed after its first completed job when replacing run.json.tmp with run.json. Saved batch has 499,968 cases and a 640,620,234-byte receipt; runs still resolves through the historical OneDrive junction. The process holding any conflicting handle is not identified.
+- Fix: existing write_json_atomic now uses a unique same-directory temporary file, streaming JSON serialization, closed handles before replacement, and bounded retry for Windows errors 5/32/33 (nine attempts, total delay 4.55 seconds). Persistent/unrelated errors propagate and the previous receipt is retained. GUI job status and VWAP summary reuse this writer.
+- Verification: 18 GUI/runner/history tests passed in sandbox, including seven new regressions for Windows locks, permanent failure, unrelated errors, invalid JSON and an actual native Windows reader denying delete sharing. The one hard-link v31 synthetic replay test passed outside sandbox; 19 unique tests passed overall.
+- Scope: no trading rules, raw data, historical receipts, security settings or operational packages changed. Failed batch was not restarted or rewritten. Existing local SESSION_LOG edits and untracked skill/Claude files retained.
+- Follow-up: refresh GUI before launching a new batch. Very large sweeps still rewrite a full receipt per job; retry fixes transient publication failures but is not a scalability redesign or guaranteed recovery from a permanent lock.

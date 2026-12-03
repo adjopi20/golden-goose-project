@@ -409,9 +409,8 @@ def summarize_vwap_observe(output, settings, gui_job):
         job["metadata"] = dict(accounts=[dict(portfolio_id=ident, submodel_id=str(config["sd_levels"][0]),
             metrics=observation_metrics(records), observation_periods=observation_periods(records, None, first, last, 8, 2))],
             fixed_risk=settings["quote_risk"], id_policy=settings["id_policy"], window=job["window"])
-    pending = output / "run.json.tmp"
-    pending.write_text(json.dumps(receipt, indent=2, allow_nan=False), encoding="utf-8")
-    pending.replace(output / "run.json")
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import write_json_atomic
+    write_json_atomic(output / "run.json", receipt, allow_nan=False)
 
 
 def make_grid(settings, cases):
@@ -492,10 +491,8 @@ def read_json(path):
 
 
 def save_job(directory, job):
-    target = directory / "job.json"
-    pending = target.with_suffix(".tmp")
-    pending.write_text(json.dumps(job, indent=2), encoding="utf-8")
-    pending.replace(target)
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import write_json_atomic
+    write_json_atomic(directory / "job.json", job)
 
 
 def recent_jobs():

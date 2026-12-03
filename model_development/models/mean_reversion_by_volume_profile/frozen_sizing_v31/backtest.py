@@ -11,6 +11,8 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from tempfile import NamedTemporaryFile
+from time import sleep
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -157,10 +159,30 @@ def compatible_resume(previous, current):
     raise ValueError("Resume requires unchanged sources, rules, indicators and environment; only the known original v31 code can upgrade to this duplicate-handling patch")
 
 
-def write_json_atomic(path, value):
-    pending = path.with_suffix(path.suffix+".tmp")
-    pending.write_text(json.dumps(value, indent=2), encoding="utf-8")
-    pending.replace(path)
+def write_json_atomic(path, value, *, allow_nan=True):
+    """Publish complete JSON, tolerating bounded Windows reader/sync locks."""
+    path = Path(path)
+    pending = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                prefix=path.name+".", suffix=".tmp", delete=False) as handle:
+            pending = Path(handle.name)
+            json.dump(value, handle, indent=2, allow_nan=allow_nan)
+        delays = (.05, .1, .2, .4, .8, 1., 1., 1.)
+        for attempt in range(len(delays)+1):
+            try:
+                pending.replace(path)
+                return
+            except OSError as error:
+                if getattr(error, "winerror", None) not in {5, 32, 33} or attempt == len(delays):
+                    raise
+                sleep(delays[attempt])
+    finally:
+        if pending is not None:
+            try:
+                pending.unlink(missing_ok=True)
+            except OSError:
+                pass  # Cleanup must not hide the original write/replace error.
 
 
 class Archive:
