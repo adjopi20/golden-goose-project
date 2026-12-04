@@ -16,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from model_development.models.burst_breakout.strategy import INITIATIVE_SIZING_MODES, vwap_history_start
+from model_development.research_plan import ROLLING_PROFILE
 from model_development.observation_cache import source_identity
 from model_development.phase_1.observe import infer_instrument
 from utils.engine.adapters.paper_execution import Config, validate_config
@@ -29,7 +30,8 @@ RUNS = MODEL.parent / "runs"
 VOLUME_PROFILE = "mean_reversion_by_volume_profile"
 VWAP = "mean_reversion_by_vwap"
 VWAP_MODEL = MODEL.parent.parent / VWAP / "monthly_sd_reversion.py"
-SWEEP_STRATEGIES = ("burst_breakout", VOLUME_PROFILE, VWAP)
+ROLLING_MODEL = MODEL.parent.parent / ROLLING_PROFILE / "strategy.py"
+SWEEP_STRATEGIES = ("burst_breakout", VOLUME_PROFILE, VWAP, ROLLING_PROFILE)
 VP_MODEL = MODEL.parent.parent / VOLUME_PROFILE / "frozen_sizing_v31" / "backtest.py"
 VP_RUNS = VP_MODEL.parent.parent / "runs"
 VP_ORIGINAL = VP_RUNS / "frozen_sizing_v31_full"
@@ -92,7 +94,7 @@ def is_v31_replay(settings):
 
 
 def model_path(settings):
-    return {VOLUME_PROFILE: VP_MODEL, VWAP: VWAP_MODEL}.get(settings.get("strategy"), MODEL)
+    return {VOLUME_PROFILE: VP_MODEL, VWAP: VWAP_MODEL, ROLLING_PROFILE: ROLLING_MODEL}.get(settings.get("strategy"), MODEL)
 
 
 def validate_launch(settings, cases, info):
@@ -126,6 +128,21 @@ def validate_launch(settings, cases, info):
             raise ValueError("Volume Profile mengecualikan sesi dengan data terputus.")
         if settings["mode"] == "Observe" and any(case["boost_condition"] != "none" for case in cases):
             raise ValueError("Observe memakai risiko tetap.")
+    elif strategy == ROLLING_PROFILE:
+        from model_development.phase_1.observe import load_model
+
+        if settings["mode"] != "Observe":
+            raise ValueError("Backtest belum tersedia untuk strategi ini.")
+        if settings["id_policy"] != "error":
+            raise ValueError("Rolling Volume Profile memerlukan ID kontinu tanpa segmentasi.")
+        longest = max(case["lookback_bars"] for case in cases)
+        warmup = start_ms - longest * 3_600_000
+        if info["first"] > warmup or info["last"] < end_ms:
+            raise ValueError(f"Dataset harus mencakup warm-up {longest} bar 1H sebelum mulai "
+                             "dan seluruh periode UTC sampai akhir eksklusif.")
+        for case in cases:
+            model = load_model(ROLLING_MODEL, case)
+            model.prepare_observation_window(first, last + timedelta(days=1), info["first"], info["last"])
     elif strategy == VWAP:
         from model_development.models.mean_reversion_by_vwap.monthly_sd_reversion import create_observer
 
@@ -207,7 +224,8 @@ def volume_profile_inputs(settings):
 
 
 def job_output(job):
-    runs = {VOLUME_PROFILE: VP_RUNS, VWAP: VWAP_MODEL.parent / "runs"}.get(
+    runs = {VOLUME_PROFILE: VP_RUNS, VWAP: VWAP_MODEL.parent / "runs",
+            ROLLING_PROFILE: ROLLING_MODEL.parent / "runs"}.get(
         job["settings"].get("strategy"), RUNS)
     return runs / job["id"]
 
@@ -419,7 +437,7 @@ def make_grid(settings, cases):
     strategy = settings.get("strategy")
     if strategy == VOLUME_PROFILE:
         return {"schema_version": 1, "model_cases": cases, "settings": settings}
-    if strategy == VWAP and settings["mode"] == "Observe":
+    if strategy in (VWAP, ROLLING_PROFILE) and settings["mode"] == "Observe":
         return cases
     grid = {"schema_version": 1, "model_cases": cases}
     if settings["mode"] == "Backtest":
@@ -440,9 +458,9 @@ def runner_args(settings, info, grid, output):
         exclusive = date.fromisoformat(settings["last"]) + timedelta(days=1)
         args = [*common, "--start", settings["first"], "--end", str(exclusive),
                 "--risk", str(settings["quote_risk"]), "--entry-fee-bps", fee, "--exit-fee-bps", fee]
-        if settings.get("strategy") != VWAP:
+        if settings.get("strategy") not in (VWAP, ROLLING_PROFILE):
             args.insert(0, "--prepared")
-        elif settings["id_policy"] == "record" and settings.get("vwap_segment_source"):
+        elif settings.get("strategy") == VWAP and settings["id_policy"] == "record" and settings.get("vwap_segment_source"):
             args.append("--segment-source")
         return "model_development.phase_1.observe", args
     args = [*common, "--product", "linear_quote_margined", "--quantity-unit", symbol[:-len(quote)],
@@ -598,7 +616,8 @@ def worker(run_id, *, resume=False):
                     if settings.get("strategy") == VWAP and settings["mode"] == "Observe":
                         summarize_vwap_observe(output, settings, job)
                     receipt = read_json(output / "run.json")
-                    if not receipt or receipt.get("status") != "complete":
+                    if (not receipt or receipt.get("status") != "complete"
+                            or not (output / "trades.parquet").is_file()):
                         raise RuntimeError("Runner selesai tanpa status complete pada run.json.")
                 job["status"] = "complete"
             except (Exception, SystemExit, KeyboardInterrupt) as error:

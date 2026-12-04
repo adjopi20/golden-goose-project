@@ -4,40 +4,104 @@
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
   "updated": "2026-12-04",
   "source": [
-    "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py"
+    "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
+    "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
   ],
   "fields": [
     {
       "id": "lookback_bars",
-      "gui_title": "Jendela profil",
       "runner_key": "lookback_bars",
+      "gui_title": "Jendela rolling (bar 1H)",
+      "default": 200,
       "supported": true,
-      "alternatives": [{"value": 200, "label": "200 bar 1H"}]
+      "alternatives": [
+        {
+          "value": 100,
+          "label": "100"
+        },
+        {
+          "value": 200,
+          "label": "200"
+        },
+        {
+          "value": 300,
+          "label": "300"
+        }
+      ]
     },
     {
       "id": "profile_bins",
-      "gui_title": "Bin harga",
       "runner_key": "profile_bins",
+      "gui_title": "Jumlah bin harga",
+      "default": 50,
       "supported": true,
-      "alternatives": [{"value": 50, "label": "50 bin"}]
+      "alternatives": [
+        {
+          "value": 30,
+          "label": "30"
+        },
+        {
+          "value": 50,
+          "label": "50"
+        },
+        {
+          "value": 70,
+          "label": "70"
+        }
+      ]
     },
     {
       "id": "value_area_fraction",
-      "gui_title": "Volume Value Area",
       "runner_key": "value_area_fraction",
+      "gui_title": "Value Area",
+      "default": 0.7,
       "supported": true,
-      "alternatives": [{"value": 0.70, "label": "70%"}]
+      "alternatives": [
+        {
+          "value": 0.65,
+          "label": "65%"
+        },
+        {
+          "value": 0.7,
+          "label": "70%"
+        },
+        {
+          "value": 0.75,
+          "label": "75%"
+        }
+      ]
     },
     {
       "id": "stop_buffer_fraction",
-      "gui_title": "Buffer stop dari ekstrem profil",
       "runner_key": "stop_buffer_fraction",
+      "gui_title": "Buffer stop dari ekstrem seluruh profil",
+      "default": 0.001,
       "supported": true,
-      "alternatives": [{"value": 0.001, "label": "0,1%"}]
+      "alternatives": [
+        {
+          "value": 0.0005,
+          "label": "0,05%"
+        },
+        {
+          "value": 0.001,
+          "label": "0,10%"
+        },
+        {
+          "value": 0.002,
+          "label": "0,20%"
+        }
+      ]
     }
   ],
   "ui_status": {
-    "implemented": [],
-    "verification": "Katalog ITER-001 untuk Observe CLI. Belum terhubung ke GUI."
+    "implemented": [
+      "lookback_bars",
+      "profile_bins",
+      "value_area_fraction",
+      "stop_buffer_fraction"
+    ],
+    "pending": [],
+    "last_sync": "2026-12-04",
+    "verification": "AppTest defaults/preview/Run/history/detail and synthetic raw Observe GUI/CLI ledger parity; research metadata ITER-001/development/binance resolved by GUI."
   }
 }

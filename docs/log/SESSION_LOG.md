@@ -261,3 +261,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Rules: 200 bar 1H UTC selesai, profil diperbarui per jam, transisi dari dalam VA ke VAL/VAH, POC dan stop beku per trade. Setelan awal 50 bin dan VA 70%.
 - Verifikasi: Observe sintetis lewat runner bersama mencakup warm-up, rollover, kedua arah, biaya, posisi terblokir, stop dan censoring. Suite terkait 34 lulus dan 4 subtest lulus. Satu tes Windows junction lama terhalang izin mklink di sandbox.
 - Bukti pasar: not-run. Langkah berikutnya: tetapkan instrumen, periode development, dan final OOS sebelum Observe pasar.
+
+
+### 2026-12-04 WIB - Codex - UI - Rolling Volume Profile Observe - selesai
+
+- Scope: main 4bf32c4 matched GitHub before editing; existing local SESSION_LOG notes and skill/Claude files preserved. Catalogue alternatives validated against the maintained strategy Config before exposing controls.
+- GUI: Mean Reversion with Rolling Volume Profile now has catalogue-derived multi selections (200 bars/50 bins/70%/0.10% defaults), longest-window warm-up checks, UTC dates, fixed quote risk and fees. ITER-001/development/Binance metadata resolved behind the scenes. Backtest explicitly unavailable.
+- Dispatch: shared planner/grid/CLI export/worker use Observe --batch raw prints without prepared or segment-source. Progress follows the original runner receipt; complete requires final trades.parquet. History adapts raw metadata in memory and reads per-configuration trade details without rewriting receipts.
+- Verification: 24 distinct selected tests passed across new AppTest/integration and existing GUI/runner/history/model tests. Synthetic GUI baseline equals CLI ledger in all columns except the deliberately distinct run_id (48 closed trades). Two windows x two bin counts generate four completed jobs; all catalogue alternatives generate 81 supported cases. Missing final ledger fails the worker; Backtest and insufficient 300-hour warm-up rejected. AppTest covers defaults, preview, Run, history and trade detail including target/stop.
+- No market-data run, strategy calculation, live/paper source or historical receipt changed. User will run market Observe from the existing Streamlit page. Source-only publication follows canonical main workflow.

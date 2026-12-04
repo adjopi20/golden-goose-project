@@ -24,6 +24,7 @@ from model_development.research_plan import (
     VP_SETUP_LABELS, VP_SETUP_VALUES, VP_SETUPS,
     VWAP_ANCHORS, VWAP_CANDLES, VWAP_FLOW, VWAP_MODES,
     burst_cases, sizing_fields, volume_profile_cases, vwap_cases,
+    ROLLING_CATALOGUE, ROLLING_PROFILE, rolling_profile_cases,
 )
 from model_development.research_run import (
     JOBS, SWEEP_STRATEGIES, VP_RUNS, VOLUME_PROFILE, VWAP, RunBusy, dataset_info, dataset_path,
@@ -651,7 +652,7 @@ def show_trade_details(row, mode):
         if "stop" in trades:
             trades["initial_stop"] = trades.get("initial_stop", trades["stop"]).fillna(trades["stop"])
         columns = ["direction", "entry_timestamp_ms", "Exit UTC", "entry_price", "exit_price",
-                   "initial_stop", "tp1_filled", "exit_reason", "fees", "net_pnl", "net_R"]
+                   "initial_stop", "target", "tp1_filled", "exit_reason", "fees", "net_pnl", "net_R"]
         evidence_fields = {
             "confirmation_route": "Jalur konfirmasi OR",
             "capital_add_entry_timestamp_ms": "Fill add UTC", "capital_add_entry_price": "Harga fill add",
@@ -1090,16 +1091,19 @@ def sweep_dataset(strategy, mode, cutoff):
         first, last = (pd.Timestamp(info[name], unit="ms", tz="UTC").tz_convert(NY).date()
                        for name in ("first", "last"))
         st.caption(f"Sesi NY {first} sampai {last}. Sesi parsial dan sesi dengan data terputus dikecualikan.")
-    identity, evidence, venue_column = st.columns(3)
-    iteration = identity.text_input("ID iterasi riset", key=f"{cutoff}-iteration")
-    inspection = evidence.selectbox("Status inspeksi", ["development", "uninspected", "unknown"],
-                                   key=f"{cutoff}-inspection")
-    venue = venue_column.selectbox("Venue sumber", ["binance"], index=None, key=f"{cutoff}-venue")
+    if strategy == ROLLING_PROFILE:
+        iteration, inspection, venue = "ITER-001", "development", "binance"
+    else:
+        identity, evidence, venue_column = st.columns(3)
+        iteration = identity.text_input("ID iterasi riset", key=f"{cutoff}-iteration")
+        inspection = evidence.selectbox("Status inspeksi", ["development", "uninspected", "unknown"],
+                                       key=f"{cutoff}-inspection")
+        venue = venue_column.selectbox("Venue sumber", ["binance"], index=None, key=f"{cutoff}-venue")
     fee, gaps = st.columns(2)
     fee_bps = fee.number_input("Fee per sisi (bps)", min_value=0., max_value=9999., value=4.,
                                key=f"{cutoff}-fee",
                                help="Dibebankan pada notional entry dan exit. 4 bps = 0,04% per sisi." if ny else None)
-    id_policy = gaps.selectbox("Kontinuitas ID", ["error"] if ny or (strategy == VWAP and not observe) else ["error", "record"],
+    id_policy = gaps.selectbox("Kontinuitas ID", ["error"] if ny or strategy == ROLLING_PROFILE or (strategy == VWAP and not observe) else ["error", "record"],
                               key=f"{cutoff}-ids",
                               format_func=lambda value: (
                                   "Kecualikan sesi terputus" if ny else
@@ -1214,7 +1218,8 @@ def finish_sweep(settings, info, choices, required, expand, cutoff, preview=swee
 
     if ready and (not blocked or partial) and settings["first"] and settings["last"] and settings["first"] <= settings["last"]:
         filename = {"burst_breakout": "burst-sweep.json", VWAP: "vwap-sweep.json",
-                    VOLUME_PROFILE: "volume-profile-sweep.json"}[strategy]
+                    VOLUME_PROFILE: "volume-profile-sweep.json",
+                    ROLLING_PROFILE: "rolling-volume-profile-sweep.json"}[strategy]
         grid = make_grid(settings, ready)
         st.download_button("Unduh grid" if strategy == VOLUME_PROFILE else "Unduh grid CLI",
                            json.dumps(grid, indent=2), filename, "application/json")
@@ -1530,6 +1535,23 @@ def volume_profile_plan(mode):
     finish_sweep(settings, info, choices, required, volume_profile_cases, scope)
 
 
+def rolling_profile_plan(mode):
+    if mode != "Observe":
+        st.info("Backtest belum tersedia untuk Mean Reversion with Rolling Volume Profile.")
+        return
+    scope = f"plan-{ROLLING_PROFILE}-{mode}"
+    choices, required = {}, {}
+    for field in ROLLING_CATALOGUE["fields"]:
+        labels = {option["value"]: option["label"] for option in field["alternatives"]}
+        choices[field["id"]] = sweep_pills(scope, field["id"], field["gui_title"],
+            list(labels), [field["default"]], format_func=labels.get)
+        required[field["id"]] = field["gui_title"]
+    st.caption("Bar 1H UTC selesai · refresh profil tiap jam · long ke VAL / short ke VAH dari dalam VA · "
+               "target POC dan stop dari ekstrem seluruh profil dibekukan per posisi.")
+    settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
+    finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
+
+
 def vwap_plan(mode):
     scope = f"plan-{VWAP}-{mode}"
     setups, flow, filters, risk, size, period = st.tabs(SWEEP_TABS)
@@ -1648,10 +1670,10 @@ def main():
             st.write(skipped)
     strategies = sorted({row["strategy"] for row in rows} | set(SWEEP_STRATEGIES))
     strategy_col, mode_col = st.columns(2)
-    strategy = strategy_col.selectbox("Strategi", strategies, format_func=lambda name: name.replace("_", " ").title())
+    strategy = strategy_col.selectbox("Strategi", strategies, format_func=lambda name: ROLLING_CATALOGUE["strategy_title"] if name == ROLLING_PROFILE else name.replace("_", " ").title())
     mode = mode_col.radio("Mode", ["Observe", "Backtest"], horizontal=True)
     show_run_status(strategy, mode)
-    plans = {"burst_breakout": burst_plan, VOLUME_PROFILE: volume_profile_plan, VWAP: vwap_plan}
+    plans = {"burst_breakout": burst_plan, VOLUME_PROFILE: volume_profile_plan, VWAP: vwap_plan, ROLLING_PROFILE: rolling_profile_plan}
     with st.expander("Konfigurasi Sweep"):
         if strategy in plans:
             plans[strategy](mode)

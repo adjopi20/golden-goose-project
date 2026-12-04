@@ -73,6 +73,19 @@ ulang histori** untuk melihat run baru. Variabel model baru yang tercatat dalam
 konfigurasi hasil otomatis tersedia sebagai pilihan kolom/sortir/filter. Folder asli
 tetap menjadi rujukan untuk analisis lanjutan.
 
+Untuk **Mean Reversion with Rolling Volume Profile**, pilih **Observe** dan buka
+**Konfigurasi Sweep**. Default: 200 bar 1H, 50 bin, VA 70%, buffer stop 0,10%.
+Setiap field menerima beberapa nilai; pratinjau menampilkan perkalian kombinasi
+sebelum Run. Dataset harus mencakup warm-up sebanyak jendela terpanjang yang
+dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe memakai
+raw prints tanpa prepared atau segmentasi. ID harus kontinu. Metadata riset
+ITER-001, development dan venue Binance diisi otomatis untuk eksperimen ini.
+Profil diperbarui tiap jam; target POC dan stop dari ekstrem seluruh profil
+beku per posisi. Backtest belum tersedia. Grid unduhan dan command CLI memakai
+kasus serta pengaturan yang sama dengan Run. Progress, histori dan detail membaca
+hasil runner; receipt asli tidak ditulis ulang untuk tampilan. Status selesai
+memerlukan receipt complete dan ledger final trades.parquet.
+
 Untuk Burst, buka **Konfigurasi Sweep** dan pilih **Candle → 1H** di tab Setup,
 pilih variasi, lalu nyalakan **Pratinjau kombinasi**. Flow Off dipilih sebagai kontrol awal dan dapat dilepas. Next Gate
 dan Flow interpretation hanya diekspansi pada varian Flow On. Min Path Efficiency

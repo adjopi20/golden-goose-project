@@ -1,0 +1,171 @@
+"""Rolling profile GUI uses the same raw Observe grid, runner and final ledger."""
+from datetime import date
+from pathlib import Path
+import json
+
+import pandas as pd
+import pyarrow.parquet as pq
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from model_development import research_run as run, research_plan as plan, research_results as results
+from model_development.phase_1.observe import main as observe
+from model_development.research_storage import read_batch
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def environment(tmp_path, monkeypatch):
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    model = tmp_path / plan.ROLLING_PROFILE / "strategy.py"
+    model.parent.mkdir()
+    model.write_bytes(run.ROLLING_MODEL.read_bytes())
+    for name, value in dict(STORAGE=storage, JOBS=tmp_path / "jobs", CACHE=tmp_path / "cache",
+                            ROLLING_MODEL=model, VP_RUNS=tmp_path / "vp").items():
+        monkeypatch.setattr(run, name, value)
+    monkeypatch.setattr(results, "MODELS", tmp_path)
+    boundary = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp() * 1000)
+    rows = []
+    for offset in range(-300, 0):
+        opening = boundary + offset * 3600000
+        rows.extend([(opening, 90., 1.), (opening+1, 110., 1.), (opening+2, 100.2, 100.)])
+    for hour in range(24):
+        for offset, price in [(0,99.95),(1,100.05),(2,99.95),(3,100.30),(4,100.35),
+                              (5,100.45),(6,100.50),(7,100.10),(8,100.05)]:
+            rows.append((boundary + hour * 3600000 + offset, price, 1.))
+    rows.append((boundary + 24*3600000, 100.2, 1.))
+    raw = pd.DataFrame(rows, columns=["timestamp","price","qty"])
+    raw["agg_trade_id"] = range(1,len(raw)+1)
+    dataset = storage / "TESTUSDT-aggTrades-synthetic.parquet"
+    raw.to_parquet(dataset, index=False, row_group_size=97)
+    calls=[]
+    monkeypatch.setattr(run.subprocess,"Popen",lambda *a, **kw: calls.append(a))
+    monkeypatch.setattr(run.sys,"argv",list(run.sys.argv))
+    return tmp_path, dataset, calls
+
+
+def settings(dataset):
+    return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
+                first="2025-01-20", last="2025-01-20", iteration="ITER-001",
+                inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
+
+
+def defaults():
+    return {f["id"]:[f["default"]] for f in plan.ROLLING_CATALOGUE["fields"]}
+
+
+def test_catalogue_alternatives_and_longest_warmup(environment):
+    _, dataset, _ = environment
+    choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
+    cases, blocked, _ = plan.rolling_profile_cases(choices)
+    assert len(cases)==81 and blocked==0
+    info=run.dataset_info(dataset.name)
+    run.validate_launch(settings(dataset),cases,info)
+    with pytest.raises(ValueError, match="300 bar 1H"):
+        run.validate_launch(settings(dataset),cases,dict(info,first=info["first"]+1))
+    with pytest.raises(ValueError, match="Backtest belum"):
+        run.validate_launch(dict(settings(dataset),mode="Backtest"),cases,info)
+    with pytest.raises(ValueError, match="kontinu"):
+        run.validate_launch(dict(settings(dataset),id_policy="record"),cases,info)
+
+
+def open_app(environment):
+    app=AppTest.from_file(str(ROOT/"model_development/research_gui.py"), default_timeout=30).run()
+    app.selectbox[0].select(plan.ROLLING_PROFILE).run()
+    assert not app.exception
+    return app
+
+
+def input_by_label(elements,label):
+    return next(e for e in elements if e.label==label)
+
+
+def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
+    tmp, dataset, calls = environment
+    app=open_app(environment)
+    assert not app.text_input  # Research metadata is resolved behind the scenes.
+    for field in plan.ROLLING_CATALOGUE["fields"]:
+        assert input_by_label(app.button_group,field["gui_title"]).value == [field["default"]]
+    input_by_label(app.selectbox,"Dataset dari storage").select(dataset.name).run()
+    for label in ["Tanggal mulai UTC", "Tanggal terakhir UTC (inklusif)"]:
+        input_by_label(app.date_input,label).set_value(date(2025,1,20))
+    input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
+    input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True).run()
+    assert any("1 siap" in e.value for e in app.subheader)
+    input_by_label(app.button,"Run").click().run()
+    assert not app.exception and len(calls)==1
+    request=next(run.JOBS.glob("*/job.json"))
+    run_id=request.parent.name
+    saved=run.read_json(request)
+    assert saved["settings"]==settings(dataset)
+    grid=request.with_name("grid.json")
+    module,args=run.runner_args(saved["settings"],run.dataset_info(dataset.name),grid,tmp/"cli")
+    assert "--prepared" not in args and "--segment-source" not in args
+    run.worker(run_id)
+    assert run.read_json(request)["status"]=="complete"
+    output=run.job_output(saved)
+    original=(output/"run.json").read_bytes()
+    observe(args)
+    pd.testing.assert_frame_equal(pd.read_parquet(output/"trades.parquet").drop(columns="run_id"),pd.read_parquet(tmp/"cli/trades.parquet").drop(columns="run_id"))
+    ledger=pd.read_parquet(output/"trades.parquet")
+    assert (ledger.record_type=="closed_trade").any()
+    rows,skipped=results.catalog([output/"run.json"])
+    assert not skipped and len(rows)==1 and rows[0]["trade_count"]>0
+    assert rows[0]["config:lookback_bars"]==200
+    assert len(results.read_ledger(rows[0]))==len(ledger)
+    assert (output/"run.json").read_bytes()==original
+    detail_app=AppTest.from_string(
+        "from pathlib import Path\n"
+        "from model_development.research_results import catalog\n"
+        "from model_development.research_gui import show_detail\n"
+        f"rows, _ = catalog([Path({str(output / 'run.json')!r})])\n"
+        "show_detail(rows[0], 'Observe')\n", default_timeout=30).run()
+    assert not detail_app.exception
+    assert any("target" in list(frame.value.columns) for frame in detail_app.dataframe)
+
+    # History and detail render the runner ledger on the same page.
+    app.run()
+    assert not app.exception
+    app.radio[0].set_value("Backtest").run()
+    assert any("Backtest belum tersedia" in e.value for e in app.info)
+    assert not any(b.label=="Run" for b in app.button)
+
+
+def test_apptest_multiple_values_preview_and_worker_jobs(environment):
+    _, dataset, _=environment
+    app=open_app(environment)
+    input_by_label(app.button_group,"Jendela rolling (bar 1H)").set_value([100,300])
+    input_by_label(app.button_group,"Jumlah bin harga").set_value([30,50])
+    input_by_label(app.selectbox,"Dataset dari storage").select(dataset.name)
+    for e in app.date_input:
+        e.set_value(date(2025,1,20))
+    input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
+    input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True).run()
+    assert not app.exception
+    assert any("4 siap" in e.value for e in app.subheader)
+    input_by_label(app.button,"Run").click().run()
+    request=next(run.JOBS.glob("*/job.json"))
+    assert len(json.loads(request.with_name("grid.json").read_text()))==4
+    run.worker(request.parent.name)
+    saved=run.read_json(request)
+    assert saved["status"]=="complete"
+    receipt=read_batch(run.job_output(saved)/"run.json",include_plan=True,verify=True)
+    assert len(receipt["jobs"])==4
+    assert all(job["status"]=="complete" for job in receipt["jobs"])
+
+
+def test_worker_requires_final_ledger(environment, monkeypatch):
+    _, dataset, _ = environment
+    cases, _, _ = plan.rolling_profile_cases(defaults())
+    run_id = run.launch_run(settings(dataset), cases)
+    output = run.job_output(run.read_json(run.JOBS / run_id / "job.json"))
+    def incomplete_runner(args):
+        output.mkdir(parents=True)
+        run.write_json_atomic(output / "run.json", {"status": "complete"})
+    monkeypatch.setattr("model_development.phase_1.observe.main", incomplete_runner)
+    run.worker(run_id)
+    saved = run.read_json(run.JOBS / run_id / "job.json")
+    assert saved["status"] == "failed"
+    assert not (output / "trades.parquet").exists()

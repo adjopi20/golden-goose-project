@@ -337,3 +337,26 @@ def vwap_cases(choices, *, observe):
             }
             ready.append(dict(common, **flag))
     return ready, sum(blocked.values()), blocked
+
+
+ROLLING_CATALOGUE = json.loads((Path(__file__).resolve().parents[1] /
+    "docs/catalogue/mean_reversion_with_rolling_volume_profile.json").read_text(encoding="utf-8"))
+ROLLING_PROFILE = Path(ROLLING_CATALOGUE["source"][0]).parent.name
+
+
+def rolling_profile_cases(choices, *, observe=True):
+    from model_development.phase_1.observe import load_model
+
+    if not observe:
+        return [], 1, {"Backtest belum tersedia untuk strategi ini.": 1}
+    fields = ROLLING_CATALOGUE["fields"]
+    for field in fields:
+        allowed = [option["value"] for option in field["alternatives"]]
+        if any(value not in allowed for value in choices[field["id"]]):
+            raise ValueError(f"Alternatif tidak terdaftar: {field['gui_title']}")
+    cases = [dict(zip([field["runner_key"] for field in fields], values))
+             for values in product(*(choices[field["id"]] for field in fields))]
+    model = Path(__file__).resolve().parent / "models" / ROLLING_PROFILE / "strategy.py"
+    for case in cases:
+        load_model(model, case)  # Validate against the maintained strategy's Config.
+    return cases, 0, {}

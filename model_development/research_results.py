@@ -60,6 +60,9 @@ ADD_METRICS = {
 
 def read_receipt(path):
     record = read_batch(path)
+    if (path.parent.parent.parent.name == "mean_reversion_with_rolling_volume profile"
+            and record.get("protocol") == "global_observe_v3"):
+        return rolling_profile_receipt(path, record)
     if path.name != "audit.json":
         return record
     # v31 stores one audited summary and a separate account ledger, with no run.json.
@@ -101,6 +104,35 @@ def read_receipt(path):
                                  profit_factor_r=metric("profit_factor_net_r")))]}))
     return dict(phase="backtest", run_id=path.parent.name, status="complete", jobs=jobs,
                 replay_source=record.get("replay_source"), raw_pass_completed=record.get("raw_pass_completed"))
+
+
+def rolling_profile_receipt(path, record):
+    """Adapt raw Observe in memory; retain the runner's receipt and ledger bytes."""
+    from model_development.phase_2.lifecycle_output import observation_metrics
+    import pandas as pd
+
+    run = dict(record, phase="observation", jobs=[])
+    for original in record.get("jobs", []):
+        job = dict(original)
+        ident = job["configuration_id"]
+        config = dict(job["configuration"])
+        window = config.pop("observation_window")
+        config.update(start_date=pd.Timestamp(window["effective_start_utc"]).date().isoformat(),
+                      end_date=(pd.Timestamp(window["effective_end_exclusive_utc"]) - pd.Timedelta(days=1)).date().isoformat())
+        metrics = {}
+        if record.get("status") == "complete" and path.with_name("trades.parquet").is_file():
+            records = pq.read_table(path.with_name("trades.parquet"), filters=[
+                ("configuration_id", "=", ident), ("instrument", "=", job["instrument"]),
+                ("record_type", "=", "closed_trade")]).to_pandas().rename(columns={
+                    "net_pnl": "pnl", "gross_pnl": "gross_pnl_before_costs", "net_R": "r"}).to_dict("records")
+            metrics = observation_metrics(records)
+        elif record.get("status") == "complete":
+            job["status"] = "incomplete"
+            run["status"] = "incomplete"
+        job.update(job_id=ident, model_config=config, pnl_unit=job["instrument"][-4:],
+                   metadata=dict(accounts=[dict(portfolio_id=ident, metrics=metrics)]))
+        run["jobs"].append(job)
+    return run
 
 
 def entries(run):
@@ -274,8 +306,8 @@ def read_ledger(row):
     schema = pq.read_schema(path)
     if "portfolio_id" in schema.names:
         filters = [("portfolio_id", "=", row["portfolio"])]
-    elif row["strategy"] == "mean_reversion_by_vwap" and row["phase"] == "observation":
-        filters = [("configuration_id", "=", row["portfolio"])]
+    elif row["strategy"] in {"mean_reversion_by_vwap", "mean_reversion_with_rolling_volume profile"} and row["phase"] == "observation":
+        filters = [("configuration_id", "=", row["portfolio"]), ("instrument", "=", row["instrument"])]
     else:
         return None
     return pq.read_table(path, filters=filters).to_pandas()
