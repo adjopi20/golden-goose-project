@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import hashlib
 from itertools import product
 import json
+from model_development.research_storage import BatchStore, read_batch, checkpoint_records, exclusive_lock, write_json_atomic, physical_path
 import math
 from copy import deepcopy
 from pathlib import Path
@@ -99,9 +100,12 @@ def resume_plan(args, grid, base, groups, schema):
     parent=args.resume_from.resolve()
     if parent==args.output.resolve():
         raise ValueError('Resume into a NEW output directory; preserve the parent run')
-    saved=json.loads((parent/'run.json').read_text(encoding='utf-8'))
+    saved=read_batch(parent/'run.json', include_plan=True, verify=True)
     if saved.get('status') not in ('failed','complete'):
-        raise ValueError('Parent run must be finalized failed/complete, not possibly still running')
+        if saved.get('storage_format') != 'research_checkpoints_v1':
+            raise ValueError('Parent run must be finalized failed/complete, not possibly still running')
+        with exclusive_lock(parent.parent/('.'+parent.name+'.writer.lock')):
+            saved['status']='interrupted'
     if saved.get('grid')!=grid or saved.get('base_configuration')!=base:
         raise ValueError('Resume requires the same parameter grid and model configuration')
     for name,value in [('fixed_risk',args.risk),('entry_fee_bps',args.entry_fee_bps),
@@ -131,7 +135,9 @@ def resume_plan(args, grid, base, groups, schema):
         expected=saved['sources'][instrument]['identity']['sources']
         if source_identity(groups[instrument])!=expected:
             raise ValueError(f'Completed asset source changed: {instrument}')
-    table=pq.read_table(parent/'trades.parquet')
+    table=(pq.read_table(parent/'trades.parquet') if (parent/'trades.parquet').is_file() else
+           pa.concat_tables([pq.read_table(path) for _,path in checkpoint_records(parent)])
+           if list(checkpoint_records(parent)) else pa.Table.from_pylist([],schema=schema))
     if not table.schema.equals(schema,check_metadata=False):
         raise ValueError('Parent master schema is incompatible')
     names=pc.binary_join_element_wise(table['instrument'],table['configuration_id'],'|')
@@ -151,7 +157,7 @@ def resume_plan(args, grid, base, groups, schema):
         job['carried_from_run']=saved['run_id']
     table=table.set_column(table.schema.get_field_index('run_id'),'run_id',pa.array([args.output.name]*len(table),type=pa.string()))
     provenance=dict(parent=str(parent),parent_run_id=saved['run_id'],parent_status=saved['status'],
-        parent_master_sha256=observe.sha(parent/'trades.parquet'),parent_metadata_sha256=observe.sha(parent/'run.json'),
+        parent_master_sha256=observe.sha(parent/'trades.parquet') if (parent/'trades.parquet').is_file() else None,parent_metadata_sha256=observe.sha(parent/'run.json'),
         carried_jobs=len(jobs),carried_rows=len(table),policy='complete matching jobs only; partial jobs discarded and recomputed')
     return dict(saved=saved,provenance=provenance),table,jobs
 
@@ -283,6 +289,11 @@ class Lane:
 
 
 def run_batch(args):
+    with exclusive_lock(args.output.parent/('.'+args.output.name+'.writer.lock')):
+        return _run_batch(args)
+
+
+def _run_batch(args):
     from model_development.phase_1 import observe
     if args.cache_dir is None or args.grid_file is None:
         raise ValueError('Batch requires --cache-dir and --grid-file')
@@ -316,6 +327,7 @@ def run_batch(args):
         raise ValueError('model-config must be an object')
     groups={}
     for path in args.input:
+        physical_path(path)
         instrument=observe.infer_instrument([path])
         groups.setdefault(instrument,[]).append(path)
     factory=observe.load_model(args.model,dict(base,**configurations[0]))
@@ -327,6 +339,7 @@ def run_batch(args):
     resumed,carried,completed_jobs=resume_plan(args,grid,base,groups,schema)
     args.output.mkdir(parents=True,exist_ok=False)
     metadata=dict(run_id=args.output.name,status='running',schema_version=3,protocol='global_observe_v3',
+        planned_jobs=len(configurations)*len(groups),
         created_at=datetime.now(timezone.utc).isoformat(),command=sys.argv,grid=grid,base_configuration=base,
         iteration_id=args.iteration,checkpoint_id=args.checkpoint,prior_test_inspection=args.inspection_status,
         fixed_risk=args.risk,entry_fee_bps=args.entry_fee_bps,exit_fee_bps=args.exit_fee_bps,
@@ -338,15 +351,17 @@ def run_batch(args):
         cache_directory=str(args.cache_dir.resolve()),id_policy=getattr(args,'id_policy','error'),sources={},jobs=completed_jobs,
         source_gap_policy='independent_segments_with_censored_gap_positions' if segmented else 'error',
         dependencies=observe.dependency_fingerprints(args.shared_core,args.model))
-    metadata['dependencies'].update({str(Path(__file__).resolve()):observe.sha(Path(__file__)),
+    metadata['dependencies'].update({str(Path(__file__).resolve().parents[1]/'research_storage.py'):observe.sha(Path(__file__).resolve().parents[1]/'research_storage.py'),
+        str(Path(__file__).resolve()):observe.sha(Path(__file__)),
         str((Path(__file__).resolve().parents[2]/'model_development/observation_cache.py').resolve()):observe.sha((Path(__file__).resolve().parents[2]/'model_development/observation_cache.py'))})
     if resumed:
         metadata['resume']=resumed['provenance']
         metadata['sources']=deepcopy(resumed['saved']['sources'])
     buffer=[]
-    writer=pq.ParquetWriter(args.output/'trades.parquet',schema,compression='zstd')
+    writer=None
+    store=BatchStore(args.output,metadata)
     def save():
-        (args.output/'run.json').write_text(json.dumps(metadata,indent=2,allow_nan=False),encoding='utf-8')
+        store.progress(metadata["jobs"][-1] if metadata["jobs"] else None)
     def flush():
         if buffer:
             writer.write_table(pa.Table.from_pylist(buffer,schema=schema)); buffer.clear()
@@ -356,8 +371,10 @@ def run_batch(args):
             flush()
     save()
     try:
-        for part in carried.to_batches(max_chunksize=4096):
-            writer.write_batch(part)
+        for carried_job in completed_jobs:
+            part=carried.filter(pc.and_(pc.equal(carried['instrument'],carried_job['instrument']),
+                                       pc.equal(carried['configuration_id'],carried_job['configuration_id'])))
+            store.add(carried_job,part)
         completed_keys={(j['instrument'],j['configuration_id']) for j in completed_jobs}
         for instrument,paths in groups.items():
             if sum(j['instrument']==instrument for j in completed_jobs)==len(configurations):
@@ -403,7 +420,9 @@ def run_batch(args):
                     folds=folds,fold_counts={str(f['fold']):dict(closed_train=0,purged_train=0,closed_test=0) for f in folds})
                 if hasattr(model, 'observation_diagnostics'):
                     job['diagnostics'] = model.observation_diagnostics
-                metadata['jobs'].append(job); save()
+                metadata['jobs'].append(job); store.progress(job)
+                job_path=args.output/'checkpoints'/f'.pending-{len(metadata["jobs"]):08d}.parquet'
+                writer=pq.ParquetWriter(job_path,schema,compression='zstd')
                 def emit_job(row):
                     if row['record_type']=='closed_trade':
                         for fold in folds:
@@ -458,10 +477,11 @@ def run_batch(args):
                 job.update(status='complete', counts=counts, finished_at=datetime.now(timezone.utc).isoformat())
                 if source_identity(paths)!=cache['identity']['sources']:
                     raise ValueError('Raw source changed during observation')
-                flush(); save()
+                flush(); writer.close(); writer=None
+                store.add(job,job_path)
                 print(f"Complete {instrument} {parameters}: {closed} closed trades",flush=True)
             reader.close()
-        flush(); writer.close(); metadata['status']='complete'
+        store.assemble(schema); store.finish()
     except BaseException as error:
         if 'reader' in locals():
             reader.close()
@@ -470,10 +490,9 @@ def run_batch(args):
             job['status']='failed'
         raise
     finally:
-        try:
-            if metadata['status']!='complete':
-                flush(); writer.close()
-        finally:
-            metadata['finished_at']=datetime.now(timezone.utc).isoformat();save()
+        if writer is not None:
+            writer.close()
+        if metadata['status'] != 'complete':
+            store.fail(RuntimeError(metadata.get('error', 'Interrupted observation')))
     print(f'Batch complete: {args.output}',flush=True)
     return metadata

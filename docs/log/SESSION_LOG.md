@@ -233,3 +233,24 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verification: 18 GUI/runner/history tests passed in sandbox, including seven new regressions for Windows locks, permanent failure, unrelated errors, invalid JSON and an actual native Windows reader denying delete sharing. The one hard-link v31 synthetic replay test passed outside sandbox; 19 unique tests passed overall.
 - Scope: no trading rules, raw data, historical receipts, security settings or operational packages changed. Failed batch was not restarted or rewritten. Existing local SESSION_LOG edits and untracked skill/Claude files retained.
 - Follow-up: refresh GUI before launching a new batch. Very large sweeps still rewrite a full receipt per job; retry fixes transient publication failures but is not a scalability redesign or guaranteed recovery from a permanent lock.
+
+
+### 2026-12-03 WIB - Codex - Project System - research persistence - berjalan
+
+- Approved filesystem cutover and bounded research checkpoints; main dccb7a1. Existing local context/skills preserved. No market replay or production change.
+- Runs migration copies are SHA256 verified before link removal; old sources retained. Burst is physical; remaining copies in progress. Windows denied top-level directory rename, so cutover moves verified children into a physical directory.
+- Shared atomic writer and checkpoint store being integrated with VP sweeps and Phase 2; implementation is not yet validated or published.
+- Next: complete readers/recovery tests, reconcile migration inventory, then review and publish source-only main.
+
+
+### 2026-12-04 WIB - Codex - Project System - physical research/checkpoints - selesai
+
+- Approved implementation from main dccb7a1; no new branch, market study, production action or trading-rule change. Other-session local notes and skills retained.
+- Five runs links materialized: 14620 files / 12219526257 bytes, relative names/sizes/SHA256 matched before/after. Two local skill symlinks also materialized. Old OneDrive sources retained; verified staging removed. Active checkout scan: 51821 files, zero reparse points. HANDOFF owns inventory.
+- Shared research_storage now owns atomic JSON/read retry, writer lock and bounded checkpoint commits. Existing VP/Observe/Phase 2 runners reuse it; immutable plan, small progress, durable result shards, one reconciled final receipt/master. No per-job full-manifest rewrite.
+- Explicit matching recovery: compact Phase 2 in place; raw Observe into new output; GUI VP skips committed jobs and avoids raw rescan after finalization-only failure. Lost ACK/orphan work cannot double-count. Unsupported/legacy recovery fails closed before altering the original request.
+- CLI v31 receives selected input paths, without hard links or a second source root. Four old-checkout test paths made relative. Venv fallback removed. History/GUI read both formats; cached run inventory invalidates independently.
+- Verification across checks: 149 unique tests and 102 subtests passed; final runner/storage/history selection 34 passed. Six synthetic AppTest views passed. Real Windows reader lock/concurrency, permanent errors, native junction rejection, lost ACK/restart, ledger parity and linear byte growth covered. VP 36 calculation/class ASTs unchanged.
+- Two legacy Second Push tests remain blocked: absent SECOND_PUSH_DESIGN.md, and real-v14 cache/source hash mismatch. Its source is unchanged and not called by the main GUI sweep; no guard exemption or artifact recreation. Full-suite green is not claimed.
+- Failed gui_20261203_153506_519818_42347ffd is preserved, including old receipts/temp/raw sessions; no final trades.parquet, so its reported partial completions are not certified recoverable. No rerun of 499968 cases. Original lock holder remains unknown.
+- Publication uses a reviewed source-only allowlist on canonical main. No datasets, runs, environments, caches, secrets or local skill copies staged. Refresh the existing GUI before the next requested research run; recovery/setup details are in model_development/README.md.

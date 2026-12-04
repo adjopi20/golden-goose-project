@@ -13,6 +13,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from model_development.research_storage import write_json_atomic, physical_path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,7 +63,7 @@ class ModelParser(argparse.ArgumentParser):
         result=super().parse_args(args,namespace)
         if isinstance(result.input,list) and len(result.input)==1:
             result.input=result.input[0]
-        if not batch and (isinstance(result.input,list) or result.grid_file is not None or result.batch_layout != 'master'):
+        if not batch and (isinstance(result.input,list) or result.grid_file is not None or result.batch_layout != 'master' or result.resume):
             self.error('Multiple input assets, --grid-file and --batch-layout require --batch')
         return result
 
@@ -80,6 +81,7 @@ def parser():
     p.add_argument('--cache-dir', type=Path)
     p.add_argument('--id-policy', choices=['error', 'record'],
                    help='Prepared development records chronological ID discontinuities; other runs default to error')
+    p.add_argument('--resume', action='store_true', help='Batch only: recover verified checkpoints with the identical plan')
     p.add_argument('--model-config', default='{}')
     p.add_argument('--initial-equity', type=float, default=1000.)
     p.add_argument('--risk-fraction', type=float, default=.005)
@@ -100,6 +102,9 @@ def run_model(args, *, owner=None):
     from model_development.observation_cache import candle_cache, source_identity
     from model_development.phase_1.observe import infer_instrument
 
+    for location in (args.model, args.input, args.shared_core, args.output_dir, args.cache_dir):
+        if location is not None:
+            physical_path(location)
     config = json.loads(args.model_config)
     if not isinstance(config, dict):
         raise ValueError('model-config must be a JSON object')
@@ -147,7 +152,7 @@ def run_model(args, *, owner=None):
         if owner is not None:
             owner.update(metadata)
         if owner is None or owner.per_job:
-            (args.output_dir/'run.json').write_text(json.dumps(metadata, indent=2, allow_nan=False), encoding='utf-8')
+            write_json_atomic(args.output_dir/'run.json', metadata, allow_nan=False)
     save()
     try:
         minutes, cache = candle_cache([request.input], request.cache_dir, id_policy=id_policy)

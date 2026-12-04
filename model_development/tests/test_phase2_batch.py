@@ -62,7 +62,7 @@ def prepare_backtest(a):
             result=run_batch(args)
             self.assertEqual(result['status'],'complete');self.assertEqual(len(result['jobs']),8)
             self.assertNotIn('metrics',result)  # No pooled account return.
-            self.assertEqual({p.name for p in args.output_dir.iterdir()},{'trades.parquet','run.json','equity_curve.png'})
+            self.assertEqual({p.name for p in args.output_dir.iterdir()},{'trades.parquet','run.json','equity_curve.png','plan.json','progress.json','checkpoints'})
             rows=pq.read_table(args.output_dir/'trades.parquet').to_pylist()
             closed=[r for r in rows if r['record_type']=='closed_trade']
             self.assertEqual(len(closed),8)
@@ -195,6 +195,34 @@ def prepare_backtest(a):
             self.assertEqual(saved['jobs'][0]['status'],'complete')
             self.assertEqual(saved['jobs'][1]['status'],'failed')
 
+    def test_checkpoint_resume_skips_finished_jobs_and_matches_fresh_results(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp);self.fixture(base);reference_args=self.args(base)
+            reference_args.output_dir=base/'reference'
+            run_batch(reference_args)
+            expected=pq.read_table(reference_args.output_dir/'trades.parquet').to_pandas()
+            args=self.args(base);calls=[]
+            def interrupted(child,*,owner):
+                calls.append(owner.current['job_id'])
+                if len(calls)==2:raise RuntimeError('synthetic process interruption')
+                return run_model(child,owner=owner)
+            with patch('model_development.phase_2.model.run_model',side_effect=interrupted):
+                with self.assertRaisesRegex(RuntimeError,'synthetic process'):run_batch(args)
+            args.resume=True;replayed=[]
+            def recovered(child,*,owner):
+                replayed.append(owner.current['job_id'])
+                return run_model(child,owner=owner)
+            with patch('model_development.phase_2.model.run_model',side_effect=recovered):
+                result=run_batch(args)
+            self.assertEqual(len(replayed),7)
+            self.assertNotIn(calls[0],replayed)
+            self.assertEqual(result['status'],'complete')
+            actual=pq.read_table(args.output_dir/'trades.parquet').to_pandas()
+            columns=['entry_timestamp_ms','exit_timestamp_ms','entry_price','exit_price',
+                     'quantity','net_pnl','gross_pnl','fees','net_R','record_type']
+            import pandas as pd
+            pd.testing.assert_frame_equal(expected[columns],actual[columns])
+
     def test_public_cli_real_vwap_multiple_assets_and_submodels(self):
         import pandas as pd
         with tempfile.TemporaryDirectory() as temp:
@@ -217,7 +245,7 @@ def prepare_backtest(a):
             self.assertEqual(len(meta['jobs']),4)
             self.assertEqual(sum(len(j['metadata']['accounts']) for j in meta['jobs']),6)
             self.assertGreater(meta['closed_trades'],0);self.assertGreater(meta['position_blocks'],0)
-            self.assertEqual({p.name for p in (base/'cli').iterdir()},{'trades.parquet','run.json','equity_curve.png'})
+            self.assertEqual({p.name for p in (base/'cli').iterdir()},{'trades.parquet','run.json','equity_curve.png','plan.json','progress.json','checkpoints'})
             self.assertNotIn('final_equity',meta)
 
 

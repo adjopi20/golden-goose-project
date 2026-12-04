@@ -23,11 +23,33 @@ laptop. Relative source paths resolve from that root. Its .venv is Python 3.13.7
 installed from requirements.txt. Use `.venv/Scripts/python.exe` directly.
 A new machine clones main, creates its own venv, and supplies local market data.
 
-Market data lives in the physical storage directory of this clone. The
-OneDrive storage directory was emptied after moving and verifying 444 files
-(121,374,992,265 bytes). Runs for Burst, Quiet, VWAP, Volume Profile and Pre-NY
-still use junctions into the old checkout. Keep those run targets available
-until moved and verified separately. Cache and GUI job state use local tmp.
+Active locations are physical directories below this checkout; no junction or
+symlink remains after the 2026-12-04 cutover (51,821 files inspected). This is
+the maintained location inventory; historical receipts retain original paths.
+
+| Active content | Physical location relative to checkout | Cutover evidence |
+| --- | --- | --- |
+| Source / Git / Python environment | `.`, `.git`, `.venv` | Local Python 3.13.7; no fallback interpreter |
+| Market archives | `storage` | Earlier storage move retained 444 files, 121,374,992,265 bytes |
+| Burst history | `model_development/models/burst_breakout/runs` | 7,132 files; 4,208,168,355 bytes |
+| Quiet history | `model_development/models/quiet_breakout/runs` | 6,945 files; 5,333,538,513 bytes |
+| Volume Profile history | `model_development/models/mean_reversion_by_volume_profile/runs` | 516 files; 2,676,613,508 bytes |
+| VWAP history | `model_development/models/mean_reversion_by_vwap/runs` | 16 files; 750,774 bytes |
+| Pre-NY history | `model_development/models/trend_following_preny_profile_15m/runs` | 11 files; 455,107 bytes |
+| Cache / GUI requests | `tmp/cache/observe`, `tmp/research_gui` | Local; cache may be absent until needed |
+| Local Streamlit skills | `.agents/skills`, `.claude/skills` | Materialized locally; untracked user files retained |
+
+All five history copies matched per-file size and SHA-256 before and after
+cutover. Their old OneDrive sources remain untouched for recovery; temporary
+cutover copies were verified and removed. Nothing requires those old sources
+for new research. Cache, jobs, datasets, results and environments stay out of Git.
+
+Research batches now use the shared checkpoint store: immutable plan, small
+atomic progress, bounded durable ledger chunks, then one final reconciled
+receipt/master. See model_development/README.md for recovery and setup. The old
+499,968-case VP batch is preserved as failed evidence, with no final trade ledger;
+it was not resumed or rerun. New checkpoint recovery does not upgrade legacy
+partial receipts or waive their source/hash requirements.
 
 The old OneDrive checkout retains its dirty research/context changes and old
 branches. The research-gui-main worktree retains the original audit notes.

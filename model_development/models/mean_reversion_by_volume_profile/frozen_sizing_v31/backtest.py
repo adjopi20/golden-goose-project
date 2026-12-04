@@ -11,10 +11,13 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-from tempfile import NamedTemporaryFile
-from time import sleep
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+
+from model_development.research_storage import write_json_atomic
 
 import numpy as np
 import pandas as pd
@@ -159,30 +162,6 @@ def compatible_resume(previous, current):
     raise ValueError("Resume requires unchanged sources, rules, indicators and environment; only the known original v31 code can upgrade to this duplicate-handling patch")
 
 
-def write_json_atomic(path, value, *, allow_nan=True):
-    """Publish complete JSON, tolerating bounded Windows reader/sync locks."""
-    path = Path(path)
-    pending = None
-    try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                prefix=path.name+".", suffix=".tmp", delete=False) as handle:
-            pending = Path(handle.name)
-            json.dump(value, handle, indent=2, allow_nan=allow_nan)
-        delays = (.05, .1, .2, .4, .8, 1., 1., 1.)
-        for attempt in range(len(delays)+1):
-            try:
-                pending.replace(path)
-                return
-            except OSError as error:
-                if getattr(error, "winerror", None) not in {5, 32, 33} or attempt == len(delays):
-                    raise
-                sleep(delays[attempt])
-    finally:
-        if pending is not None:
-            try:
-                pending.unlink(missing_ok=True)
-            except OSError:
-                pass  # Cleanup must not hide the original write/replace error.
 
 
 class Archive:
@@ -941,6 +920,8 @@ def main(argv=None):
     p.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[4], help="Repository root")
     p.add_argument("--output", type=Path, required=True, help="New run folder, relative to --root or absolute")
     p.add_argument("--resume", action="store_true", help="Reuse completed UTC days with unchanged sources/rules/environment; known original-v31 checkpoints can upgrade")
+    for pair in ("ltcusdc", "ltcusdt"):
+        p.add_argument(f"--{pair}-input", type=Path, help="Explicit selected archive; no filesystem links")
     args = p.parse_args(argv)
     root = args.root.resolve()
     out = (root/args.output).resolve()
@@ -952,7 +933,8 @@ def main(argv=None):
     archives = {}
     try:
         for symbol in ("LTCUSDC", "LTCUSDT"):
-            archives[symbol] = Archive(root/"storage"/symbol.lower())
+            selected = getattr(args, symbol.lower()+"_input")
+            archives[symbol] = Archive(root/"storage"/symbol.lower(), paths=[selected] if selected else None)
         snapshot = dict(rules=RULES, sources={s: a.sources for s, a in archives.items()},
                         code_sha256=sha(__file__),
                         data_preparation=DATA_PREPARATION,

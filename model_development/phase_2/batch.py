@@ -16,6 +16,7 @@ from model_development.phase_2.backtest import Config, validate_config
 from model_development.phase_2.lifecycle_output import result_schema, plot_accounts, write_result
 from model_development.phase_1.observe import infer_instrument
 from model_development.observation_cache import source_identity
+from model_development.research_storage import BatchStore, checkpoint_records, exclusive_lock, physical_path
 
 EXECUTION = ('initial_equity','risk_fraction','fee_bps','max_leverage')
 MARKET = ('venue','product','quantity_unit','pnl_unit')
@@ -60,7 +61,7 @@ def plan(args):
         instrument=infer_instrument([path])
         if instrument in sources:
             raise ValueError('Batch currently requires one file per instrument; same-instrument split files are unsupported')
-        sources[instrument]=path.resolve()
+        sources[instrument]=physical_path(path).resolve()
     if not sources:raise ValueError('At least one source instrument is required')
     if set(assets)-set(sources):raise ValueError('Asset metadata contains instruments absent from --input')
     jobs=[];identities=set()
@@ -108,17 +109,26 @@ class Output:
                 train_months=args.train_months, train_step_months=args.train_step_months,
                 account_policy='Independent fixed-money-risk observations; no capital constraint or compounding')
         paths=[Path(__file__),*[Path(__file__).with_name(n) for n in ('backtest.py','model.py','stateful.py','lifecycle_output.py')],
-               Path(__file__).parents[1]/'lifecycle.py',args.model]
+               Path(__file__).parents[1]/'lifecycle.py',Path(__file__).parents[1]/'research_storage.py',args.model]
         if getattr(args, 'fixed_risk', None) is not None:
             paths += [Path(__file__).parents[1]/'phase_1'/name for name in ('observe.py', 'observe_batch.py')]
         self.metadata['code']={str(p.resolve()):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
-        args.output_dir.mkdir(parents=True,exist_ok=False)
-        self.writer=pq.ParquetWriter(args.output_dir/'trades.parquet',result_schema(),compression='zstd')
+        resume = getattr(args, 'resume', False)
+        if resume and self.per_job:
+            raise ValueError('Checkpoint resume requires compact layout; preserve folder attempts and use a new output')
+        args.output_dir.mkdir(parents=True,exist_ok=resume)
+        self.store = BatchStore(args.output_dir, self.metadata, resume=resume)
         self.closed=False
-        self.save()
+        if resume:
+            for record, _ in checkpoint_records(args.output_dir):
+                for extra in record['extras']:
+                    for label, unit, values in extra or []:
+                        view=SimpleNamespace(**values)
+                        self.curves[label]=view
+                        self.groups.setdefault(unit,{})[label]=view
 
     def save(self):
-        (self.args.output_dir/'run.json').write_text(json.dumps(self.metadata,indent=2,allow_nan=False),encoding='utf-8')
+        self.store.progress(self.current)
 
     def update(self,metadata):
         self.current['metadata']=deepcopy(metadata)
@@ -127,8 +137,8 @@ class Output:
 
     def append(self,rows,accounts,session,metadata,start_day,end_day,end_ms,schema):
         if not schema.equals(result_schema()):raise ValueError('Inconsistent master schema across batch jobs')
-        for offset in range(0,len(rows),4096):
-            self.writer.write_table(pa.Table.from_pylist(rows[offset:offset+4096],schema=schema))
+        table = pa.Table.from_pylist(rows,schema=schema)
+        extras = []
         # Fixed-risk observations publish no equity path.
         curve_accounts = accounts if session.fixed_risk is None else []
         for account,(key,p) in zip(curve_accounts,session.portfolios.items()):
@@ -137,6 +147,7 @@ class Output:
             view=SimpleNamespace(equity_curve=deepcopy(p.equity_curve),end_timestamp_ms=end_ms,start_timestamp_ms=start_ms)
             self.curves[label]=view
             self.groups.setdefault(metadata['pnl_unit'],{})[label]=view
+            extras.append((label, metadata['pnl_unit'], vars(view)))
         if self.per_job:
             write_result(session,Path(self.current['output_dir']),deepcopy(metadata),start_day,end_day,end_ms)
         metadata['accounts']=accounts
@@ -144,13 +155,15 @@ class Output:
         metadata['status']='complete'
         self.current['finished_at'] = datetime.now(timezone.utc).isoformat()
         self.update(metadata)
+        self.store.add(self.current, table, extras=extras)
         return metadata
 
     def close(self):
         if not self.closed:
-            self.writer.close();self.closed=True
+            self.closed=True
 
     def complete(self):
+        self.store.assemble(result_schema())
         self.close()
         if any(j['status']!='complete' for j in self.metadata['jobs']):
             raise ValueError('Cannot complete a batch with unfinished jobs')
@@ -189,7 +202,7 @@ class Output:
             if hashlib.sha256(Path(path).read_bytes()).hexdigest()!=expected:
                 raise ValueError('Orchestration/model source changed before completion')
         from datetime import date
-        expected={'trades.parquet','run.json'}
+        expected={'trades.parquet','run.json','plan.json','progress.json','checkpoints'}
         if getattr(self.args, 'fixed_risk', None) is None:
             plot_accounts(SimpleNamespace(portfolios=self.curves,groups=self.groups),self.args.output_dir,date(1970,1,1),0)
             expected.add('equity_curve.png')
@@ -200,16 +213,24 @@ class Output:
         self.metadata.update(status='complete',closed_trades=sum(a['closed_trades'] for a in accounts),
             finished_at=datetime.now(timezone.utc).isoformat(),
             position_blocks=sum(a['position_blocks'] for a in accounts),open_positions_omitted=sum(a['open_positions_omitted'] for a in accounts))
-        self.save()
+        self.store.finish()
         return self.metadata
 
 
 def run_batch(args):
+    lock = args.output_dir.parent / ('.'+args.output_dir.name+'.writer.lock')
+    with exclusive_lock(lock):
+        return _run_batch(args)
+
+
+def _run_batch(args):
     from model_development.phase_2.model import run_model
     grid,jobs,sources=plan(args)
     owner=Output(args,grid,jobs,sources)
     try:
-        for job in jobs:
+        for number, job in enumerate(jobs, start=1):
+            if job['status']=='complete':
+                continue
             owner.current = job
             job.update(status='running', started_at=datetime.now(timezone.utc).isoformat())
             owner.save()
@@ -222,7 +243,7 @@ def run_batch(args):
                 child.output_dir=args.output_dir/job['job_id']
                 child.output_dir.mkdir(exist_ok=False)
                 job['output_dir']=str(child.output_dir.resolve())
-            print(f"Batch {jobs.index(job)+1}/{len(jobs)}: {job['instrument']} {job['model_config']}",flush=True)
+            print(f"Batch {number}/{len(jobs)}: {job['instrument']} {job['model_config']}",flush=True)
             child.input=Path(job['input']);child.model_config=canonical(job['model_config'])
             for k in MARKET:setattr(child,k,job[k])
             for k,v in job['execution'].items():setattr(child,k,v)
@@ -238,7 +259,7 @@ def run_batch(args):
         owner.metadata.update(status='failed', finished_at=finished_at, error=description)
         if owner.current is not None and owner.current['status']!='complete':
             owner.current.update(status='failed', finished_at=finished_at, error=description)
-        owner.save()
+        owner.store.fail(error)
         raise
     finally:
         owner.close()

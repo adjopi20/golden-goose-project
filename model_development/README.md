@@ -9,8 +9,10 @@ Setup clone laptop (2026-12-02): open the selected main checkout and run the
 commands below from its root. On this laptop the primary clone is
 `C:/Users/adjop/Projects/golden-goose-project`. Each checkout creates its own
 .venv. Activation is optional because the documented commands use its Python
-executable directly. Data storage/runs may be local folders or explicitly
-configured filesystem links. Keep their source locations available.
+executable directly. Data, runs, cache and job state use physical folders in this checkout;
+do not bind them to another checkout with junctions or symlinks. HANDOFF.md
+is the maintained inventory. Supply external inputs explicitly through runner
+arguments when needed, using physical paths.
 
 For pytest on a host with an inaccessible old temporary directory, choose
 a fresh per-run location without changing its permissions:
@@ -582,3 +584,64 @@ Shared standard APIs now use indicator.research.moving_average / atr / adx /
 order_flow; trend is optional composition. Keep Pre-NY's legacy ATR unchanged.
 Old models/runtime/indicators/tests remain frozen compatibility evidence; all live
 sources and artifacts stay intact. See newest canonical PROTOCOL.md record.
+
+
+### Research checkpoint storage and recovery — 2026-12-04
+
+The maintained Observe/Backtest runners and Volume Profile sweep share
+`research_storage.py`; this is storage support, not another strategy or runner.
+`plan.json` owns the immutable requested grid/input identity. `checkpoints/`
+contains closed Parquet payloads and their JSON commit records, at most 32 jobs
+per chunk, flushed at a job boundary after two seconds or on orderly failure.
+Only a JSON-committed payload with a matching hash counts as completed.
+The GUI request `tmp/research_gui/<run_id>/job.json` owns process state
+(queued/running/failed); it is not evidence that a ledger is complete.
+`progress.json` is a small atomic display snapshot; the GUI polls it instead of
+loading the full plan. A process kill can require recomputing at most the last
+uncommitted chunk. Orphan payloads and temporary job ledgers never count twice.
+
+`run.json` stays small while running. On success/failure it is published once
+as a full terminal receipt; a successful receipt requires a reconciled master
+`trades.parquet`. Final schemas remain compatible with history and Phase 3.
+Ledger chunks remain durable evidence; the master is their derived consolidated
+view. A receipt with no final complete state must not be used as a completed run.
+Writes use unique same-directory temporary files, closed handles and bounded
+Windows 5/32/33 retries; readers also retry CRT EACCES on Windows. Permanent
+errors propagate to the job/log. No security policy or ACL change is required.
+The owning runner holds one writer lock; readers do not acquire it.
+
+Recovery is explicit; do not rerun a possibly active worker:
+
+- Phase 2 compact batches: repeat the original `backtest.py --batch` arguments
+  with `--resume` and the same output. It checks the immutable plan, model/code,
+  data identity and checkpoint hashes, then skips durable jobs. Folder-layout
+  attempts require a new output; old child receipts are retained.
+- Raw Observe: use the existing `observe.py --batch --resume-from <parent>`
+  into a **new** output. It carries only verified completed jobs, preserves the
+  parent and rejects a live writer. Prepared Observe currently requires a new
+  run; no implicit phase transition or resume conversion is introduced.
+- New GUI Volume Profile sweeps: from this checkout use
+  `.\.venv\Scripts\python.exe -B -m model_development.research_run <run_id> --resume`.
+  Model/grid/data and dependency identities must still match. The global GUI
+  worker lock prevents a second writer. A raw session rescan may be required;
+  it uses a separate attempt file and never overwrites the original scan.
+
+Legacy `run.json` and v31 `audit.json` remain readable. The failed batch
+`gui_20261203_153506_519818_42347ffd` retains its request, log, large receipt,
+leftover temporary receipt and raw sessions. No final `trades.parquet` exists,
+so its one/two reported job completions are not certified recoverable ledgers.
+Do not auto-upgrade it to checkpoint storage or restart its 499,968 combinations.
+A separately requested rerun must use a new run ID; no market rerun was done here.
+
+For another laptop: clone main, create the local venv using the setup above,
+copy selected market archives and run directories physically, verify the copy,
+then launch the existing GUI/CLI. Old absolute source paths remain historical
+provenance; exact-path resume must fail rather than silently substitute inputs.
+
+
+Audit limit: after removing old-checkout paths from four Volume Profile test
+fixtures, two legacy Second Push tests remain blocked in this clone. Its full
+CLI needs the absent `SECOND_PUSH_DESIGN.md`; the saved real-v14 cache rejects
+the current source hash. Those legacy files are not called by the maintained
+GUI sweep. Their guards were not bypassed, their receipts were not rewritten,
+and no missing strategy/design was recreated in this filesystem task.

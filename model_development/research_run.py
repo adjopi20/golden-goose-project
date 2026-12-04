@@ -1,8 +1,6 @@
 """Local research dispatch and status for the Streamlit GUI."""
 
-from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
-import errno
 from hashlib import sha256
 import json
 import math
@@ -21,6 +19,7 @@ from model_development.models.burst_breakout.strategy import INITIATIVE_SIZING_M
 from model_development.observation_cache import source_identity
 from model_development.phase_1.observe import infer_instrument
 from utils.engine.adapters.paper_execution import Config, validate_config
+from model_development.research_storage import BatchStore, RunBusy, exclusive_lock, write_json_atomic, physical_path, read_json_file
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,12 +40,8 @@ CACHE = ROOT / "tmp" / "cache" / "observe"
 ACTIVE_STATES = {"queued", "running"}
 
 
-class RunBusy(RuntimeError):
-    pass
-
-
 def dataset_path(dataset):
-    path = (STORAGE / dataset).resolve()
+    path = physical_path(STORAGE / dataset).resolve()
     if not path.is_relative_to(STORAGE.resolve()) or not path.is_file():
         raise ValueError("Pilih file aggTrades yang ada di storage.")
     return path
@@ -221,13 +216,8 @@ def run_volume_profile(settings, paths, directory, output):
     from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
 
     if settings["input_mode"] == "raw":
-        # The existing CLI scans folders. Links isolate the selected files without copying raw data.
-        input_root = directory / "v31-input"
-        for symbol, path in zip(VP_PAIRS, paths, strict=True):
-            destination = input_root / "storage" / symbol.lower() / path.name
-            destination.parent.mkdir(parents=True, exist_ok=False)
-            os.link(path, destination)
-        backtest.main(["--root", str(input_root), "--output", str(output)])
+        backtest.main(["--root", str(ROOT), "--output", str(output),
+                       "--ltcusdc-input", str(paths[0]), "--ltcusdt-input", str(paths[1])])
         receipt = read_json(output / "audit.json")
         if not receipt or receipt.get("status") != "passed":
             raise RuntimeError("Runner v31 selesai tanpa audit passed.")
@@ -253,7 +243,7 @@ def run_volume_profile(settings, paths, directory, output):
 
 
 
-def run_volume_profile_sweep(settings, info, cases, output, job):
+def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False):
     from indicator.trend import true_range
     from indicator.volume_profile import build_basic_volume_profile
     from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
@@ -270,7 +260,7 @@ def run_volume_profile_sweep(settings, info, cases, output, job):
                     status="running", created_at=started, jobs=[], settings=settings,
                     source_manifest={info["instrument"]: job["source"]},
                     dependencies={str(Path(module.__file__).resolve()): backtest.sha(module.__file__)
-                                  for module in (backtest, sys.modules[true_range.__module__],
+                                  for module in (backtest, sys.modules[__name__], sys.modules[BatchStore.__module__], sys.modules[true_range.__module__],
                                                  sys.modules[build_basic_volume_profile.__module__])})
     symbol = info["instrument"]
     cases = [{"profile_window": backtest.DEFAULT_PROFILE_WINDOW, **case} for case in cases]
@@ -282,13 +272,13 @@ def run_volume_profile_sweep(settings, info, cases, output, job):
             product="linear_print_proxy", quantity_unit=symbol[:-4], pnl_unit=info["quote"]))
     if observe:
         manifest.update(fixed_risk=settings["quote_risk"], train_months=8, train_step_months=2)
-    output.mkdir(parents=True, exist_ok=False)
-    def save():
-        backtest.write_json_atomic(output / "run.json", manifest)
-
-    save()
+    output.mkdir(parents=True, exist_ok=resume)
+    store = BatchStore(output, manifest, resume=resume)
     item = None
     try:
+        if all(item["status"] == "complete" for item in manifest["jobs"]):
+            finish_volume_profile_sweep(store)
+            return
         keys = [(case["profile_window"], case.get("setup_variant"), case["reward_risk"],
                  backtest.setup_rules(case)) for case in cases]
         variants = list(dict.fromkeys(keys))
@@ -296,7 +286,7 @@ def run_volume_profile_sweep(settings, info, cases, output, job):
         archive = backtest.Archive(paths=[Path(info["path"])], include_flow=include_flow)
         try:
             sessions, bars = backtest.raw_pass(
-                archive, output / "sessions.jsonl", build_basic_volume_profile, False, variants=variants,
+                archive, output / (f"sessions-rescan-{uuid4().hex[:8]}.jsonl" if resume else "sessions.jsonl"), build_basic_volume_profile, False, variants=variants,
                 first_date=first, last_date=last, fee_bps=settings["fee_bps"])
             states = backtest.atr_states(bars, true_range)
             candidates = {}
@@ -312,10 +302,11 @@ def run_volume_profile_sweep(settings, info, cases, output, job):
                         trades[field] = pd.Series(dtype="float64")
                 trades["location"] = trades.location.astype(bool)
                 candidates[variant], _ = backtest.add_regimes(trades, states, archive.first_ms)
-            ledgers = []
             for item, case, key in zip(manifest["jobs"], cases, keys, strict=True):
+                if item["status"] == "complete":
+                    continue
                 item.update(status="running", started_at=datetime.now(timezone.utc).isoformat())
-                save()
+                store.progress(item)
                 ident = item["job_id"]
                 trades = candidates[key].assign(distance=lambda d: d.distance_pct.ge(case["min_target_distance_pct"] or 0))
                 parent = backtest.entry_filter_preset(case)
@@ -362,25 +353,37 @@ def run_volume_profile_sweep(settings, info, cases, output, job):
                     atr=dict(days=30, quantile=2/3, months=8, step_months=2,
                              missing="normal sizing"),
                     fixed_risk=settings.get("quote_risk"))
-                ledgers.append(ledger)
                 item.update(status="complete", finished_at=datetime.now(timezone.utc).isoformat())
-                save()
+                store.add(item, pa.Table.from_pandas(ledger, preserve_index=False))
                 print(f"{ident}: {len(ledger):,} trades", flush=True)
             if not archive.unchanged():
                 raise ValueError("Sumber berubah ketika sweep berjalan.")
-            pd.concat(ledgers, ignore_index=True).to_parquet(output / "trades.parquet", index=False)
+            finish_volume_profile_sweep(store)
         finally:
             archive.close()
     except BaseException as error:
-        manifest.update(status="failed", error=f"{type(error).__name__}: {error}")
-        if item and item["status"] == "running":
-            item.update(status="failed", error=manifest["error"])
+        store.fail(error)
         raise
-    else:
-        manifest["status"] = "complete"
-    finally:
-        manifest["finished_at"] = datetime.now(timezone.utc).isoformat()
-        save()
+
+
+def finish_volume_profile_sweep(store):
+    """Publish a final receipt only after reconciling persisted result shards."""
+    store.assemble()
+    totals = {}
+    with pq.ParquetFile(store.output / "trades.parquet") as saved:
+        for batch in saved.iter_batches(columns=["portfolio_id", "net_pnl"], batch_size=4096):
+            for row in batch.to_pylist():
+                count, pnl = totals.get(row["portfolio_id"], (0, 0.))
+                totals[row["portfolio_id"]] = count+1, pnl+row["net_pnl"]
+    for completed in store.metadata["jobs"]:
+        metrics = completed["metadata"]["accounts"][0]["metrics"]
+        count, pnl = totals.get(completed["job_id"], (0, 0.))
+        if count != metrics["trade_count"] or not math.isclose(pnl, metrics["net_pnl_after_fees_slippage"], rel_tol=1e-12, abs_tol=1e-8):
+            raise ValueError("Saved volume-profile ledger does not reconcile")
+    for path, expected in store.metadata["dependencies"].items():
+        if sha256(Path(path).read_bytes()).hexdigest() != expected:
+            raise ValueError("Research dependency changed before completion")
+    store.finish()
 
 
 def summarize_vwap_observe(output, settings, gui_job):
@@ -409,7 +412,6 @@ def summarize_vwap_observe(output, settings, gui_job):
         job["metadata"] = dict(accounts=[dict(portfolio_id=ident, submodel_id=str(config["sd_levels"][0]),
             metrics=observation_metrics(records), observation_periods=observation_periods(records, None, first, last, 8, 2))],
             fixed_risk=settings["quote_risk"], id_policy=settings["id_policy"], window=job["window"])
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import write_json_atomic
     write_json_atomic(output / "run.json", receipt, allow_nan=False)
 
 
@@ -449,49 +451,14 @@ def runner_args(settings, info, grid, output):
     return "model_development.phase_2.backtest", args
 
 
-@contextmanager
-def exclusive_lock(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
-        handle.seek(0)
-        if os.name == "nt":
-            import msvcrt
-
-            def lock():
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-
-            def unlock():
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            def lock():
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-            def unlock():
-                fcntl.flock(handle, fcntl.LOCK_UN)
-        try:
-            lock()
-        except OSError as error:
-            if error.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
-                raise RunBusy("Satu batch GUI sedang aktif. Tunggu sampai selesai.") from error
-            raise
-        try:
-            yield
-        finally:
-            unlock()
-
-
 def read_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return read_json_file(path)
+    except FileNotFoundError:
         return None
 
 
 def save_job(directory, job):
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import write_json_atomic
     write_json_atomic(directory / "job.json", job)
 
 
@@ -526,6 +493,9 @@ def run_status():
 
 
 def launch_run(settings, cases):
+    python = physical_path(ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+    if not python.is_file():
+        raise ValueError("Buat .venv checkout ini dan instal requirements.txt sebelum Run.")
     if is_v31_replay(settings):
         from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import scenarios
 
@@ -558,7 +528,6 @@ def launch_run(settings, cases):
                    settings=settings, instrument=instrument, source=source_identity(paths),
                    model_sha=sha256(model.read_bytes()).hexdigest(), grid_sha=sha256(grid_text.encode()).hexdigest())
         save_job(directory, job)
-        python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         env = os.environ.copy()
         env.pop("PYTHONPATH", None)
         env["PYTHONIOENCODING"] = "utf-8"
@@ -567,7 +536,7 @@ def launch_run(settings, cases):
         try:
             with (directory / "worker.log").open("ab") as log:
                 subprocess.Popen(
-                    [str(python) if python.is_file() else sys.executable, "-B", "-u",
+                    [str(python), "-B", "-u",
                      "-m", "model_development.research_run", run_id],
                     cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **detached,
                 )
@@ -577,19 +546,26 @@ def launch_run(settings, cases):
     return run_id
 
 
-def worker(run_id):
+def worker(run_id, *, resume=False):
     if Path(run_id).name != run_id or not run_id.startswith("gui_"):
         raise ValueError("Invalid GUI run ID.")
     directory = JOBS / run_id
     job = read_json(directory / "job.json")
-    if not job or job["id"] != run_id or job["status"] != "queued":
+    if not job or job["id"] != run_id or (not resume and job["status"] != "queued"):
         raise ValueError("GUI run request is missing or already started.")
     try:
         with exclusive_lock(JOBS / "active.lock"):
             # Lock ownership and a fresh receipt prevent a duplicate invocation of this worker.
             job = read_json(directory / "job.json")
-            if not job or job["status"] != "queued":
+            if not job or (not resume and job["status"] != "queued"):
                 return
+            if resume and (job["status"] == "complete" or is_v31_replay(job["settings"])
+                           or job["settings"].get("strategy") != VOLUME_PROFILE):
+                raise ValueError("--resume supports interrupted checkpointed Volume Profile sweeps only")
+            if resume and not (job_output(job)/"plan.json").is_file():
+                raise ValueError("Legacy attempt has no verified checkpoint plan; preserve it and use a new run")
+            job.pop("error", None)
+            job.pop("finished_at", None)
             job.update(status="running", started_at=datetime.now(timezone.utc).isoformat())
             save_job(directory, job)
             try:
@@ -610,7 +586,7 @@ def worker(run_id):
                 if replay:
                     run_volume_profile(settings, paths, directory, output)
                 elif settings.get("strategy") == VOLUME_PROFILE:
-                    run_volume_profile_sweep(settings, info, read_json(grid)["model_cases"], output, job)
+                    run_volume_profile_sweep(settings, info, read_json(grid)["model_cases"], output, job, resume=resume)
                 else:
                     module, args = runner_args(settings, info, grid, output)
                     sys.argv = [str(ROOT / Path(*module.split(".")).with_suffix(".py")), *args]
@@ -639,4 +615,4 @@ def worker(run_id):
 
 
 if __name__ == "__main__":
-    worker(sys.argv[1])
+    worker(sys.argv[1], resume="--resume" in sys.argv[2:])

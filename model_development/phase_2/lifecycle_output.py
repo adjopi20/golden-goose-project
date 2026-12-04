@@ -3,6 +3,7 @@ from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from statistics import mean, median
 import json
+from model_development.research_storage import write_json_atomic
 import math
 
 import pyarrow as pa
@@ -243,7 +244,7 @@ def write_result(session, output, metadata, start_day, end_day, end_ms, *, sink=
             save_equity_chart(output,next(iter(session.portfolios.values())),start_day,end_timestamp_ms=end_ms)
         else:
             plot_accounts(session,output,start_day,end_ms)
-    (output/'run.json').write_text(json.dumps(metadata,indent=2,allow_nan=False),encoding='utf-8')
+    write_json_atomic(output/'run.json', metadata, allow_nan=False)
     return metadata
 
 

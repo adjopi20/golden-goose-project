@@ -7,6 +7,7 @@ from math import isfinite
 from pathlib import Path
 
 import pyarrow.parquet as pq
+from model_development.research_storage import read_batch, checkpoint_records
 
 
 MODELS = Path(__file__).resolve().parent / "models"
@@ -58,7 +59,7 @@ ADD_METRICS = {
 
 
 def read_receipt(path):
-    record = json.loads(path.read_text(encoding="utf-8-sig"))
+    record = read_batch(path)
     if path.name != "audit.json":
         return record
     # v31 stores one audited summary and a separate account ledger, with no run.json.
@@ -104,6 +105,10 @@ def read_receipt(path):
 
 def entries(run):
     for job in run.get("jobs") or [{}]:
+        if run.get("storage_format") and not job:
+            continue
+        if job.get("status") == "pending" and not (job.get("metadata") or {}).get("accounts"):
+            continue
         receipt = job.get("metadata") or ({} if run.get("orchestration") else run)
         for account in receipt.get("accounts") or [job]:
             yield job, receipt, account
@@ -256,8 +261,16 @@ def read_ledger(row):
                                       "equity_after": "equity_after_exit"}).assign(
                                           record_type="closed_trade", direction=ledger.side.map({1: "long", -1: "short"}))
     path = receipt.with_name("trades.parquet")
-    if not row["portfolio"] or not path.is_file():
+    if not row["portfolio"]:
         return None
+    if not path.is_file():
+        import pandas as pd
+        parts = [ledger for record, ledger in checkpoint_records(receipt.parent)
+                 if any(job.get("job_id") == row["job"] for job in record["jobs"])]
+        if not parts:
+            return None
+        return pd.concat([pq.read_table(part, filters=[("portfolio_id", "=", row["portfolio"])]).to_pandas()
+                          for part in parts], ignore_index=True)
     schema = pq.read_schema(path)
     if "portfolio_id" in schema.names:
         filters = [("portfolio_id", "=", row["portfolio"])]

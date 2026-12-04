@@ -1,3 +1,13 @@
+## Physical research storage — 2026-12-04
+
+Active source, venv, data, cache, jobs and results must use physical directories,
+not junctions/symlinks into another checkout. HANDOFF.md owns the current location
+inventory. Keep historical paths/hashes as provenance; do not rewrite receipts.
+Reuse model_development/research_storage.py for research publication/checkpoints.
+Completed jobs require a committed ledger; progress is a display snapshot, never
+proof of completion. Resume only matching verified checkpoints under the writer
+lock. Preserve legacy failed runs and use a new attempt when recovery is unproven.
+
 ## Canonical Git and cross-session workflow — 2026-11-30
 
 GitHub `main` is the single maintained source branch for code, rules, model

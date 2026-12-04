@@ -11,7 +11,7 @@ import pandas as pd
 
 import previous_value_area_reversal as model
 
-ROOT = Path(r"C:\Users\adjop\OneDrive\Documents\golden-goose-project")
+ROOT = Path(__file__).resolve().parents[3]
 CFG = json.loads(Path(model.__file__).with_name("previous_value_area_config.json").read_text())
 sys.path.insert(0, str(ROOT))
 from indicator.volume_profile import build_basic_volume_profile

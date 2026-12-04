@@ -433,3 +433,31 @@ lokal sementara. Pemindahan data dan pemilihan pekerjaan ORB belum dilakukan.
 Project Codex masih perlu dipilih ke root baru melalui UI. Percobaan input
 pada menu proyek tidak menghasilkan dialog yang bisa dioperasikan. Catatan
 audit asli di worktree lama dipertahankan. Main baru memegang catatan lanjutan.
+
+
+## 13. Research filesystem and result publication — 2026-12-04
+
+Approved decision: materialize the five historical runs bindings and the two
+local skill links, preserving old sources. HANDOFF.md owns the resulting location
+inventory. The copies were checked by relative name, size and SHA-256; active
+checkout scan found no reparse points. A Windows top-level directory rename was
+denied, so verified children were moved/copied into physical destination roots
+and compared again before removing temporary staging. No Defender/ACL change.
+The original process holding the failed batch's file lock remains unidentified.
+
+The incident also exposed quadratic receipt writes: 499,968 cases caused a
+640,620,234-byte manifest to be rewritten per job. Extend the existing runners
+with one shared research storage component: immutable plan, constant-size atomic
+progress, bounded ledger/metadata commit chunks, and one final reconciled receipt.
+Use the existing writer-lock mechanism for CLI and GUI. Commit payload before
+its JSON marker; recovery verifies identities/hashes, ignores uncommitted work,
+and never changes a legacy receipt to manufacture completion. Repeated commit
+acknowledgement recovery must not rewrite an already committed payload.
+
+No database, service, deployment framework, trading formula or market rerun was
+needed. Existing final result schemas and phase boundaries remain intact. Generic
+compact Phase 2 and VP recover matching checkpoints; raw Observe retains its
+new-output resume contract. Folder layout/prepared Observe require a new attempt.
+The new persistent chunks add bounded file counts (two files per up to 32 jobs)
+and retain a derived final master for existing consumers. Full plans/final
+receipts are still O(N) in size, but are not rewritten on every progress update.

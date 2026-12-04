@@ -19,6 +19,8 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from model_development.research_storage import write_json_atomic
+
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -323,7 +325,7 @@ def run(args):
         dependencies=dependency_fingerprints(args.shared_core, args.model))
     output = args.output/'run.json'
     def save():
-        output.write_text(json.dumps(metadata,indent=2,allow_nan=False),encoding='utf-8')
+        write_json_atomic(output, metadata, allow_nan=False)
     save()
     buffer=[]
     writer=pq.ParquetWriter(args.output/'trades.parquet',SCHEMA,compression='zstd')

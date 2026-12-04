@@ -130,7 +130,7 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(metadata['status'],'complete')
             self.assertEqual(len(metadata['jobs']),4)
             self.assertEqual(sum(len(j['configuration']['sd_levels']) for j in metadata['jobs']),16)
-            self.assertEqual(sorted(p.name for p in (base/'first').iterdir()),['run.json','trades.parquet'])
+            self.assertEqual(sorted(p.name for p in (base/'first').iterdir()),['checkpoints','plan.json','progress.json','run.json','trades.parquet'])
             result=pq.read_table(base/'first/trades.parquet').to_pandas()
             self.assertEqual(set(result.instrument),{'AAA','BBB'})
             reused=run_batch(args('second'))

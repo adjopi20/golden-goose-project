@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PROJECT = Path(r"C:\Users\adjop\OneDrive\Documents\golden-goose-project")
+PROJECT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(PROJECT), str(PROJECT / "model_development/models/mean_reversion_by_volume_profile")]
 import observe_edge_context as study
 

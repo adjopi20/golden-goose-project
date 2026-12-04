@@ -232,7 +232,21 @@ def test_mean_reversion_sweeps_write_selectable_results(tmp_path, monkeypatch, s
     assert not blocked
 
     run_id = research_run.launch_run(settings, cases)
-    research_run.worker(run_id)
+    if strategy == research_run.VOLUME_PROFILE:
+        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+        finish = research_run.finish_volume_profile_sweep
+        def fail_final_receipt(store):
+            store.assemble()
+            raise RuntimeError("synthetic finalization interruption")
+        monkeypatch.setattr(research_run, "finish_volume_profile_sweep", fail_final_receipt)
+        research_run.worker(run_id)
+        assert research_run.run_status()[0]["status"] == "failed"
+        monkeypatch.setattr(research_run, "finish_volume_profile_sweep", finish)
+        with monkeypatch.context() as recovery:
+            recovery.setattr(backtest, "raw_pass", lambda *a, **k: pytest.fail("Durable jobs must not rescan raw input"))
+            research_run.worker(run_id, resume=True)
+    else:
+        research_run.worker(run_id)
     status, busy = research_run.run_status()
     assert status["status"] == "complete" and not busy, status.get("error")
     rows, skipped = research_results.catalog([runs / run_id / "run.json"])
@@ -322,7 +336,7 @@ def test_atomic_json_retries_windows_locks(tmp_path, monkeypatch, code):
         return original(source, destination)
 
     monkeypatch.setattr(Path, "replace", locked)
-    monkeypatch.setattr(backtest, "sleep", sleeps.append)
+    monkeypatch.setattr(__import__("model_development.research_storage", fromlist=["sleep"]), "sleep", sleeps.append)
     backtest.write_json_atomic(target, {"new": True})
     assert json.loads(target.read_text()) == {"new": True}
     assert len(attempts) == 3 and len(set(attempts)) == 1
@@ -347,7 +361,7 @@ def test_atomic_json_preserves_last_receipt_on_failure(tmp_path, monkeypatch, co
         raise error
 
     monkeypatch.setattr(Path, "replace", blocked)
-    monkeypatch.setattr(backtest, "sleep", lambda delay: None)
+    monkeypatch.setattr(__import__("model_development.research_storage", fromlist=["sleep"]), "sleep", lambda delay: None)
     with pytest.raises(PermissionError):
         backtest.write_json_atomic(target, {"new": True})
     assert len(attempts) == attempt_count

@@ -133,7 +133,7 @@ class ResumeTests(unittest.TestCase):
             self.assertEqual(resumed['sources']['BBB']['source_continuity'],'unverified_discontinuities')
             self.assertEqual([e['kind'] for e in resumed['sources']['BBB']['discontinuities']],['forward_id_gap','backward_id_transition'])
             self.assertEqual(before,(parent/'trades.parquet').read_bytes())
-            self.assertEqual(sorted(p.name for p in child.iterdir()),['run.json','trades.parquet'])
+            self.assertEqual(sorted(p.name for p in child.iterdir()),['checkpoints','plan.json','progress.json','run.json','trades.parquet'])
             master=pq.read_table(child/'trades.parquet').to_pandas()
             self.assertTrue((master.run_id=='child').all())
             self.assertEqual(master[master.instrument=='AAA'].shape[0],pq.read_table(parent/'trades.parquet').num_rows)

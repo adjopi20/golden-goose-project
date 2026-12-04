@@ -11,6 +11,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from model_development.research_storage import read_progress
 
 # Streamlit adds the script directory to sys.path when launched by filename.
 from model_development.models.burst_breakout.strategy import (
@@ -193,7 +194,16 @@ def variation_value(name, value):
 
 @st.cache_data(show_spinner="Membaca histori run…")
 def load_catalog(snapshots):
-    return catalog(path for path, _, _ in snapshots)
+    rows, skipped = [], []
+    for snapshot in snapshots:
+        part, errors = load_run_catalog(snapshot)
+        rows.extend(part); skipped.extend(errors)
+    return rows, skipped
+
+
+@st.cache_data(show_spinner=False)
+def load_run_catalog(snapshot):
+    return catalog([snapshot[0]])
 
 
 def choose_filters(frame, scope):
@@ -922,6 +932,8 @@ def dataset_metadata(dataset, size, modified_ns):
 
 
 def batch_progress(receipt):
+    if "completed" in receipt:
+        return receipt["completed"], receipt.get("active"), receipt.get("recent", [])
     completed = 0
     active = None
     recent = []
@@ -966,7 +978,17 @@ def show_run_status(strategy, mode):
     state = (job["id"], busy, job["status"])
     st.session_state[scope] = state
     legacy_replay = is_v31_replay(job["settings"])
-    receipt = read_json(job_output(job) / "run.json")
+    try:
+        receipt = read_progress(job_output(job))
+        if receipt is None:
+            legacy = job_output(job) / "run.json"
+            if legacy.is_file() and legacy.stat().st_size > 16_000_000 and job["status"] not in {"queued", "running"}:
+                st.caption("Batch lama memakai manifest besar; rincian tersimpan tersedia di histori dan log.")
+            else:
+                receipt = read_json(legacy)
+    except (OSError, ValueError) as error:
+        st.warning(f"Progress belum dapat dibaca: {type(error).__name__}. Status terakhir dipertahankan.")
+        receipt = None
     progress_key = "research-run-progress"
     if receipt is not None:
         st.session_state[progress_key] = (job["id"], batch_progress(receipt))
@@ -974,7 +996,7 @@ def show_run_status(strategy, mode):
     completed, active, recent = progress if saved_id == job["id"] else (0, None, [])
     total = job["total"]
     status = job["status"]
-    if status == "complete":
+    if status == "complete" and not (receipt or {}).get("schema_version"):
         completed = total
     labels = {"queued": "Menunggu worker", "running": "Menyiapkan sumber dan runner",
               "complete": "Selesai", "failed": "Gagal", "interrupted": "Terputus"}
@@ -1607,6 +1629,7 @@ def main():
     st.title("Golden Goose Research")
     if st.sidebar.button("Muat ulang histori"):
         load_catalog.clear()
+        load_run_catalog.clear()
 
     # shortcut: cache the compact inventory in memory, add a disk index when JSON scans become slow.
     snapshots = []
@@ -1616,7 +1639,9 @@ def main():
             stat = path.stat()
         except FileNotFoundError:
             continue
-        snapshots.append((str(path), stat.st_mtime_ns, stat.st_size))
+        progress = path.with_name("progress.json")
+        revision = progress.stat().st_mtime_ns if progress.exists() else 0
+        snapshots.append((str(path), stat.st_mtime_ns, stat.st_size, revision))
     rows, skipped = load_catalog(tuple(snapshots))
     if skipped:
         with st.expander(f"{len(skipped)} receipt belum dapat dibaca"):

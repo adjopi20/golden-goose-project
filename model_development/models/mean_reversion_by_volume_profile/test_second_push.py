@@ -13,7 +13,7 @@ import pandas as pd
 
 import observe_second_push as model
 
-ROOT = Path(r"C:\Users\adjop\OneDrive\Documents\golden-goose-project")
+ROOT = Path(__file__).resolve().parents[3]
 CFG = json.loads(Path(model.__file__).with_name("second_push_config.json").read_text())
 DAY = date(2026, 1, 2)
 
