@@ -1,0 +1,43 @@
+{
+  "schema": "catalogue_v1",
+  "strategy": "mean_reversion_with_rolling_volume_profile",
+  "strategy_title": "Mean Reversion with Rolling Volume Profile",
+  "updated": "2026-12-04",
+  "source": [
+    "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py"
+  ],
+  "fields": [
+    {
+      "id": "lookback_bars",
+      "gui_title": "Jendela profil",
+      "runner_key": "lookback_bars",
+      "supported": true,
+      "alternatives": [{"value": 200, "label": "200 bar 1H"}]
+    },
+    {
+      "id": "profile_bins",
+      "gui_title": "Bin harga",
+      "runner_key": "profile_bins",
+      "supported": true,
+      "alternatives": [{"value": 50, "label": "50 bin"}]
+    },
+    {
+      "id": "value_area_fraction",
+      "gui_title": "Volume Value Area",
+      "runner_key": "value_area_fraction",
+      "supported": true,
+      "alternatives": [{"value": 0.70, "label": "70%"}]
+    },
+    {
+      "id": "stop_buffer_fraction",
+      "gui_title": "Buffer stop dari ekstrem profil",
+      "runner_key": "stop_buffer_fraction",
+      "supported": true,
+      "alternatives": [{"value": 0.001, "label": "0,1%"}]
+    }
+  ],
+  "ui_status": {
+    "implemented": [],
+    "verification": "Katalog ITER-001 untuk Observe CLI. Belum terhubung ke GUI."
+  }
+}

@@ -254,3 +254,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Two legacy Second Push tests remain blocked: absent SECOND_PUSH_DESIGN.md, and real-v14 cache/source hash mismatch. Its source is unchanged and not called by the main GUI sweep; no guard exemption or artifact recreation. Full-suite green is not claimed.
 - Failed gui_20261203_153506_519818_42347ffd is preserved, including old receipts/temp/raw sessions; no final trades.parquet, so its reported partial completions are not certified recoverable. No rerun of 499968 cases. Original lock holder remains unknown.
 - Publication uses a reviewed source-only allowlist on canonical main. No datasets, runs, environments, caches, secrets or local skill copies staged. Refresh the existing GUI before the next requested research run; recovery/setup details are in model_development/README.md.
+
+### 2026-12-04 20:35 WIB — Codex — model-dev — Mean Reversion with Rolling Volume Profile ITER-001 — selesai
+
+- Scope: membuat keluarga riset di folder `mean_reversion_with_rolling_volume profile` pada main 24cc75d. Pengguna mengonfirmasi stop 0,1% di luar low/high seluruh profil.
+- Rules: 200 bar 1H UTC selesai, profil diperbarui per jam, transisi dari dalam VA ke VAL/VAH, POC dan stop beku per trade. Setelan awal 50 bin dan VA 70%.
+- Verifikasi: Observe sintetis lewat runner bersama mencakup warm-up, rollover, kedua arah, biaya, posisi terblokir, stop dan censoring. Suite terkait 34 lulus dan 4 subtest lulus. Satu tes Windows junction lama terhalang izin mklink di sandbox.
+- Bukti pasar: not-run. Langkah berikutnya: tetapkan instrumen, periode development, dan final OOS sebelum Observe pasar.
