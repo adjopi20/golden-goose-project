@@ -758,6 +758,52 @@ def local_import(root, path, identity, segment, selection, *, replace_range=None
             raise
 
 
+def local_import_source(root, path, identity, segment, selection, *, replace_range=None):
+    """Bootstrap large Parquet archives one calendar month at a time."""
+    if (path.suffix.lower() != ".parquet" or selection.row_groups is not None
+            or selection.skip or selection.limit or replace_range is not None):
+        return local_import(root,path,identity,segment,selection,replace_range=replace_range)
+    initial=file_identity(path)
+    with pq.ParquetFile(path) as file:
+        columns=[file.schema_arrow.names[n] for n in column_indices(file.schema_arrow.names)]
+        index=file.schema_arrow.get_field_index(columns[5])
+        groups=[]
+        for n in range(file.num_row_groups):
+            stats=file.metadata.row_group(n).column(index).statistics
+            if stats is None or not stats.has_min_max:
+                raise ValueError("Long Parquet migration requires timestamp row-group statistics")
+            if not isinstance(stats.min,int) or not isinstance(stats.max,int):
+                raise ValueError("Long Parquet migration requires integer source timestamps")
+            groups.append((n,stats.min*FACTORS[selection.unit]//1_000_000,
+                           stats.max*FACTORS[selection.unit]//1_000_000))
+    if not groups:
+        raise ValueError("Parquet source has no row groups")
+    first_ms=max(min(g[1] for g in groups),selection.start_ms or 0)
+    last=min(max(g[2] for g in groups),
+             selection.end_ms-1 if selection.end_ms is not None else max(g[2] for g in groups))
+    if first_ms>last:
+        raise ValueError("Parquet source has no trades in the selected UTC range")
+    first=datetime.fromtimestamp(first_ms/1000,timezone.utc)
+    start=datetime(first.year,first.month,1,tzinfo=timezone.utc)
+    results=[]
+    while int(start.timestamp()*1000)<=last:
+        end=datetime(start.year+(start.month==12),start.month%12+1,1,tzinfo=timezone.utc)
+        lower=max(int(start.timestamp()*1000),first_ms)
+        upper=min(int(end.timestamp()*1000),last+1)
+        relevant=[n for n,left,right in groups if right>=lower and left<upper]
+        if relevant:
+            if file_identity(path)!=initial:
+                raise ValueError("Archive changed during monthly migration")
+            print(f"Import month {start:%Y-%m}",file=sys.stderr,flush=True)
+            chosen=Selection(selection.unit,(min(relevant),max(relevant)+1),start_ms=lower,end_ms=upper)
+            results.append(local_import(root,path,identity,segment,chosen))
+        start=end
+    if file_identity(path)!=initial:
+        raise ValueError("Archive changed during monthly migration")
+    return {"status":"completed_months","read":sum(r["read"] for r in results),
+            "inserted":sum(r["inserted"] for r in results),"months":results}
+
+
 def local_window_parts(parts, start, end):
     selected=[p for p in parts if p["last"]>=start and p["first"]<end]
     left=[p for p in parts if p["last"]<start]
@@ -900,7 +946,7 @@ def run(args):
                             args.skip,args.limit,args.start,args.end)
         if args.replace and (args.start is None or args.end is None):
             raise ValueError("--replace requires explicit UTC --from and --to")
-        return local_import(local_root(),args.input,(args.venue,args.product,args.symbol),args.segment,selection,
+        return local_import_source(local_root(),args.input,(args.venue,args.product,args.symbol),args.segment,selection,
                             replace_range=(args.start,args.end) if args.replace else None)
     if args.action == "init":
         with connect() as db, db.transaction():

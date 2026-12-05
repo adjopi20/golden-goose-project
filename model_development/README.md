@@ -693,9 +693,12 @@ Impor lokal dari CSV bulanan, jalankan dari root checkout.
 .\.venv\Scripts\python.exe -B -m utils.dataset_store local-list
 ~~~
 
-Perintah tersebut mengimpor seluruh CSV yang dipilih. Sampel yang kini terdaftar
-baru 100 ribu baris pertama November. Setelah impor penuh, katalog memperbarui
-partisi bulan itu dan memeriksa overlap.
+Perintah tersebut mengimpor seluruh CSV yang dipilih. November 2026 kini
+terimpor penuh: 16.521.104 baris, termasuk 100 ribu overlap identik dari pilot.
+Oktober 2026 pada segmen pilot masih parsial. Katalog memeriksa overlap dan
+memperbarui hanya bulan yang terdampak.
+COPPERUSDT sudah terimpor utuh dari Parquet yang tersedia (Maret–Agustus 2026),
+dan BTCDOMUSDT September 2023 dari satu CSV. Aset lain belum otomatis masuk.
 
 Untuk koreksi gunakan --replace --from 2026-11-12T00:00:00Z --to
 2026-11-13T00:00:00Z bersama file pengganti yang telah diperiksa. Isi sumber dalam

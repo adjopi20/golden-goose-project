@@ -48,6 +48,36 @@ lokal Oktober 2026 adalah dua temuan berbeda. Dedup identik tidak menciptakan
 gap pada kasus yang diaudit; tahap awal hilangnya data Oktober belum diketahui.
 Perubahan exporter ini tidak membangun ulang atau menyatakan arsip pasar pulih.
 
+## Data riset bulanan
+
+Jalankan dari root checkout. `local-import` menerima Parquet panjang maupun CSV
+bulanan. Parquet panjang diproses per bulan melalui metadata row-group; progres
+yang sudah terbit dapat dilanjutkan dengan menjalankan perintah yang sama.
+Semua arsip `storage/` saat ini dinyatakan pemilik sebagai Binance USD-M Futures.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-import --venue binance --product usd-m --symbol COPPERUSDT --segment main --unit ms --input "storage/COPPERUSDT/COPPERUSDT-aggTrades-2026-03-07_to_2026-08-31.parquet"
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-import --venue binance --product usd-m --symbol BTCDOMUSDT --segment main --unit ms --input "storage/BTCDOMUSDT/BTCDOMUSDT-aggTrades-2023-09.csv"
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-list
+```
+
+Untuk menambah CSV bulan berikutnya, jalankan perintah kedua dengan simbol,
+segmen, dan path CSV baru. File bulan lain tidak diproses ulang. Gunakan nama
+simbol dari file: folder `AINUUSDT` berisi `AINUSDT`, dan folder `EVAUSDT`
+berisi `EVAAUSDT`. Satu proses impor pada satu waktu memakai writer lock.
+Arsip BTCUSDC panjang memiliki reset ID pada 2025-07-01T00:00:00Z; impor bagian
+sebelum dan sesudah tanggal itu dengan `--to`/`--from` serta dua nama
+`--segment` berbeda.
+
+Hasil JSON memuat jumlah baris, duplikat identik, bulan yang berubah dan
+`gap_candidates`. Rentang tanggal pada GUI menunjukkan batas data yang telah
+diimpor, bukan bukti seluruh interval bebas gap. Konflik isi untuk ID yang sama
+ditolak; perbaikan rentang memakai `--replace --from ... --to ...` setelah sumber
+diperiksa. Simpan arsip asli sampai jumlah baris, gap, dan sumber pengganti
+terverifikasi. Partisi lama juga disimpan untuk hasil riset yang sudah memakainya.
+Katalog berada di `storage/datasets`; lihat [panduan research](model_development/README.md)
+untuk pemakaian GUI.
+
 ## Shared paper/live engine — 2026-11-02
 
 The user approved sharing collector/data adapters, monitoring, persistence and

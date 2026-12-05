@@ -6,9 +6,11 @@ Use utils/dataset_store.py local-import/local-list/local-remove for manual CSV/P
 ingestion and catalog administration. Monthly files contain seven trade fields.
 Corrections require explicit UTC replacement bounds. Preserve pinned old parts.
 Burst Breakout 1H GUI can select monthly assets, pin parts and create snapshots for
-existing runners. Full asset migration and production integration remain separate.
+existing runners. Archive migration is approved per source with space and data
+quality checks; production integration remains separate.
 Keep source archives read-only. PostgreSQL remains an explicitly selected historical pilot.
-BTCUSDC is owner-declared Binance USD-M Futures; verify upstream source separately.
+Owner declares every current storage archive Binance USD-M Futures. The folder
+AINUUSDT contains AINUSDT data; EVAUSDT contains EVAAUSDT data. Use source symbols.
 
 ## Dataset exporter boundary — 2026-12-05
 

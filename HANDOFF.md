@@ -44,6 +44,16 @@ cutover. Their old OneDrive sources remain untouched for recovery; temporary
 cutover copies were verified and removed. Nothing requires those old sources
 for new research. Cache, jobs, datasets, results and environments stay out of Git.
 
+Monthly research catalog (2026-12-05): BTCUSDC October remains a partial pilot;
+November CSV is fully imported at 16,521,104 trades with zero gap candidates.
+COPPERUSDT has all 2,522,700 rows from its available long Parquet in six months;
+BTCDOMUSDT has 237,190 rows from the September 2023 CSV. The other source
+archives are not yet imported. All current archives are owner-declared Binance
+USD-M Futures. AINUSDT and EVAAUSDT are the correct symbols for the two
+misnamed folders. Continue in monthly batches after checking disk capacity;
+the BTCUSDC long archive resets ID at 2025-07-01T00:00:00Z and needs two
+declared segments when imported.
+
 Research batches now use the shared checkpoint store: immutable plan, small
 atomic progress, bounded durable ledger chunks, then one final reconciled
 receipt/master. See model_development/README.md for recovery and setup. The old

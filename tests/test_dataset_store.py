@@ -211,6 +211,41 @@ class MonthlyCatalog(unittest.TestCase):
             local_snapshot(root,pinned,T-1,T+1,base/"retired.parquet")
             self.assertEqual(pq.read_table(base/"retired.parquet"),pq.read_table(snapshot_path))
 
+    def test_long_parquet_bootstrap_uses_month_slices_and_resumes(self):
+        from utils.dataset_store import local_import_source,local_parts
+        with TemporaryDirectory() as folder:
+            base=Path(folder)
+            path=base/"BTCUSDC-aggTrades-long.parquet"
+            rows=[dict(zip(COLUMNS,(ident,.5,2.,ident,ident,stamp,False)))
+                  for ident,stamp in ((1,T-2),(2,T-1),(3,T),(4,T+1))]
+            pq.write_table(pa.Table.from_pylist(rows,schema=SCHEMA),path,row_group_size=3)
+            root=base/"datasets"
+            identity=("binance","usd-m","BTCUSDC")
+            source=dict(zip(("venue","product","symbol"),identity),segment="seg")
+            result=local_import_source(root,path,identity,"seg",Selection("ms"))
+            self.assertEqual((result["read"],result["inserted"]),(4,4))
+            original=local_parts(root,source)
+            self.assertEqual([(p["month"],p["rows"]) for p in original],[("2026-10",2),("2026-11",2)])
+            retry=local_import_source(root,path,identity,"seg",Selection("ms"))
+            self.assertEqual(retry["inserted"],0)
+            self.assertEqual(local_parts(root,source),original)
+
+    def test_long_parquet_utc_bounds_split_declared_id_reset(self):
+        from utils.dataset_store import local_import_source,local_parts
+        with TemporaryDirectory() as folder:
+            base=Path(folder)
+            path=base/"reset.parquet"
+            rows=[dict(zip(COLUMNS,(ident,.5,2.,ident,ident,stamp,False)))
+                  for ident,stamp in ((100,T-2),(101,T-1),(1,T),(2,T+1))]
+            pq.write_table(pa.Table.from_pylist(rows,schema=SCHEMA),path,row_group_size=3)
+            root=base/"datasets"
+            identity=("binance","usd-m","BTCUSDC")
+            old=local_import_source(root,path,identity,"before-reset",Selection("ms",end_ms=T))
+            new=local_import_source(root,path,identity,"after-reset",Selection("ms",start_ms=T))
+            self.assertEqual((old["inserted"],new["inserted"]),(2,2))
+            self.assertEqual(local_parts(root,dict(zip(("venue","product","symbol"),identity),segment="before-reset"))[0]["rows"],2)
+            self.assertEqual(local_parts(root,dict(zip(("venue","product","symbol"),identity),segment="after-reset"))[0]["rows"],2)
+
     def test_atomic_late_failure_exact_precision_and_gaps(self):
         from utils.dataset_store import local_import, local_parts, local_snapshot
         with TemporaryDirectory() as folder:

@@ -353,3 +353,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Measured same BTCUSDC 1M Parquet + 100k CSV sample: 50.43s/5.17s, 15,560,974 bytes active Parquet plus 20,480-byte catalog. Selected October/November samples are partial months. Staging/backup/retention excluded.
 - Verification: 34 focused suite passes, 2 PostgreSQL-only skips; 7 affected tests passed after final retry guard. Synthetic real-runner ledger/metrics match across March/April and after queued corrections. Actual catalog AppTest and 898,657-row BTCUSDC window snapshot verified.
 - Full asset migration, submillisecond storage and old-file retention cleanup remain pending. No archive removal, market strategy study or production action. Source-only main publication follows.
+
+### 2026-12-05 WIB - Codex - Project System - monthly archive migration
+
+- Owner confirmed all current archives are Binance USD-M Futures; AINUSDT and EVAAUSDT are the correct source symbols for two mismatched folder names.
+- Long Parquet import now commits one calendar month at a time and supports UTC bounds for explicit ID segments; the source archive stays unchanged.
+- COPPERUSDT: 2,522,700 source/catalog rows across six months; all partition hashes matched. BTCDOMUSDT Sep 2023 CSV: 237,190 rows. Both reported zero ID gap candidates.
+- BTCUSDC Nov 2026 CSV: 16,521,104 rows; 100,000 existing pilot rows matched exactly; zero ID gap candidates; source/header count and part hash matched. Oct pilot remains partial.
+- BTCUSDC long Parquet resets ID at 2025-07-01 UTC; import its before/after runs as separate segments. Full archive migration remains limited by measured disk capacity and source quality.
+- Dataset-store and research-run tests: 27 passed, 2 skipped; split-boundary dataset tests: 8 passed, 2 skipped. No backtest, source deletion or production action.

@@ -1001,3 +1001,25 @@ Sampel BTCUSDC yang sama menghasilkan Parquet Oktober 1M baris sebesar
 dalam 5,17 detik. Katalog 20.480 byte. Ini ukuran hasil aktif, di luar staging,
 arsip sumber, backup dan versi lama. Sampel mencakup 29 Oktober–1 November,
 sehingga kedua partisi ini belum berarti bulan pasar lengkap.
+
+Migrasi Parquet panjang kini membaca row-group yang beririsan dengan setiap
+bulan, lalu menerbitkan satu bulan per transaksi katalog. Impor ulang melanjutkan
+bulan yang belum selesai tanpa mengganti bulan yang identik. Uji arsip utuh
+COPPERUSDT menghasilkan 2.522.700 trade dalam enam bulan dengan nol kandidat
+gap ID; uji CSV BTCDOMUSDT September 2023 menghasilkan 237.190 trade dan nol
+kandidat gap. CSV BTCUSDC November 2026 juga terimpor penuh: 16.521.104 baris,
+dengan 100.000 overlap identik dari pilot, nol kandidat gap ID, jumlah baris
+sumber setelah header cocok dan hash partisi sesuai katalog. Oktober pada
+segmen pilot masih parsial. Uji ini membuktikan jalur impor lokal, bukan kelengkapan
+seluruh arsip atau hasil strategi.
+
+Inventaris pada 5 Desember 2026: 20 Parquet panjang (3.077.970.440 baris,
+68,6 GB) dan 319 CSV dalam 27 folder aset. Katalog yang sudah terisi masih
+sebagian. Ruang kosong lokal sekitar 70,7 GB sebelum kedua uji. Arsip penuh,
+partisi baru, staging per bulan, dan versi lama akan hidup bersamaan. Jangan
+menjalankan seluruh arsip sekaligus sebelum kapasitas terukur memadai.
+BTCUSDC Parquet menunjukkan reset ID antara 2025-06-30 23:59:59.697 UTC
+(ID 164498004) dan 2025-07-01 00:00:04.484 UTC (ID 123778992) dalam satu
+row-group. Impor penuh BTC perlu dua segmen dengan batas 2025-07-01T00:00:00Z;
+importer menerima --from/--to sambil tetap mengiris Parquet per bulan. Gap ID dan
+overlap tetap terlihat dan tidak diisi secara otomatis.
