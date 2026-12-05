@@ -369,3 +369,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Nine active parts for COPPERUSDT, BTCUSDC and BTCDOMUSDT were hardlinked and catalog paths updated under the writer lock. Old UUID paths remain readable for pinned results. No source archive or historical part was deleted.
 - local-list now returns first_month, last_month and available_months, optionally filtered by symbol; Burst monthly asset options show the latest month.
 - Verified real catalog names and one COPPER snapshot (114 rows) through the new paths. Relevant tests: 29 passed, 2 skipped. No market backtest or production change.
+
+### 2026-12-05 WIB - Codex - Project System - AAVEUSDC source retirement
+
+- Owner narrowed scope to checking the old AAVEUSDC Parquet and removing it if its gaps were already present. No Binance download or gap repair was attempted.
+- Source scan found three forward ID gaps: 886996->886998, 887514->887644 (both 2025-07-16), and 18353112->18418858 (2026-10-27 to 2026-10-29). Source SHA-256 0d07aecda8543b66e40eb68e28cff3844d13587e728cdc7708dd81be51d0ff50.
+- 17 active monthly parts (18,573,544 rows) matched source row count; each part hash and Parquet metadata matched the catalog. Removed only storage/AAVEUSDC/AAVEUSDC-aggTrades-2025-06-17_to_2026-10-31.parquet.
+- After removal, a research snapshot from catalog parts succeeded with 1,355 rows. Gaps remain in the catalog and require separate source correction if needed.

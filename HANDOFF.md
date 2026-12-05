@@ -58,6 +58,12 @@ storage/datasets/assets/<symbol>/binance-usd-m/<segment>/<YYYY-MM>--<id>.parquet
 The catalog points to these names; former UUID paths remain present for pinned
 research references. local-list reports last_month and all available_months,
 and the Burst monthly asset dropdown shows the latest month.
+AAVEUSDC has 18,573,544 rows in 17 active monthly parts (2025-06 through
+2026-10). The original long Parquet was removed at the owner's request after
+source and catalog row counts and every active part hash matched. The original
+source itself had three ID gaps: 2025-07-16 (1 and 129 missing IDs) and
+2026-10-27 to 2026-10-29 (65,745 IDs; 2026-10-28 absent in that span). No
+backfill was performed. A post-removal catalog snapshot returned 1,355 rows.
 
 Research batches now use the shared checkpoint store: immutable plan, small
 atomic progress, bounded durable ledger chunks, then one final reconciled
