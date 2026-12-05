@@ -111,7 +111,8 @@ def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize("mode", ["Observe", "Backtest"])
-def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkeypatch, mode):
+@pytest.mark.parametrize("backend", ["pilot", "monthly"])
+def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkeypatch, mode, backend):
     import json
     import os
     import subprocess
@@ -135,7 +136,7 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
     monkeypatch.setattr(research_run.subprocess, "Popen", dispatch_only)
     monkeypatch.setattr(research_run.sys, "argv", list(research_run.sys.argv))
     source = dict(research_run.PILOT_SOURCE)
-    opened = int(pd.Timestamp("2026-04-01", tz="UTC").timestamp() * 1000)
+    opened = int(pd.Timestamp("2026-03-31", tz="UTC").timestamp() * 1000)
     minutes = range(3 * 1440)
     timestamps = [opened + (i*60+30)*1000 for i in minutes]
     prices = [100.0 + (i % 20)/10 for i in minutes]
@@ -152,6 +153,13 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
         source.update(venue="fixture", symbol="SYNTHUSDC"+uuid4().hex[:8].upper()+"USDC", version=1)
     archive = f"{source['symbol']}-aggTrades-fixture.parquet"
     pq.write_table(table, storage/archive)
+    if backend == "monthly":
+        from utils.dataset_store import local_import, Selection
+        monkeypatch.setenv("GG_DATASET_ROOT",str(tmp_path/"datasets"))
+        source.update(backend="monthly")
+        source.pop("version",None)
+        local_import(tmp_path/"datasets",storage/archive,
+                     (source["venue"],source["product"],source["symbol"]),source["segment"],Selection("ms"))
     actions = []
     actual_cli = research_run.pilot_cli
     if use_sql:
@@ -190,22 +198,29 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
         return {"rows": kept.num_rows, "dataset_version": selected["version"]}
 
     monkeypatch.setattr(research_run, "pilot_cli", snapshot_cli)
-    settings = dict(strategy="burst_breakout", mode=mode, dataset=archive, first="2026-04-02",
-                    last="2026-04-02", inspection="development", iteration="fixture", fee_bps=4.0,
+    settings = dict(strategy="burst_breakout", mode=mode, dataset=archive, first="2026-04-01",
+                    last="2026-04-01", inspection="development", iteration="fixture", fee_bps=4.0,
                     id_policy="error", venue="binance", initial_equity=1000.0, risk_pct=1.0,
                     leverage=5.0, quote_risk=10.0)
     cases = [dict(mode="profile_burst", profile_timeframe="1h", setup_variant="b", lookback_hours=12,
                   risk_management="rm-a", risk_exit_hours=24)]
     with pytest.raises(ValueError, match="warm-up"):
-        research_run.launch_run({**settings, "pilot": source, "first": "2026-04-01"}, cases)
+        research_run.launch_run({**settings, "pilot": source, "first": "2026-03-31"}, cases)
     actions.clear()
     pilot_run = research_run.launch_run({**settings, "pilot": source}, cases)
+    if backend == "monthly":
+        newer=table.slice(1560,1).set_column(table.schema.get_field_index("price"),"price",pa.array([999.0]))
+        pq.write_table(newer,storage/"newer.parquet")
+        stamp=timestamps[1560]
+        local_import(tmp_path/"datasets",storage/"newer.parquet",
+                     (source["venue"],source["product"],source["symbol"]),source["segment"],
+                     Selection("ms",start_ms=stamp,end_ms=stamp+1),replace_range=(stamp,stamp+1))
     if use_sql:
         # A conflicting newer version in the requested time range must not affect the queued run.
         conflict = table.slice(1560, 1).set_column(table.schema.get_field_index("price"), "price", pa.array([999.0]))
         pq.write_table(conflict, storage/"new-conflict.parquet")
         assert ingest_file("new-conflict.parquet")["dataset_version"] == 2
-    monkeypatch.setattr(research_run, "PILOT_SOURCE", {**source, "version": source["version"] + 1})
+    monkeypatch.setattr(research_run, "PILOT_SOURCE", {**source, "version": source.get("version",0) + 1})
     research_run.worker(pilot_run)
     archive_run = research_run.launch_run(settings, cases)
     research_run.worker(archive_run)
@@ -222,14 +237,18 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
         accounts = receipt["jobs"][0]["metadata"]["accounts"]
         metrics = [account["metrics"] for account in accounts]
         if label == "pilot":
-            assert receipt["research_data"]["version"] == source["version"]
+            if backend == "monthly":
+                assert {p["month"] for p in receipt["research_data"]["parts"]} == {"2026-03","2026-04"}
+            else:
+                assert receipt["research_data"]["version"] == source["version"]
             assert receipt["research_data"]["first_ms"] < current["snapshot_window_ms"][0]
             assert receipt["research_data"]["last_ms"] >= current["snapshot_window_ms"][1]
             expected_rows, expected_metrics = rows, metrics
         else:
             assert rows == expected_rows
             assert metrics == expected_metrics
-    assert actions == [("bounds", source["version"]), ("snapshot", source["version"])]
+    assert actions == ([] if backend == "monthly" else
+                       [("bounds",source["version"]),("snapshot",source["version"])])
 
 
 def test_pilot_asset_displays_coverage_in_streamlit(monkeypatch):
@@ -244,6 +263,7 @@ from model_development.research_gui import sweep_dataset
 sweep_dataset("burst_breakout", "Observe", "pilot-ui")
 """).run()
     assert not app.exception
+    app.selectbox(key="pilot-ui-data-source").select("PostgreSQL (pilot)").run()
     assert app.selectbox(key="pilot-ui-asset").value is None
     app.selectbox(key="pilot-ui-asset").select("BTCUSDC").run()
     assert not app.exception

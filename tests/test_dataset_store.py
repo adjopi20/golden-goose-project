@@ -166,5 +166,77 @@ class PostgreSQL(unittest.TestCase):
             self.assertEqual(check["transitions"][0]["kind"],"identity_or_order")
 
 
+
+
+class MonthlyCatalog(unittest.TestCase):
+    def test_incremental_overlap_repair_and_pinned_cross_month_snapshot(self):
+        from unittest.mock import patch
+        from utils.dataset_store import local_import, local_parts, local_assets, local_snapshot, local_remove
+        with TemporaryDirectory() as folder:
+            base=Path(folder)
+            root=base/"datasets"
+            identity=("binance","usd-m","BTCUSDC")
+            source=dict(zip(("venue","product","symbol"),identity),segment="continuous")
+            october=csv_source(base,"oct.csv",[row(1,T-2),row(2,T-1)])
+            november=csv_source(base,"nov.csv",[row(3,T),row(4,T+1)])
+            first=local_import(root,october,identity,"continuous",Selection("ms"))
+            old_part=local_parts(root,source)[0]
+            with patch("utils.dataset_store.part_batches",side_effect=AssertionError("Old month scanned")):
+                added=local_import(root,november,identity,"continuous",Selection("ms"))
+            self.assertEqual(added["inserted"],2)
+            self.assertEqual(local_parts(root,source)[0],old_part)
+            self.assertEqual(local_assets(root)[0]["last"],T+1)
+            pinned=local_parts(root,source)
+            snapshot_path=base/"old.parquet"
+            local_snapshot(root,pinned,T-1,T+1,snapshot_path)
+            self.assertEqual(pq.read_table(snapshot_path)["agg_trade_id"].to_pylist(),[2,3,4])
+            repeated=local_import(root,november,identity,"continuous",Selection("ms"))
+            self.assertEqual(repeated["inserted"],0)
+            conflict=csv_source(base,"conflict.csv",[row(3,T,price="999")])
+            with self.assertRaisesRegex(ValueError,"Conflicting overlap"):
+                local_import(root,conflict,identity,"continuous",Selection("ms"))
+            self.assertEqual(local_parts(root,source),pinned)
+            fixed=local_import(root,conflict,identity,"continuous",Selection("ms",start_ms=T,end_ms=T+1),
+                               replace_range=(T,T+1))
+            self.assertEqual(fixed["replaced"],1)
+            self.assertEqual(local_parts(root,source)[0],old_part)
+            local_snapshot(root,pinned,T-1,T+1,base/"pinned.parquet")
+            self.assertEqual(pq.read_table(base/"pinned.parquet"),pq.read_table(snapshot_path))
+            local_snapshot(root,local_parts(root,source),T-1,T+1,base/"fixed.parquet")
+            self.assertEqual(pq.read_table(base/"fixed.parquet")["price"].to_pylist(),[.1,999.,.1])
+            local_remove(root,identity,"continuous","2026-11")
+            self.assertEqual(len(local_parts(root,source)),1)
+            restored=local_import(root,november,identity,"continuous",Selection("ms"))
+            self.assertEqual(restored["inserted"],2)
+            local_snapshot(root,pinned,T-1,T+1,base/"retired.parquet")
+            self.assertEqual(pq.read_table(base/"retired.parquet"),pq.read_table(snapshot_path))
+
+    def test_atomic_late_failure_exact_precision_and_gaps(self):
+        from utils.dataset_store import local_import, local_parts, local_snapshot
+        with TemporaryDirectory() as folder:
+            base=Path(folder)
+            root=base/"datasets"
+            identity=("binance","usd-m","BTCUSDC")
+            source=dict(zip(("venue","product","symbol"),identity),segment="seg")
+            original=csv_source(base,"a.csv",[row(1,T,price="1.000000000000000001"),row(3,T+2)])
+            local_import(root,original,identity,"seg",Selection("ms"))
+            parts=local_parts(root,source)
+            self.assertEqual(pq.read_table(root/parts[0]["path"])["price"][0].as_py(),"1.000000000000000001")
+            with self.assertRaisesRegex(ValueError,"Gap"):
+                local_snapshot(root,parts,T,T+3,base/"gap.parquet")
+            patch=csv_source(base,"repair.csv",[row(2,T+1)])
+            local_import(root,patch,identity,"seg",Selection("ms"))
+            repaired=local_parts(root,source)
+            local_snapshot(root,repaired,T,T+3,base/"repaired.parquet")
+            bad=csv_source(base,"late.csv",[row(4,T+3),row(5,T+4,price="NaN")])
+            with self.assertRaises(ValueError):
+                local_import(root,bad,identity,"seg",Selection("ms"))
+            self.assertEqual(local_parts(root,source),repaired)
+            duplicates=csv_source(base,"dupes.csv",[row(4,T+3),row(4,T+3,price="0.2")])
+            with self.assertRaisesRegex(ValueError,"Conflicting source"):
+                local_import(root,duplicates,identity,"seg",Selection("ms"))
+            self.assertEqual(local_parts(root,source),repaired)
+
+
 if __name__ == "__main__":
     unittest.main()

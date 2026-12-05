@@ -113,3 +113,13 @@ The measured 1.1M BTCUSDC rows and synthetic parity/restore results are recorded
 section 14 of the migration design. Keep migration-wide storage choice open until
 the 10M comparison and peak disk cost are measured. Streamlit and production remain
 outside this pilot.
+
+## Monthly catalog adoption — 2026-12-05
+
+The owner approved manual monthly CSV/Parquet ingestion with a small SQLite
+catalog and monthly Parquet files. Reuse utils/dataset_store.py and PyArrow.
+Persist only imports and active partitions in SQL, with seven source trade
+fields in compressed files. Explicit bounded replacement handles corrections.
+The existing Burst 1H GUI and worker pin old parts and handle cross-month warm-up.
+The bounded sample is 14.9 MiB active files and a 20 KiB catalog. Full asset
+migration and retention cleanup remain later work. Source archives are preserved.

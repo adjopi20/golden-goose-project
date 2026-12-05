@@ -40,20 +40,16 @@ Jika port 8501 sudah dipakai GUI proyek, buka tab yang sudah aktif. Launcher
 skill Golden Goose Research juga dapat membuka GUI pada mesin yang memilikinya.
 Polling memuat ulang modul Python ketika source berubah.
 
-Untuk **Burst Breakout 1H**, pilih **PostgreSQL (pilot)** di tab **Dataset dan
-periode**. Aset pilot BTCUSDC berasal dari Binance USD-M Futures. Label **Data
-tersedia** menampilkan waktu transaksi pertama dan terakhir pada versi v2
-dalam UTC. Isi periode riset seperti biasa. Worker memakai versi ketika Run
-ditekan, mengambil window yang diperlukan termasuk warm-up, dan menyimpan
-identitas snapshot di `research_data` pada receipt run. Gap atau konflik pada
-window menghentikan persiapan data dan tampil sebagai kegagalan job.
-Gunakan **Arsip Parquet** untuk memilih sumber file.
+Untuk **Burst Breakout 1H**, pilih **Katalog bulanan** di tab **Dataset dan
+periode**, lalu pilih BTCUSDC. Label **Data tersedia** menampilkan rentang UTC
+dari katalog lokal. Worker merekam partisi yang dipilih saat Run ditekan,
+mengambil window termasuk warm-up, lalu memakai runner Observe/Backtest existing.
+Lihat bagian Katalog bulanan di bawah untuk perintah impor dan koreksi.
 
-Pilot membutuhkan Docker Desktop dan service lokal yang disiapkan lewat
-[panduan PostgreSQL](../docs/design/multi-session-workflow.md#menjalankan-pilot-postgresql-dari-checkout-lokal).
-Rebuild image CLI setelah mengubah kode dataset store. GUI menggunakan
-`GG_RESEARCH_PILOT_PASSWORD` atau berkas kata sandi pilot lokal yang disebut
-dalam panduan.
+Backend **PostgreSQL (pilot)** masih dapat dipilih melalui Docker Desktop.
+Panduan historisnya ada di
+[runbook PostgreSQL](../docs/design/multi-session-workflow.md#menjalankan-pilot-postgresql-dari-checkout-lokal).
+**Arsip Parquet** membuka pemilih file existing.
 
 Histori dan data pasar disimpan di luar Git. Salin arsip aggTrades ke storage/
 dan histori yang dibutuhkan ke folder runs/ strategi untuk meneruskan riset
@@ -683,3 +679,28 @@ CLI needs the absent `SECOND_PUSH_DESIGN.md`; the saved real-v14 cache rejects
 the current source hash. Those legacy files are not called by the maintained
 GUI sweep. Their guards were not bypassed, their receipts were not rewritten,
 and no missing strategy/design was recreated in this filesystem task.
+
+## Katalog bulanan untuk Burst Breakout 1H
+
+Pilih Katalog bulanan, lalu BTCUSDC di tab Dataset dan periode. Label Data
+tersedia berasal dari partisi katalog. Isi periode, konfigurasi dan risiko,
+lalu Run. GUI memakai reader/runner Observe dan Backtest existing.
+
+Impor lokal dari CSV bulanan, jalankan dari root checkout.
+
+~~~powershell
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-import --venue binance --product usd-m --symbol BTCUSDC --segment oct-nov-2026-sequence --unit ms --input "storage/BTCUSDC/BTCUSDC-aggTrades-2026-11.csv"
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-list
+~~~
+
+Perintah tersebut mengimpor seluruh CSV yang dipilih. Sampel yang kini terdaftar
+baru 100 ribu baris pertama November. Setelah impor penuh, katalog memperbarui
+partisi bulan itu dan memeriksa overlap.
+
+Untuk koreksi gunakan --replace --from 2026-11-12T00:00:00Z --to
+2026-11-13T00:00:00Z bersama file pengganti yang telah diperiksa. Isi sumber dalam
+rentang tersebut menggantikan data lama pada partisi aktif. Konflik tanpa flag
+replacement ditolak. local-remove memakai --venue/--product/--symbol/--segment
+dan --month YYYY-MM untuk melepas bulan dari katalog. Versi berkas lama tetap
+tersedia bagi run yang sudah terikat padanya. Root dapat dikonfigurasi melalui
+GG_DATASET_ROOT. Lihat desain section 14 untuk batas dan pemulihan.

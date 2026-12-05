@@ -74,6 +74,13 @@ def pilot_cli(action, source, *args, directory=None):
 
 def pilot_info(source):
     symbol = source["symbol"]
+    if source.get("backend") == "monthly":
+        from utils.dataset_store import local_root, local_parts
+        parts=local_parts(local_root(),source)
+        if not parts:
+            raise ValueError("Aset belum terdaftar di katalog bulanan.")
+        return dict(first=parts[0]["first"],last=parts[-1]["last"],parts=parts,
+                    instrument=symbol,quote=symbol[-4:],aggressor_side=True)
     return {**pilot_cli("bounds", source), "instrument": symbol, "quote": symbol[-4:]}
 
 
@@ -575,7 +582,8 @@ def launch_run(settings, cases):
     if not python.is_file():
         raise ValueError("Buat .venv checkout ini dan instal requirements.txt sebelum Run.")
     pilot = settings.get("pilot")
-    if pilot and (settings.get("strategy") != "burst_breakout" or pilot != PILOT_SOURCE):
+    if pilot and (settings.get("strategy") != "burst_breakout" or
+                  (pilot.get("backend") != "monthly" and pilot != PILOT_SOURCE)):
         raise ValueError("Sumber PostgreSQL harus memakai konfigurasi pilot Burst Breakout.")
     if is_v31_replay(settings):
         from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import scenarios
@@ -611,6 +619,12 @@ def launch_run(settings, cases):
                    model_sha=sha256(model.read_bytes()).hexdigest(), grid_sha=sha256(grid_text.encode()).hexdigest())
         if pilot:
             job["snapshot_window_ms"] = snapshot_window
+            if pilot.get("backend") == "monthly":
+                from utils.dataset_store import local_root, local_window_parts
+                parts=local_window_parts(info["parts"],*snapshot_window)
+                job["monthly_parts"]=parts
+                job["monthly_root"]=str(local_root())
+                job["monthly_identity"]=source_identity([local_root()/p["path"] for p in parts])
         save_job(directory, job)
         env = os.environ.copy()
         env.pop("PYTHONPATH", None)
@@ -667,15 +681,25 @@ def worker(run_id, *, resume=False):
                     first, last = (pd.Timestamp(ms, unit="ms", tz="UTC").isoformat()
                                    for ms in job["snapshot_window_ms"])
                     name = f"{pilot['symbol']}-aggTrades-snapshot.parquet"
-                    snapshot = pilot_cli("snapshot", pilot, "--from", first, "--to", last,
-                                         "--include-boundaries", "--output", f"/out/{name}", directory=directory)
                     path = directory / name
+                    if pilot.get("backend") == "monthly":
+                        from utils.dataset_store import local_snapshot
+                        root=Path(job["monthly_root"])
+                        parts=job["monthly_parts"]
+                        if source_identity([root/p["path"] for p in parts]) != job["monthly_identity"]:
+                            raise ValueError("Monthly source changed after Run")
+                        snapshot=local_snapshot(root,parts,*job["snapshot_window_ms"],path)
+                    else:
+                        snapshot = pilot_cli("snapshot", pilot, "--from", first, "--to", last,
+                                             "--include-boundaries", "--output", f"/out/{name}", directory=directory)
                     info = dataset_info(path, root=directory)
                     validate_launch(settings, read_json(grid)["model_cases"], info)
                     job["source"] = source_identity([path])
                     job["research_data"] = {**pilot, "requested_window_ms": job["snapshot_window_ms"],
                                             "first_ms": info["first"], "last_ms": info["last"],
                                             "rows": snapshot["rows"], "snapshot": job["source"][0]}
+                    if pilot.get("backend") == "monthly":
+                        job["research_data"]["parts"]=job["monthly_parts"]
                     job.pop("preparing_data")
                     save_job(directory, job)
                 elif replay:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -509,6 +510,327 @@ def snapshot(db, market, version, segment, start, end, output, *, include_bounda
     return {"output": str(output), "rows": count, "dataset_version": version, "segment": segment}
 
 
+
+# Only the catalog is persistent SQL. Trade indexes below exist in temporary staging.
+LOCAL_DDL = """
+CREATE TABLE IF NOT EXISTS imports (
+ id INTEGER PRIMARY KEY, market TEXT NOT NULL, source TEXT NOT NULL,
+ fingerprint TEXT, status TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS partitions (
+ market TEXT NOT NULL, month TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
+ sha256 TEXT NOT NULL, first_ms INTEGER NOT NULL, last_ms INTEGER NOT NULL,
+ rows INTEGER NOT NULL, import_id INTEGER NOT NULL REFERENCES imports,
+ PRIMARY KEY(market,month)
+);
+"""
+LOCAL_SCHEMA = pa.schema([(name, pa.string() if name in ("price", "qty") else
+                           pa.bool_() if name == "is_buyer_maker" else pa.int64()) for name in COLUMNS])
+
+
+def local_root():
+    return physical_path(os.environ.get("GG_DATASET_ROOT",
+        Path(__file__).resolve().parents[1] / "storage" / "datasets"))
+
+
+@contextmanager
+def catalog(root):
+    import sqlite3
+    root = physical_path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(root / "catalog.sqlite", timeout=20)
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=FULL")
+    db.executescript(LOCAL_DDL)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def market_key(identity, segment):
+    if any(not isinstance(v, str) or not v.strip() for v in (*identity, segment)):
+        raise ValueError("Declare venue, product, symbol and source ID segment")
+    return json.dumps([*identity, segment], separators=(",", ":"))
+
+
+def local_remove(root, identity, segment, month):
+    from model_development.research_storage import exclusive_lock
+    key=market_key(identity,segment)
+    with exclusive_lock(physical_path(root)/"writer.lock"), catalog(root) as db:
+        removed=db.execute("DELETE FROM partitions WHERE market=? AND month=?",(key,month)).rowcount
+    return {"removed_partitions":removed,"month":month}
+
+
+def local_assets(root):
+    with catalog(root) as db:
+        rows = db.execute("SELECT market,min(first_ms),max(last_ms) FROM partitions GROUP BY market").fetchall()
+    return [dict(zip(("venue", "product", "symbol", "segment"), json.loads(key)),
+                 backend="monthly", first=first, last=last, aggressor_side=True) for key, first, last in rows]
+
+
+def local_parts(root, source):
+    key = market_key((source["venue"],source["product"],source["symbol"]), source["segment"])
+    with catalog(root) as db:
+        rows = db.execute("SELECT month,path,sha256,first_ms,last_ms,rows FROM partitions "
+                          "WHERE market=? ORDER BY month", (key,)).fetchall()
+    return [dict(zip(("month","path","sha256","first","last","rows"), row)) for row in rows]
+
+
+def part_batches(root, part, start=None, end=None):
+    path = physical_path(Path(root) / part["path"])
+    if not path.is_relative_to(physical_path(root)):
+        raise ValueError("Invalid catalog data path")
+    with pq.ParquetFile(path) as file:
+        column = file.schema_arrow.get_field_index("timestamp")
+        groups = []
+        for n in range(file.num_row_groups):
+            stats = file.metadata.row_group(n).column(column).statistics
+            if stats is None or not stats.has_min_max:
+                raise ValueError("Monthly part needs timestamp statistics")
+            if (start is None or stats.max >= start) and (end is None or stats.min < end):
+                groups.append(n)
+        yield from file.iter_batches(batch_size=BATCH_SIZE, row_groups=groups, use_threads=False)
+
+
+def local_import(root, path, identity, segment, selection, *, replace_range=None):
+    import sqlite3
+    from tempfile import TemporaryDirectory
+    from uuid import uuid4
+    from model_development.research_storage import exclusive_lock
+
+    root, path = physical_path(root), physical_path(path)
+    key = market_key(identity, segment)
+    if replace_range and (replace_range[0] >= replace_range[1] or
+                          selection.start_ms != replace_range[0] or selection.end_ms != replace_range[1]):
+        raise ValueError("Replacement requires matching explicit --from/--to bounds")
+    root.mkdir(parents=True, exist_ok=True)
+    initial = file_identity(path)
+    generated = []
+    with exclusive_lock(root/"writer.lock"), catalog(root) as db, TemporaryDirectory(dir=root, prefix=".import-") as tmp:
+        db.execute("UPDATE imports SET status='FAILED' WHERE status='RUNNING'")
+        run = db.execute("INSERT INTO imports(market,source,status) VALUES (?,?,'RUNNING')",
+                         (key,json.dumps({**initial,"selection":asdict(selection),"replace":replace_range}))).lastrowid
+        db.commit()
+        try:
+            with closing(sqlite3.connect(Path(tmp)/"stage.sqlite")) as stage:
+                stage.execute("PRAGMA temp_store=FILE")
+                stage.execute("PRAGMA cache_size=-8192")
+                stage.execute("CREATE TABLE incoming(month TEXT,agg INTEGER,price TEXT,qty TEXT,"
+                              "first INTEGER,last INTEGER,ts INTEGER,maker INTEGER)")
+                stage.execute("CREATE TABLE merged(agg INTEGER PRIMARY KEY,price TEXT,qty TEXT,"
+                              "first INTEGER,last INTEGER,ts INTEGER,maker INTEGER)")
+                fingerprint = sha256()
+                read = duplicates = 0
+                previous = None
+                pending = []
+                for _, agg, price, qty, first, last, stamp, sub, maker in trades(path,selection):
+                    if sub:
+                        raise ValueError("Monthly research storage requires millisecond timestamps")
+                    if previous is not None and (stamp < previous[0] or agg < previous[1]):
+                        raise ValueError("Input trade order is not chronological within its declared ID segment")
+                    previous = stamp, agg
+                    # Decimal text preserves source precision with no numeric metadata per trade.
+                    values = [format(value, "f") for value in (price,qty)]
+                    values = [v.rstrip("0").rstrip(".") if "." in v else v for v in values]
+                    month = datetime.fromtimestamp(stamp//1000,timezone.utc).strftime("%Y-%m")
+                    row = (month,agg,*values,first,last,stamp,int(maker))
+                    fingerprint.update((json.dumps(row,separators=(",",":"))+"\n").encode())
+                    pending.append(row)
+                    read += 1
+                    if len(pending) >= BATCH_SIZE:
+                        stage.executemany("INSERT OR IGNORE INTO incoming VALUES (?,?,?,?,?,?,?,?)",pending)
+                        pending.clear()
+                        print(f"Read {read:,} records",file=sys.stderr,flush=True)
+                stage.executemany("INSERT OR IGNORE INTO incoming VALUES (?,?,?,?,?,?,?,?)",pending)
+                stage.execute("CREATE TABLE distinct_incoming AS SELECT DISTINCT * FROM incoming")
+                if stage.execute("SELECT agg FROM distinct_incoming GROUP BY agg HAVING count(*)>1 LIMIT 1").fetchone():
+                    raise ValueError("Conflicting source values for the same trade ID")
+                stage.execute("DROP TABLE incoming")
+                stage.execute("ALTER TABLE distinct_incoming RENAME TO incoming")
+                stage.execute("CREATE UNIQUE INDEX incoming_id ON incoming(agg)")
+                if file_identity(path) != initial:
+                    raise ValueError("Source changed during import")
+                digest = fingerprint.hexdigest()
+                prior = db.execute("SELECT id,summary FROM imports WHERE market=? AND fingerprint=? AND status='COMMITTED' ORDER BY id DESC LIMIT 1",
+                                   (key,digest+json.dumps(replace_range))).fetchone()
+                if prior:
+                    summary=json.loads(prior[1])
+                    active=dict(db.execute("SELECT month,import_id FROM partitions WHERE market=?",(key,)))
+                    if summary["months"] and all(active.get(month)==prior[0] for month in summary["months"]):
+                        db.execute("DELETE FROM imports WHERE id=?",(run,))
+                        db.commit()
+                        return {**summary,"status":"already_committed","inserted":0}
+                incoming = stage.execute("SELECT count(*) FROM incoming").fetchone()[0]
+                duplicates = read-incoming
+                months = [r[0] for r in stage.execute("SELECT DISTINCT month FROM incoming ORDER BY month")]
+                changed = []
+                inserted = gaps = removed = 0
+                source = dict(zip(("venue","product","symbol"),identity),segment=segment)
+                parts = local_parts(root,source)
+                for month in months:
+                    stage.execute("DELETE FROM merged")
+                    old = next((p for p in parts if p["month"]==month),None)
+                    if old:
+                        for batch in part_batches(root,old):
+                            values = batch.to_pydict()
+                            records = zip(*(values[n] for n in COLUMNS))
+                            for chunk in iter(lambda:list(islice(records,BATCH_SIZE)),[]):
+                                keep = []
+                                for agg,price,qty,first,last,stamp,maker in chunk:
+                                    if replace_range and replace_range[0] <= stamp < replace_range[1]:
+                                        removed += 1
+                                    else:
+                                        keep.append((agg,price,qty,first,last,stamp,int(maker)))
+                                stage.executemany("INSERT INTO merged VALUES (?,?,?,?,?,?,?)",keep)
+                    before = stage.total_changes
+                    stage.execute("INSERT OR IGNORE INTO merged SELECT agg,price,qty,first,last,ts,maker FROM incoming WHERE month=?",(month,))
+                    added = stage.total_changes-before
+                    conflict = stage.execute("""
+                        SELECT 1 FROM incoming i JOIN merged m ON i.agg=m.agg WHERE i.month=?
+                        AND (i.price,i.qty,i.first,i.last,i.ts,i.maker) != (m.price,m.qty,m.first,m.last,m.ts,m.maker) LIMIT 1
+                        """,(month,)).fetchone()
+                    if conflict:
+                        raise ValueError("Conflicting overlap. Use explicit replacement bounds after reviewing the source")
+                    month_rows = stage.execute("SELECT count(*) FROM incoming WHERE month=?",(month,)).fetchone()[0]
+                    duplicates += month_rows-added
+                    inserted += added
+                    if not added and not replace_range:
+                        continue
+                    ordered = stage.execute("SELECT agg,price,qty,first,last,ts,maker FROM merged ORDER BY ts,agg")
+                    filename = f"parts/{uuid4().hex}.parquet"
+                    target = root/filename
+                    target.parent.mkdir(exist_ok=True)
+                    count = 0
+                    first_ms = last_ms = previous_id = None
+                    generated.append(target)
+                    with pq.ParquetWriter(target,LOCAL_SCHEMA,compression="zstd") as writer:
+                        while rows := ordered.fetchmany(BATCH_SIZE):
+                            for row in rows:
+                                if previous_id is not None and row[0] <= previous_id:
+                                    raise ValueError("Trade IDs or timestamps overlap existing data in another order")
+                                gaps += int(previous_id is not None and row[0] != previous_id+1)
+                                previous_id = row[0]
+                            first_ms = rows[0][5] if first_ms is None else first_ms
+                            last_ms = rows[-1][5]
+                            writer.write_table(pa.Table.from_pylist([dict(zip(COLUMNS,(*r[:6],bool(r[6])))) for r in rows],schema=LOCAL_SCHEMA))
+                            count += len(rows)
+                    # Check the neighboring monthly files without scanning their payload.
+                    earlier=[p for p in parts if p["month"]<month]
+                    later=[p for p in parts if p["month"]>month]
+                    for neighbor,before in ((earlier[-1] if earlier else None,True),
+                                            (later[0] if later else None,False)):
+                        if neighbor:
+                            with pq.ParquetFile(root/neighbor["path"]) as nf:
+                                group=nf.num_row_groups-1 if before else 0
+                                edge=nf.read_row_group(group,columns=["agg_trade_id","timestamp"]).to_pydict()
+                            boundary=edge["agg_trade_id"][-1 if before else 0]
+                            current=stage.execute("SELECT agg FROM merged ORDER BY ts,agg "+("ASC" if before else "DESC")+" LIMIT 1").fetchone()[0]
+                            if (before and boundary>=current) or (not before and boundary<=current):
+                                raise ValueError("Trade ID overlap across months. Review declared source segment")
+                            gaps+=int(abs(boundary-current)!=1)
+                    with target.open("r+b") as handle:
+                        part_digest = sha256()
+                        while block := handle.read(1024*1024):
+                            part_digest.update(block)
+                        os.fsync(handle.fileno())
+                    if pq.read_metadata(target).num_rows != count:
+                        raise ValueError("Monthly part row count mismatch")
+                    changed.append((key,month,filename,part_digest.hexdigest(),first_ms,last_ms,count,run))
+                # All file publication precedes a single catalog commit.
+                summary = dict(status="committed",read=read,inserted=inserted,exact_duplicates=duplicates,
+                               replaced=removed,months=[row[1] for row in changed],gap_candidates=gaps)
+                for row in changed:
+                    db.execute("INSERT OR REPLACE INTO partitions VALUES (?,?,?,?,?,?,?,?)",row)
+                db.execute("UPDATE imports SET status='COMMITTED',fingerprint=?,summary=? WHERE id=?",
+                           (digest+json.dumps(replace_range),json.dumps(summary),run))
+                db.commit()
+                return summary
+        except BaseException as error:
+            db.rollback()
+            db.execute("UPDATE imports SET status='FAILED',summary=? WHERE id=?",
+                       (json.dumps({"error":type(error).__name__}),run))
+            db.commit()
+            for target in generated:
+                target.unlink(missing_ok=True)
+            raise
+
+
+def local_window_parts(parts, start, end):
+    selected=[p for p in parts if p["last"]>=start and p["first"]<end]
+    left=[p for p in parts if p["last"]<start]
+    right=[p for p in parts if p["first"]>=end]
+    return sorted(([left[-1]] if left else [])+selected+([right[0]] if right else []),
+                  key=lambda p:p["month"])
+
+
+def local_snapshot(root, parts, start, end, output):
+    import pyarrow.compute as pc
+    from tempfile import TemporaryDirectory
+    from model_development.research_storage import replace_file
+    from utils.export_dataset import SCHEMA
+
+    output=physical_path(output)
+    if output.exists() or output.suffix != ".parquet":
+        raise ValueError("Snapshot requires a new Parquet output")
+    if not start < end or not parts:
+        raise ValueError("Snapshot requires data and an increasing time range")
+    # Consult only the boundary row groups to preserve initial state and the replay cutoff.
+    previous_stamp=following_stamp=None
+    for part in parts:
+        with pq.ParquetFile(physical_path(Path(root)/part["path"])) as file:
+            column=file.schema_arrow.get_field_index("timestamp")
+            left=right=None
+            for n in range(file.num_row_groups):
+                stats=file.metadata.row_group(n).column(column).statistics
+                if stats.min<=start:
+                    left=n
+                if right is None and stats.max>=end:
+                    right=n
+            for n in {left,right}-{None}:
+                stamps=file.read_row_group(n,columns=["timestamp"])["timestamp"].to_pylist()
+                before=[t for t in stamps if t<=start]
+                after=[t for t in stamps if t>=end]
+                if before:
+                    previous_stamp=max(previous_stamp if previous_stamp is not None else before[-1],before[-1])
+                if after:
+                    following_stamp=min(following_stamp if following_stamp is not None else after[0],after[0])
+    if previous_stamp is None:
+        raise ValueError("Data belum mencapai awal warm-up yang diperlukan.")
+    start=previous_stamp
+    end=following_stamp+1 if following_stamp is not None else end
+    count=0
+    previous_id=None
+    previous_time=None
+    with TemporaryDirectory(dir=output.parent,prefix=".snapshot-") as tmp:
+        pending=Path(tmp)/"snapshot.parquet"
+        with pq.ParquetWriter(pending,SCHEMA,compression="zstd") as writer:
+            for part in parts:
+                for batch in part_batches(root,part,start,end):
+                    table=pa.Table.from_batches([batch])
+                    table=table.filter(pc.and_(pc.greater_equal(table["timestamp"],start),pc.less(table["timestamp"],end)))
+                    if not len(table):
+                        continue
+                    values=table.to_pydict()
+                    for ident,stamp in zip(values["agg_trade_id"],values["timestamp"]):
+                        if previous_id is not None and (ident != previous_id+1 or stamp < previous_time):
+                            raise ValueError("Gap or conflicting order in selected monthly data")
+                        previous_id,previous_time=ident,stamp
+                    table=table.cast(SCHEMA)
+                    for field in ("price","qty"):
+                        if not pc.all(pc.and_(pc.is_finite(table[field]),pc.greater(table[field],0))).as_py():
+                            raise ValueError("Selected numeric values cannot fit the research float64 schema")
+                    writer.write_table(table)
+                    count+=len(table)
+        if not count:
+            raise ValueError("No trades in selected window")
+        replace_file(pending,output)
+    return {"rows":count}
+
+
+
 def utc_ms(text):
     try:
         value = datetime.fromisoformat(text.replace("Z", "+00:00"))
@@ -524,6 +846,21 @@ def parser():
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="action", required=True)
     commands.add_parser("init", help="Initialize the isolated pilot schema")
+    commands.add_parser("local-list", help="List monthly assets from the SQLite catalog")
+    remove = commands.add_parser("local-remove", help="Retire a month from the active catalog, retaining pinned files")
+    for name in ("venue","product","symbol","segment","month"):
+        remove.add_argument("--"+name,required=True)
+    local = commands.add_parser("local-import", help="Import into monthly Parquet with a SQLite catalog")
+    local.add_argument("--input",type=Path,required=True)
+    for name in ("venue","product","symbol","segment"):
+        local.add_argument("--"+name,required=True)
+    local.add_argument("--unit",choices=FACTORS,required=True)
+    local.add_argument("--from",dest="start",type=utc_ms)
+    local.add_argument("--to",dest="end",type=utc_ms)
+    local.add_argument("--replace",action="store_true")
+    local.add_argument("--row-groups",type=int,nargs=2)
+    local.add_argument("--skip",type=int,default=0)
+    local.add_argument("--limit",type=int)
     for action in ("inspect", "ingest", "bounds", "coverage", "snapshot"):
         command = commands.add_parser(action)
         command.add_argument("--venue", required=True)
@@ -554,6 +891,17 @@ def parser():
 
 
 def run(args):
+    if args.action == "local-list":
+        return local_assets(local_root())
+    if args.action == "local-remove":
+        return local_remove(local_root(),(args.venue,args.product,args.symbol),args.segment,args.month)
+    if args.action == "local-import":
+        selection=Selection(args.unit,tuple(args.row_groups) if args.row_groups else None,
+                            args.skip,args.limit,args.start,args.end)
+        if args.replace and (args.start is None or args.end is None):
+            raise ValueError("--replace requires explicit UTC --from and --to")
+        return local_import(local_root(),args.input,(args.venue,args.product,args.symbol),args.segment,selection,
+                            replace_range=(args.start,args.end) if args.replace else None)
     if args.action == "init":
         with connect() as db, db.transaction():
             db.execute(DDL)

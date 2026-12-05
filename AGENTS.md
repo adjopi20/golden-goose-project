@@ -1,12 +1,13 @@
 ## Research data migration scope — 2026-12-05
 
-The owner approved Bagian 1 audit/design, Bagian 2 isolated local PostgreSQL, and
-a Burst Breakout 1H Streamlit pilot using BTCUSDC dataset v2. Read
-docs/design/multi-session-workflow.md section 14 and HANDOFF before continuing.
-Use utils/dataset_store.py for explicit CSV/Parquet pilot imports and versioned snapshots.
-Keep source files read-only. The GUI worker pins the version and passes a snapshot
-to the existing readers. Full raw migration, wider imports, market-data repair,
-and production integration need separate approval and measured capacity.
+The owner approved replacing the default research pilot with SQLite catalog and
+monthly Parquet parts. Read docs/design/multi-session-workflow.md section 14.
+Use utils/dataset_store.py local-import/local-list/local-remove for manual CSV/Parquet
+ingestion and catalog administration. Monthly files contain seven trade fields.
+Corrections require explicit UTC replacement bounds. Preserve pinned old parts.
+Burst Breakout 1H GUI can select monthly assets, pin parts and create snapshots for
+existing runners. Full asset migration and production integration remain separate.
+Keep source archives read-only. PostgreSQL remains an explicitly selected historical pilot.
 BTCUSDC is owner-declared Binance USD-M Futures; verify upstream source separately.
 
 ## Dataset exporter boundary — 2026-12-05

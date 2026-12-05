@@ -964,3 +964,40 @@ Uji pemulihan sintetis melalui pg_dump dan pg_restore menyamakan jumlah dan hash
 klaim setelah restore ke volume terpisah dan restart. Dua snapshot sintetis
 cocok nilai dan urutan sumber. Runner Phase 2 menghasilkan ledger eksekusi dan
 metrik identik untuk 8 kombinasi dan 8 transaksi tertutup.
+
+### Katalog SQLite dan Parquet bulanan — disetujui 2026-12-05
+
+Pemilik menyetujui penyimpanan lokal yang memproses CSV bulanan secara manual.
+utils/dataset_store.py tetap CLI tunggal. local-import menerima CSV/Parquet,
+mempertahankan tujuh field aggTrades, dan menerbitkan hanya bulan terdampak.
+PyArrow membaca partisi yang mencakup periode serta warm-up. UI Burst 1H memilih
+aset dari katalog dan menampilkan cakupan UTC. Backend PostgreSQL adalah pilot
+historis yang masih dapat dipilih secara eksplisit.
+
+Default root storage/datasets, dapat diganti melalui GG_DATASET_ROOT.
+Dua tabel SQLite menyimpan imports (market, sumber/seleksi, fingerprint, status,
+ringkasan) dan partitions (market/segmen, bulan, file aktif, hash, rentang,
+jumlah baris, import). Indeks trade hanya sementara selama impor.
+price/qty disimpan sebagai teks desimal terkompresi Zstd agar presisi sumber
+tetap tersedia. Reader membuat snapshot float64 sesuai kontrak research existing.
+Timestamp bulanan memakai milidetik. Input submilidetik ditolak secara eksplisit.
+
+Satu writer memegang lock. Berkas partisi lengkap diverifikasi dan di-flush
+sebelum pointer katalog di-commit. Impor ulang identik tidak menerbitkan partisi
+baru. Konflik ditolak dengan katalog lama tetap aktif. Koreksi memakai --replace
+beserta --from/--to UTC yang eksplisit. Koreksi hanya menghapus klaim lama dalam
+rentang itu dari partisi pengganti. local-remove melepas satu bulan dari katalog
+aktif. Partisi lama disimpan untuk run yang sudah terikat pada versinya.
+Berkas yang tertinggal akibat crash sebelum commit dapat menjadi orphan dan
+tidak dibaca katalog. Pembersihan berkas lama memerlukan kebijakan retensi terpisah.
+
+Worker mencatat daftar partisi immutable saat antre, menggunakan warm-up strategi,
+memeriksa ID lintas bulan, dan mencatat manifest tersebut pada hasil run.
+Snapshot membaca row-group bertimestamp relevan beserta print di tepi rentang.
+EMA200 mengikuti titik inisialisasi existing dan dapat membutuhkan histori panjang.
+
+Sampel BTCUSDC yang sama menghasilkan Parquet Oktober 1M baris sebesar
+14.161.802 byte dalam 50,43 detik dan November 100k baris sebesar 1.399.172 byte
+dalam 5,17 detik. Katalog 20.480 byte. Ini ukuran hasil aktif, di luar staging,
+arsip sumber, backup dan versi lama. Sampel mencakup 29 Oktober–1 November,
+sehingga kedua partisi ini belum berarti bulan pasar lengkap.

@@ -1034,7 +1034,7 @@ def show_run_status(strategy, mode):
     stage = labels[status]
     if status == "running":
         if job.get("preparing_data"):
-            stage = "Menyiapkan data PostgreSQL"
+            stage = "Menyiapkan data"
         elif active:
             stage = f"Job {active['number']} dari {total} berjalan"
         elif completed >= total:
@@ -1107,19 +1107,28 @@ def sweep_dataset(strategy, mode, cutoff):
     dataset = None
     info = None
     pilot_selected = (strategy == "burst_breakout" and st.selectbox(
-        "Sumber data", ["PostgreSQL (pilot)", "Arsip Parquet"], key=f"{cutoff}-data-source"
-    ) == "PostgreSQL (pilot)")
+        "Sumber data", ["Katalog bulanan", "PostgreSQL (pilot)", "Arsip Parquet"], key=f"{cutoff}-data-source"
+    ) != "Arsip Parquet")
     if pilot_selected:
-        asset = st.selectbox("Aset", [PILOT_SOURCE["symbol"]], index=None, key=f"{cutoff}-asset")
+        monthly=st.session_state[f"{cutoff}-data-source"] == "Katalog bulanan"
+        from utils.dataset_store import local_assets, local_root
+        assets=local_assets(local_root()) if monthly else [PILOT_SOURCE]
+        assets=[a for a in assets if a["venue"]=="binance" and a["product"]=="usd-m"]
+        symbols=[a["symbol"] for a in assets]
+        labels=[a["symbol"] if symbols.count(a["symbol"])==1 else a["symbol"]+" · "+a["segment"]
+                for a in assets]
+        asset = st.selectbox("Aset", labels if monthly else [PILOT_SOURCE["symbol"]],
+                             index=None, key=f"{cutoff}-asset")
         if asset:
-            pilot = PILOT_SOURCE
+            selected=assets[(labels if monthly else [PILOT_SOURCE["symbol"]]).index(asset)]
+            pilot = {k:v for k,v in selected.items() if k not in ("first","last","aggressor_side")}
             st.caption(f"{asset} · Binance USD-M Futures")
             try:
                 info = pilot_metadata(pilot)
                 first_trade, last_trade = pd.to_datetime([info["first"], info["last"]], unit="ms", utc=True)
                 st.caption(f"Data tersedia · {first_trade:%Y-%m-%d %H:%M} sampai {last_trade:%Y-%m-%d %H:%M} UTC")
             except (OSError, ValueError) as error:
-                st.warning(f"Data PostgreSQL belum bisa digunakan. {error}")
+                st.warning(f"Data belum bisa digunakan. {error}")
     else:
         dataset = st.selectbox("Dataset dari storage", list_datasets(), index=None,
                                key=f"{cutoff}-dataset", placeholder="Pilih satu file aggTrades Parquet")

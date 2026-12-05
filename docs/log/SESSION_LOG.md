@@ -344,3 +344,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Existing worker pins market, segment and version at queue time. Snapshot includes warm-up and boundary prints, reuses existing runners, and records source identity in the job and final run receipt.
 - Verified the actual BTCUSDC coverage label via AppTest. PostgreSQL fixture passed version pinning after a conflicting version was published, with equal ledger and metrics against Parquet for both real runners. Docker data-store tests passed.
 - Verified a BTCUSDC v2 snapshot of 898,657 trades for October 31 plus 25 hours of warm-up and boundary prints. No market strategy run. See model_development/README.md; broad migration remains a separate capacity decision.
+
+### 2026-12-05 WIB - Codex - Project System / UI - monthly catalog - selesai
+
+- Approved SQLite catalog plus monthly Parquet. Extended utils/dataset_store.py with local-import/local-list/local-remove. Two persistent SQL tables; seven trade fields in compressed Parquet, source decimals retained as text.
+- Import touches only incoming months, checks overlap/boundary IDs, rejects conflicts, and publishes verified monthly files before one catalog commit. Explicit UTC replacement and month retirement preserve old pinned files. Single writer lock; failed staging leaves active data intact.
+- Existing Burst 1H GUI lists catalog assets and UTC coverage. Worker pins files at queue time, creates the strategy window including cross-month warm-up/boundary prints, and reuses Observe/Backtest.
+- Measured same BTCUSDC 1M Parquet + 100k CSV sample: 50.43s/5.17s, 15,560,974 bytes active Parquet plus 20,480-byte catalog. Selected October/November samples are partial months. Staging/backup/retention excluded.
+- Verification: 34 focused suite passes, 2 PostgreSQL-only skips; 7 affected tests passed after final retry guard. Synthetic real-runner ledger/metrics match across March/April and after queued corrections. Actual catalog AppTest and 898,657-row BTCUSDC window snapshot verified.
+- Full asset migration, submillisecond storage and old-file retention cleanup remain pending. No archive removal, market strategy study or production action. Source-only main publication follows.
