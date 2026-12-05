@@ -337,3 +337,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verified 34 Windows tests and 6 Docker tests (four reader tests overlap), rollback/retry/conflict/snapshot included. Synthetic restore/restart row counts and digest matched. Two source/snapshot tables and Phase 2 execution ledger/metrics matched for 8 synthetic combinations and 8 closed trades.
 - 1,000 overlapping ID checks used index scans. DB measured 349 MiB excluding peak WAL/staging/image/backup and source files. RAM headroom fell to 539 MiB. Defer 10M comparison and full migration until resources and storage choice are reviewed.
 - Local pilot is healthy. App integration and real-data gap repair are later decisions. No production change or real-market backtest. See migration design section 14 and HANDOFF.
+
+### 2026-12-05 WIB - Codex - UI / Project System - PostgreSQL asset picker - selesai
+
+- Approved first integration: BTCUSDC v2 on Burst Breakout 1H Observe/Backtest. Streamlit shows observed coverage and selects the asset, with an explicit Parquet archive option.
+- Existing worker pins market, segment and version at queue time. Snapshot includes warm-up and boundary prints, reuses existing runners, and records source identity in the job and final run receipt.
+- Verified the actual BTCUSDC coverage label via AppTest. PostgreSQL fixture passed version pinning after a conflicting version was published, with equal ledger and metrics against Parquet for both real runners. Docker data-store tests passed.
+- Verified a BTCUSDC v2 snapshot of 898,657 trades for October 31 plus 25 hours of warm-up and boundary prints. No market strategy run. See model_development/README.md; broad migration remains a separate capacity decision.

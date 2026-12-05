@@ -29,7 +29,7 @@ from model_development.research_plan import (
 from model_development.research_run import (
     JOBS, SWEEP_STRATEGIES, VP_RUNS, VOLUME_PROFILE, VWAP, RunBusy, dataset_info, dataset_path,
     is_v31_replay, job_output, launch_run, list_datasets, make_grid, read_json, recent_jobs, run_status,
-    runner_args, validate_launch,
+    PILOT_SOURCE, pilot_info, runner_args, validate_launch,
 )
 from model_development.research_results import (
     ADD_METRICS, BACKTEST_METRICS, METRICS, MODELS, OBSERVE_METRICS, TAIL_METRICS, capital_add_records,
@@ -1033,7 +1033,9 @@ def show_run_status(strategy, mode):
               "complete": "Selesai", "failed": "Gagal", "interrupted": "Terputus"}
     stage = labels[status]
     if status == "running":
-        if active:
+        if job.get("preparing_data"):
+            stage = "Menyiapkan data PostgreSQL"
+        elif active:
             stage = f"Job {active['number']} dari {total} berjalan"
         elif completed >= total:
             stage = "Finalisasi hasil"
@@ -1094,11 +1096,33 @@ def sweep_pills(scope, name, label, options, default, *, format_func=str, disabl
                     selection_mode="multi", key=f"{scope}-{name}") or []
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def pilot_metadata(source):
+    return pilot_info(source)
+
+
 def sweep_dataset(strategy, mode, cutoff):
     observe = mode == "Observe"
-    dataset = st.selectbox("Dataset dari storage", list_datasets(), index=None,
-                           key=f"{cutoff}-dataset", placeholder="Pilih satu file aggTrades Parquet")
+    pilot = None
+    dataset = None
     info = None
+    pilot_selected = (strategy == "burst_breakout" and st.selectbox(
+        "Sumber data", ["PostgreSQL (pilot)", "Arsip Parquet"], key=f"{cutoff}-data-source"
+    ) == "PostgreSQL (pilot)")
+    if pilot_selected:
+        asset = st.selectbox("Aset", [PILOT_SOURCE["symbol"]], index=None, key=f"{cutoff}-asset")
+        if asset:
+            pilot = PILOT_SOURCE
+            st.caption(f"{asset} · Binance USD-M Futures")
+            try:
+                info = pilot_metadata(pilot)
+                first_trade, last_trade = pd.to_datetime([info["first"], info["last"]], unit="ms", utc=True)
+                st.caption(f"Data tersedia · {first_trade:%Y-%m-%d %H:%M} sampai {last_trade:%Y-%m-%d %H:%M} UTC")
+            except (OSError, ValueError) as error:
+                st.warning(f"Data PostgreSQL belum bisa digunakan. {error}")
+    else:
+        dataset = st.selectbox("Dataset dari storage", list_datasets(), index=None,
+                               key=f"{cutoff}-dataset", placeholder="Pilih satu file aggTrades Parquet")
     if dataset:
         try:
             path = dataset_path(dataset)
@@ -1128,12 +1152,12 @@ def sweep_dataset(strategy, mode, cutoff):
         iteration = identity.text_input("ID iterasi riset", key=f"{cutoff}-iteration")
         inspection = evidence.selectbox("Status inspeksi", ["development", "uninspected", "unknown"],
                                        key=f"{cutoff}-inspection")
-        venue = venue_column.selectbox("Venue sumber", ["binance"], index=None, key=f"{cutoff}-venue")
+        venue = pilot["venue"] if pilot else venue_column.selectbox("Venue sumber", ["binance"], index=None, key=f"{cutoff}-venue")
     fee, gaps = st.columns(2)
     fee_bps = fee.number_input("Fee per sisi (bps)", min_value=0., max_value=9999., value=4.,
                                key=f"{cutoff}-fee",
                                help="Dibebankan pada notional entry dan exit. 4 bps = 0,04% per sisi." if ny else None)
-    id_policy = gaps.selectbox("Kontinuitas ID", ["error"] if ny or strategy == ROLLING_PROFILE or (strategy == VWAP and not observe) else ["error", "record"],
+    id_policy = gaps.selectbox("Kontinuitas ID", ["error"] if pilot or ny or strategy == ROLLING_PROFILE or (strategy == VWAP and not observe) else ["error", "record"],
                               key=f"{cutoff}-ids",
                               format_func=lambda value: (
                                   "Kecualikan sesi terputus" if ny else
@@ -1142,6 +1166,8 @@ def sweep_dataset(strategy, mode, cutoff):
     settings = dict(strategy=strategy, mode=mode, dataset=dataset, first=first.isoformat() if first else None,
                     last=last.isoformat() if last else None, iteration=iteration, inspection=inspection,
                     fee_bps=fee_bps, id_policy=id_policy, venue=venue)
+    if pilot:
+        settings["pilot"] = pilot
     if observe:
         settings["quote_risk"] = st.number_input("Risiko tetap per trade (quote)", min_value=0.01, value=None,
                                                   key=f"{cutoff}-quote-risk",
@@ -1253,7 +1279,7 @@ def finish_sweep(settings, info, choices, required, expand, cutoff, preview=swee
         grid = make_grid(settings, ready)
         st.download_button("Unduh grid" if strategy == VOLUME_PROFILE else "Unduh grid CLI",
                            json.dumps(grid, indent=2), filename, "application/json")
-        if not reason and strategy != VOLUME_PROFILE:
+        if not reason and strategy != VOLUME_PROFILE and not settings.get("pilot"):
             module, args = runner_args(settings, info, Path(filename), job_output({"settings": settings, "id": "GANTI_RUN_ID"}))
             with st.popover("Command CLI alternatif"):
                 st.caption("Ganti RUN_ID dan sesuaikan path grid, lalu jalankan dari root repo.")

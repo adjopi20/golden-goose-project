@@ -261,7 +261,7 @@
       "rm_preset", "position_sizing", "direction", "daily_entry_profile"
     ],
     "pending": [],
-    "notes": "Katalog v1 disusun 2026-11-26 dari variation standard v1 dan research_plan.py. Nilai runner_key harus disinkronkan ulang oleh sesi model-dev bila runner planner (research_plan.py) berubah.",
-    "last_sync": "2026-11-26"
+    "notes": "Katalog v1 disusun 2026-11-26 dari variation standard v1 dan research_plan.py. Pemilih data Burst Breakout 1H mendukung pilot PostgreSQL BTCUSDC v2 untuk Observe dan Backtest. Nilai runner_key harus disinkronkan ulang oleh sesi model-dev bila runner planner (research_plan.py) berubah.",
+    "last_sync": "2026-12-05"
   }
 }

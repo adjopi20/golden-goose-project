@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import gettempdir
 import traceback
 from uuid import uuid4
 
@@ -40,11 +41,68 @@ VP_REPLAY_FILES = ("config_snapshot.json", "sessions.csv", "trades.parquet", "su
 JOBS = ROOT / "tmp" / "research_gui"
 CACHE = ROOT / "tmp" / "cache" / "observe"
 ACTIVE_STATES = {"queued", "running"}
+PILOT_SOURCE = dict(venue="binance", product="usd-m", symbol="BTCUSDC",
+                    segment="oct-nov-2026-sequence", version=2)
 
 
-def dataset_path(dataset):
-    path = physical_path(STORAGE / dataset).resolve()
-    if not path.is_relative_to(STORAGE.resolve()) or not path.is_file():
+def pilot_cli(action, source, *args, directory=None):
+    env = os.environ.copy()
+    if not env.get("GG_RESEARCH_PILOT_PASSWORD"):
+        password_file = Path(gettempdir()) / "golden-goose-research-pilot.password"
+        try:
+            env["GG_RESEARCH_PILOT_PASSWORD"] = password_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            raise ValueError("Atur kata sandi Docker pilot PostgreSQL untuk membuka sumber ini.") from None
+    mount = ["--volume", f"{physical_path(directory)}:/out"] if directory is not None else []
+    identity = [part for key in ("venue", "product", "symbol", "segment", "version")
+                for part in (f"--{key}", str(source[key]))]
+    command = ["docker", "--context", "desktop-linux", "compose", "-f",
+               "model_development/research-pilot.compose.yaml", "run", "--rm", "--no-deps", "-T",
+               *mount, "cli", action, *identity, *args]
+    try:
+        result = subprocess.run(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                timeout=20 if action == "bounds" else 300, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError("PostgreSQL pilot tidak dapat diakses lewat Docker Desktop.") from None
+    if result.returncode:
+        prefix = "Dataset pilot failed: "
+        detail = next((line[len(prefix):] for line in result.stderr.splitlines() if line.startswith(prefix)), None)
+        raise ValueError(detail or "Periksa koneksi dan status PostgreSQL pilot di Docker Desktop.")
+    return json.loads(result.stdout)
+
+
+def pilot_info(source):
+    symbol = source["symbol"]
+    return {**pilot_cli("bounds", source), "instrument": symbol, "quote": symbol[-4:]}
+
+
+def burst_warmup_hours(start_ms, cases):
+    hour = 3_600_000
+    return max(max(case["lookback_hours"] + 1, (start_ms - vwap_history_start(
+        start_ms, case.get("slope_filter", "off"), case.get("price_position_filter", "off"))) // hour)
+        for case in cases)
+
+
+def pilot_window(settings, cases, info):
+    first = date.fromisoformat(settings["first"])
+    last = date.fromisoformat(settings["last"])
+    start = (first - date(1970, 1, 1)).days * 86_400_000
+    end = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
+    hour = 3_600_000
+    lower = start - burst_warmup_hours(start, cases) * hour
+    for case in cases:
+        if case.get("slope_filter") == "ema200":
+            lower = info["first"]
+        if case.get("position_exit") == "hourly-atr":
+            lower = min(lower, max(info["first"], start - 30 * 24 * hour))
+    return [lower, end]
+
+
+def dataset_path(dataset, *, root=None):
+    root = STORAGE if root is None else root
+    path = physical_path(root / dataset).resolve()
+    if not path.is_relative_to(root.resolve()) or not path.is_file():
         raise ValueError("Pilih file aggTrades yang ada di storage.")
     return path
 
@@ -63,8 +121,8 @@ def list_datasets():
     return datasets
 
 
-def dataset_info(dataset):
-    path = dataset_path(dataset)
+def dataset_info(dataset, *, root=None):
+    path = dataset_path(dataset, root=root)
     instrument = infer_instrument([path])
     if not instrument.endswith(("USDT", "USDC")) or len(instrument) <= 4:
         raise ValueError("Dataset harus menyatakan pair USDT atau USDC pada nama file.")
@@ -159,11 +217,13 @@ def validate_launch(settings, cases, info):
                     and not settings.get("vwap_segment_source")):
                 raise ValueError("Aktifkan segmentasi untuk Observe raw-print dengan kebijakan Record.")
     else:
-        warmup_hours = max(case["lookback_hours"] for case in cases) + 1
-        for case in cases:
-            vwap_start = vwap_history_start(start_ms, case.get("slope_filter", "off"),
-                                             case.get("price_position_filter", "off"))
-            warmup_hours = max(warmup_hours, (start_ms - vwap_start) // 3_600_000)
+        if settings.get("pilot") and (settings["id_policy"] != "error" or any(
+            case.get("mode") != "profile_burst" or case.get("profile_timeframe", "1h") != "1h" for case in cases
+        )):
+            raise ValueError("Pilot PostgreSQL mendukung Burst Breakout 1H dengan ID kontinu.")
+        warmup_hours = burst_warmup_hours(start_ms, cases)
+        if settings.get("pilot") and any(case.get("position_exit") == "hourly-atr" for case in cases):
+            warmup_hours = max(warmup_hours, 15)
         if info["first"] > start_ms - warmup_hours * 3_600_000 or info["last"] < end_ms - 60_000:
             raise ValueError(f"Periode dan warm-up {warmup_hours} jam harus tercakup di dataset.")
     needs_aggressor = any(
@@ -514,6 +574,9 @@ def launch_run(settings, cases):
     python = physical_path(ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
     if not python.is_file():
         raise ValueError("Buat .venv checkout ini dan instal requirements.txt sebelum Run.")
+    pilot = settings.get("pilot")
+    if pilot and (settings.get("strategy") != "burst_breakout" or pilot != PILOT_SOURCE):
+        raise ValueError("Sumber PostgreSQL harus memakai konfigurasi pilot Burst Breakout.")
     if is_v31_replay(settings):
         from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import scenarios
 
@@ -525,9 +588,10 @@ def launch_run(settings, cases):
         resolved_grid = {"strategy": VOLUME_PROFILE, "scenarios": cases}
         total = len(cases) * len(VP_PAIRS)
     else:
-        info = dataset_info(settings["dataset"])
+        info = pilot_info(pilot) if pilot else dataset_info(settings["dataset"])
         validate_launch(settings, cases, info)
-        paths = [Path(info["path"])]
+        snapshot_window = pilot_window(settings, cases, info) if pilot else None
+        paths = [] if pilot else [Path(info["path"])]
         model = model_path(settings)
         instrument = info["instrument"]
         resolved_grid = make_grid(settings, cases)
@@ -545,6 +609,8 @@ def launch_run(settings, cases):
         job = dict(id=run_id, created=created.isoformat(), status="queued", total=total,
                    settings=settings, instrument=instrument, source=source_identity(paths),
                    model_sha=sha256(model.read_bytes()).hexdigest(), grid_sha=sha256(grid_text.encode()).hexdigest())
+        if pilot:
+            job["snapshot_window_ms"] = snapshot_window
         save_job(directory, job)
         env = os.environ.copy()
         env.pop("PYTHONPATH", None)
@@ -589,17 +655,36 @@ def worker(run_id, *, resume=False):
             try:
                 settings = job["settings"]
                 replay = is_v31_replay(settings)
-                if replay:
+                pilot = settings.get("pilot")
+                grid = directory / "grid.json"
+                model = model_path(settings)
+                if (sha256(model.read_bytes()).hexdigest() != job["model_sha"]
+                        or sha256(grid.read_bytes()).hexdigest() != job["grid_sha"]):
+                    raise ValueError("Grid atau strategi berubah sejak Run ditekan.")
+                if pilot:
+                    job["preparing_data"] = True
+                    save_job(directory, job)
+                    first, last = (pd.Timestamp(ms, unit="ms", tz="UTC").isoformat()
+                                   for ms in job["snapshot_window_ms"])
+                    name = f"{pilot['symbol']}-aggTrades-snapshot.parquet"
+                    snapshot = pilot_cli("snapshot", pilot, "--from", first, "--to", last,
+                                         "--include-boundaries", "--output", f"/out/{name}", directory=directory)
+                    path = directory / name
+                    info = dataset_info(path, root=directory)
+                    validate_launch(settings, read_json(grid)["model_cases"], info)
+                    job["source"] = source_identity([path])
+                    job["research_data"] = {**pilot, "requested_window_ms": job["snapshot_window_ms"],
+                                            "first_ms": info["first"], "last_ms": info["last"],
+                                            "rows": snapshot["rows"], "snapshot": job["source"][0]}
+                    job.pop("preparing_data")
+                    save_job(directory, job)
+                elif replay:
                     paths = volume_profile_inputs(settings)
                 else:
                     info = dataset_info(settings["dataset"])
                     paths = [Path(info["path"])]
-                grid = directory / "grid.json"
-                model = model_path(settings)
-                if (source_identity(paths) != job["source"]
-                        or sha256(model.read_bytes()).hexdigest() != job["model_sha"]
-                        or sha256(grid.read_bytes()).hexdigest() != job["grid_sha"]):
-                    raise ValueError("Dataset, grid, atau strategi berubah sejak Run ditekan.")
+                if not pilot and source_identity(paths) != job["source"]:
+                    raise ValueError("Dataset berubah sejak Run ditekan.")
                 output = job_output(job)
                 if replay:
                     run_volume_profile(settings, paths, directory, output)
@@ -619,11 +704,14 @@ def worker(run_id, *, resume=False):
                     if (not receipt or receipt.get("status") != "complete"
                             or not (output / "trades.parquet").is_file()):
                         raise RuntimeError("Runner selesai tanpa status complete pada run.json.")
+                    if pilot:
+                        write_json_atomic(output / "run.json", {**receipt, "research_data": job["research_data"]})
                 job["status"] = "complete"
             except (Exception, SystemExit, KeyboardInterrupt) as error:
                 traceback.print_exc()
                 job.update(status="failed", error=f"{type(error).__name__}: {error}")
             finally:
+                job.pop("preparing_data", None)
                 job["finished_at"] = datetime.now(timezone.utc).isoformat()
                 save_job(directory, job)
     except RunBusy:

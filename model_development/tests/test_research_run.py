@@ -1,6 +1,7 @@
 """Synthetic checks for dispatch and the maintained research runners."""
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -107,6 +108,151 @@ def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, 
         assert receipt["fixed_risk"] == 10.0
     assert (runs / run_id / "trades.parquet").is_file()
 
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkeypatch, mode):
+    import json
+    import os
+    import subprocess
+    from uuid import uuid4
+
+    import pandas as pd
+    import pyarrow.compute as pc
+
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    for name, path in (("STORAGE", storage), ("JOBS", tmp_path/"jobs"), ("RUNS", tmp_path/"runs"),
+                       ("CACHE", tmp_path/"cache")):
+        monkeypatch.setattr(research_run, name, path)
+    start_process = subprocess.Popen
+
+    def dispatch_only(args, **kwargs):
+        if "model_development.research_run" in args:
+            return None
+        return start_process(args, **kwargs)
+
+    monkeypatch.setattr(research_run.subprocess, "Popen", dispatch_only)
+    monkeypatch.setattr(research_run.sys, "argv", list(research_run.sys.argv))
+    source = dict(research_run.PILOT_SOURCE)
+    opened = int(pd.Timestamp("2026-04-01", tz="UTC").timestamp() * 1000)
+    minutes = range(3 * 1440)
+    timestamps = [opened + (i*60+30)*1000 for i in minutes]
+    prices = [100.0 + (i % 20)/10 for i in minutes]
+    qty = [1.0 for i in minutes]
+    for i in range(1500, 1560):
+        prices[i], qty[i] = 100.0 + (i-1500)/5, 5.0
+    prices[1560] = 112.0
+    ids = list(minutes)
+    table = pa.table(dict(timestamp=timestamps, price=prices, qty=qty, agg_trade_id=ids,
+                          first_trade_id=ids, last_trade_id=ids,
+                          is_buyer_maker=[False, True] * (len(ids)//2)))
+    use_sql = os.getenv("GG_PILOT_RUN_GUI_SQL") == "1"
+    if use_sql:
+        source.update(venue="fixture", symbol="SYNTHUSDC"+uuid4().hex[:8].upper()+"USDC", version=1)
+    archive = f"{source['symbol']}-aggTrades-fixture.parquet"
+    pq.write_table(table, storage/archive)
+    actions = []
+    actual_cli = research_run.pilot_cli
+    if use_sql:
+        command = ["docker", "--context", "desktop-linux", "compose", "-f",
+                   "model_development/research-pilot.compose.yaml", "run", "--rm", "--no-deps", "-T",
+                   "--volume", f"{storage}:/fixture:ro", "cli"]
+        identity = [arg for key in ("venue", "product", "symbol", "segment") for arg in (f"--{key}", source[key])]
+
+        def ingest_file(name):
+            args = [*identity, "--input", f"/fixture/{name}", "--unit", "ms"]
+            def call(action, extra):
+                reply = subprocess.check_output([*command, action, *args, *extra], cwd=research_run.ROOT,
+                                                text=True, timeout=45)
+                return json.loads(reply)
+            return call("ingest", ["--expected-sha256", call("inspect", [])["sha256"]])
+
+        assert ingest_file(archive)["dataset_version"] == 1
+        monkeypatch.setattr(research_run, "PILOT_SOURCE", source)
+
+    def snapshot_cli(action, selected, *options, directory=None):
+        actions.append((action, selected["version"]))
+        if use_sql:
+            return actual_cli(action, selected, *options, directory=directory)
+        if action == "bounds":
+            return dict(first=timestamps[0], last=timestamps[-1], version=selected["version"], aggressor_side=True)
+        assert action == "snapshot"
+        start, end = (int(pd.Timestamp(options[options.index(flag)+1]).timestamp()*1000)
+                      for flag in ("--from", "--to"))
+        assert "--include-boundaries" in options
+        previous = max(stamp for stamp in timestamps if stamp <= start)
+        following = min(stamp for stamp in timestamps if stamp >= end)
+        kept = table.filter(pc.and_(pc.greater_equal(table["timestamp"], previous),
+                                    pc.less_equal(table["timestamp"], following)))
+        output = Path(directory) / Path(options[-1]).name
+        pq.write_table(kept, output)
+        return {"rows": kept.num_rows, "dataset_version": selected["version"]}
+
+    monkeypatch.setattr(research_run, "pilot_cli", snapshot_cli)
+    settings = dict(strategy="burst_breakout", mode=mode, dataset=archive, first="2026-04-02",
+                    last="2026-04-02", inspection="development", iteration="fixture", fee_bps=4.0,
+                    id_policy="error", venue="binance", initial_equity=1000.0, risk_pct=1.0,
+                    leverage=5.0, quote_risk=10.0)
+    cases = [dict(mode="profile_burst", profile_timeframe="1h", setup_variant="b", lookback_hours=12,
+                  risk_management="rm-a", risk_exit_hours=24)]
+    with pytest.raises(ValueError, match="warm-up"):
+        research_run.launch_run({**settings, "pilot": source, "first": "2026-04-01"}, cases)
+    actions.clear()
+    pilot_run = research_run.launch_run({**settings, "pilot": source}, cases)
+    if use_sql:
+        # A conflicting newer version in the requested time range must not affect the queued run.
+        conflict = table.slice(1560, 1).set_column(table.schema.get_field_index("price"), "price", pa.array([999.0]))
+        pq.write_table(conflict, storage/"new-conflict.parquet")
+        assert ingest_file("new-conflict.parquet")["dataset_version"] == 2
+    monkeypatch.setattr(research_run, "PILOT_SOURCE", {**source, "version": source["version"] + 1})
+    research_run.worker(pilot_run)
+    archive_run = research_run.launch_run(settings, cases)
+    research_run.worker(archive_run)
+    for label, run_id in (("pilot", pilot_run), ("archive", archive_run)):
+        current = research_run.read_json(research_run.JOBS/run_id/"job.json")
+        assert current["status"] == "complete", current.get("error")
+        result = research_run.job_output(current)
+        receipt = research_run.read_json(result/"run.json")
+        ledger = pq.read_table(result/"trades.parquet")
+        columns = ["entry_timestamp_ms", "exit_timestamp_ms", "entry_price", "exit_price", "quantity",
+                   "fees", "net_pnl", "record_type"]
+        rows = ledger.select(columns).to_pylist()
+        assert any(row["record_type"] == "closed_trade" for row in rows)
+        accounts = receipt["jobs"][0]["metadata"]["accounts"]
+        metrics = [account["metrics"] for account in accounts]
+        if label == "pilot":
+            assert receipt["research_data"]["version"] == source["version"]
+            assert receipt["research_data"]["first_ms"] < current["snapshot_window_ms"][0]
+            assert receipt["research_data"]["last_ms"] >= current["snapshot_window_ms"][1]
+            expected_rows, expected_metrics = rows, metrics
+        else:
+            assert rows == expected_rows
+            assert metrics == expected_metrics
+    assert actions == [("bounds", source["version"]), ("snapshot", source["version"])]
+
+
+def test_pilot_asset_displays_coverage_in_streamlit(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui
+
+    monkeypatch.setattr(research_gui, "pilot_metadata", lambda source: {
+        "first": 1793308467148, "last": 1793560163861, "instrument": source["symbol"],
+    })
+    app = AppTest.from_string("""
+from model_development.research_gui import sweep_dataset
+sweep_dataset("burst_breakout", "Observe", "pilot-ui")
+""").run()
+    assert not app.exception
+    assert app.selectbox(key="pilot-ui-asset").value is None
+    app.selectbox(key="pilot-ui-asset").select("BTCUSDC").run()
+    assert not app.exception
+    assert any("Data tersedia" in item.value and "2026-11-01 19:09 UTC" in item.value
+               for item in app.caption)
+    assert not any(item.label == "Dataset dari storage" for item in app.selectbox)
+    app.selectbox(key="pilot-ui-data-source").select("Arsip Parquet").run()
+    assert not app.exception
+    assert any(item.label == "Dataset dari storage" for item in app.selectbox)
 
 
 def test_v31_raw_and_ledger_replay_share_the_gui_worker(tmp_path, monkeypatch):

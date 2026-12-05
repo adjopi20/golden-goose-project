@@ -40,6 +40,21 @@ Jika port 8501 sudah dipakai GUI proyek, buka tab yang sudah aktif. Launcher
 skill Golden Goose Research juga dapat membuka GUI pada mesin yang memilikinya.
 Polling memuat ulang modul Python ketika source berubah.
 
+Untuk **Burst Breakout 1H**, pilih **PostgreSQL (pilot)** di tab **Dataset dan
+periode**. Aset pilot BTCUSDC berasal dari Binance USD-M Futures. Label **Data
+tersedia** menampilkan waktu transaksi pertama dan terakhir pada versi v2
+dalam UTC. Isi periode riset seperti biasa. Worker memakai versi ketika Run
+ditekan, mengambil window yang diperlukan termasuk warm-up, dan menyimpan
+identitas snapshot di `research_data` pada receipt run. Gap atau konflik pada
+window menghentikan persiapan data dan tampil sebagai kegagalan job.
+Gunakan **Arsip Parquet** untuk memilih sumber file.
+
+Pilot membutuhkan Docker Desktop dan service lokal yang disiapkan lewat
+[panduan PostgreSQL](../docs/design/multi-session-workflow.md#menjalankan-pilot-postgresql-dari-checkout-lokal).
+Rebuild image CLI setelah mengubah kode dataset store. GUI menggunakan
+`GG_RESEARCH_PILOT_PASSWORD` atau berkas kata sandi pilot lokal yang disebut
+dalam panduan.
+
 Histori dan data pasar disimpan di luar Git. Salin arsip aggTrades ke storage/
 dan histori yang dibutuhkan ke folder runs/ strategi untuk meneruskan riset
 yang sama di laptop lain.
@@ -125,11 +140,11 @@ exhaustion pada cadence terpilih saat entry diputuskan. Capital addition di Back
 harga melewati level itu dan menunggu print retracement yang melewati limit.
 SL, Max Hold, dan partial diproses sebelum add. Centang Off bersama varian aktif
 untuk menyertakan baseline.
-Di tab **Dataset dan periode**, pilih satu Parquet aggTrades dari `storage/`,
-lalu isi venue sumber, periode, ID iterasi, biaya dan risiko sesuai mode. Dataset
-yang terlihat memakai pasangan USDT atau USDC. Cakupan dan warm-up diperiksa dari
-metadata Parquet. Pratinjau harus valid sebelum **Run** aktif. Tooltip tiap opsi
-menjelaskan definisi dan batas runner. Grid tetap dapat diunduh untuk CLI.
+Di tab **Dataset dan periode**, pilih aset pada sumber **PostgreSQL (pilot)**
+atau pilih satu Parquet aggTrades USDT/USDC dari `storage/` pada sumber
+**Arsip Parquet**. Sumber PostgreSQL mengisi venue otomatis. Isi periode,
+ID iterasi, biaya, dan risiko sesuai mode. Aplikasi memeriksa cakupan dan
+warm-up sebelum **Run** aktif. Grid dapat diunduh untuk CLI.
 
 Hanya satu batch GUI aktif sekaligus. Worker menggunakan environment riset
 `.venv` bila tersedia dan terus berjalan saat browser ditutup. Status, grid, dan

@@ -64,11 +64,13 @@ is inaccessible. See model_development/README.md for the launch procedure.
 
 Bagian 1 audit/design is complete. The isolated Bagian 2 PostgreSQL pilot is
 healthy on local Docker Desktop. BTCUSDC dataset v2 has 1.1M rows from adjacent
-Parquet and CSV slices. See
-[the pilot runbook and results](docs/design/multi-session-workflow.md#menjalankan-pilot-postgresql-dari-checkout-lokal).
-BTCUSDC is Binance USD-M Futures by owner declaration. Upstream archive checksums
-remain separate. The 10M-scale test and peak disk accounting remain pending.
-Full raw migration and app/reader cutover require a separate decision.
+Parquet and CSV slices. Burst Breakout 1H now offers a PostgreSQL asset picker
+and coverage label. The GUI worker pins v2 and supplies the existing Observe and
+Backtest runners with a snapshot. See the [GUI pilot guide](model_development/README.md)
+and [database runbook](docs/design/multi-session-workflow.md#menjalankan-pilot-postgresql-dari-checkout-lokal).
+BTCUSDC is Binance USD-M Futures by owner declaration. Upstream archive checksums,
+the 10M-scale test, and peak disk accounting remain pending. Full raw migration
+and wider UI rollout require a separate decision.
 
 ## 0. Mulai atau lanjutkan sesi
 

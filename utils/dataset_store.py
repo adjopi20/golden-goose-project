@@ -392,6 +392,20 @@ def resolve_version(db, identity, version):
     return market, version
 
 
+def bounds(db, market, version, segment):
+    keys = (market, segment, version)
+    first, last = db.execute("""
+        SELECT
+          (SELECT ts_ms FROM trade_claim WHERE (market_id,segment)=(%s,%s) AND version<=%s
+           ORDER BY ts_ms LIMIT 1),
+          (SELECT ts_ms FROM trade_claim WHERE (market_id,segment)=(%s,%s) AND version<=%s
+           ORDER BY ts_ms DESC LIMIT 1)
+        """, (*keys, *keys)).fetchone()
+    if first is None:
+        raise ValueError("No trades for the requested market, version and segment")
+    return {"first": first, "last": last, "version": version, "aggressor_side": True}
+
+
 def coverage(db, market, version, segment, start, end):
     # Include boundary neighbors, without walking unrelated date ranges.
     keys = (market, segment, version)
@@ -430,14 +444,38 @@ def coverage(db, market, version, segment, start, end):
             ], "basis": "Observed ID sequence within the selected segment and neighbors"}
 
 
-def snapshot(db, market, version, segment, start, end, output):
+def snapshot(db, market, version, segment, start, end, output, *, include_boundaries=False):
     from tempfile import TemporaryDirectory
     from model_development.research_storage import replace_file
     from utils.export_dataset import SCHEMA
 
+    # Validate the requested interval and its neighbors before exporting the boundary prints.
     check = coverage(db, market, version, segment, start, end)
-    if not check["rows"] or check["issues"] or check["transitions"]:
+    if not check["rows"]:
         raise ValueError("Snapshot needs a nonempty interval with a continuous, conflict-free observed sequence")
+    if check["issues"] or any(item["kind"] == "identity_or_order" for item in check["transitions"]):
+        raise ValueError("Snapshot needs a conflict-free interval with consistent trade ID and timestamp order")
+    if check["transitions"]:
+        raise ValueError("Snapshot rejected: gap kandidat pada ID transaksi di sekitar rentang yang diminta")
+    expected_rows = check["rows"]
+    if include_boundaries:
+        keys = (market, segment, version)
+        previous_ms, following_ms = db.execute("""
+            SELECT
+              (SELECT ts_ms FROM trade_claim WHERE (market_id,segment)=(%s,%s) AND version<=%s AND ts_ms<=%s
+               ORDER BY ts_ms DESC LIMIT 1),
+              (SELECT ts_ms FROM trade_claim WHERE (market_id,segment)=(%s,%s) AND version<=%s AND ts_ms>=%s
+               ORDER BY ts_ms LIMIT 1)
+            """, (*keys, start, *keys, end)).fetchone()
+        if previous_ms is None:
+            raise ValueError("Data belum mencapai awal warm-up yang diperlukan.")
+        # The first print past the end preserves the runner's replay cutoff on the source archive.
+        start = previous_ms
+        end = following_ms + 1 if following_ms is not None else end
+        expected_rows = db.execute("""
+            SELECT count(*) FROM trade_claim WHERE (market_id,segment)=(%s,%s)
+            AND version<=%s AND ts_ms>=%s AND ts_ms<%s
+            """, (*keys, start, end)).fetchone()[0]
     output = physical_path(output)
     if output.suffix.lower() != ".parquet" or output.exists():
         raise ValueError("Snapshot requires a new .parquet output path")
@@ -465,7 +503,7 @@ def snapshot(db, market, version, segment, start, end, output):
                             normalized.append(dict(zip(COLUMNS, (agg, *numeric, first, last, ms, maker))))
                         writer.write_table(pa.Table.from_pylist(normalized, schema=SCHEMA))
                         count += len(rows)
-        if count != check["rows"] or pq.read_metadata(pending).num_rows != count:
+        if count != expected_rows or pq.read_metadata(pending).num_rows != count:
             raise ValueError("Snapshot row count mismatch")
         replace_file(pending, output)
     return {"output": str(output), "rows": count, "dataset_version": version, "segment": segment}
@@ -486,7 +524,7 @@ def parser():
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="action", required=True)
     commands.add_parser("init", help="Initialize the isolated pilot schema")
-    for action in ("inspect", "ingest", "coverage", "snapshot"):
+    for action in ("inspect", "ingest", "bounds", "coverage", "snapshot"):
         command = commands.add_parser(action)
         command.add_argument("--venue", required=True)
         command.add_argument("--product", required=True)
@@ -494,8 +532,9 @@ def parser():
         command.add_argument("--segment", required=action != "inspect",
                              help="Explicit source ID segment declared by the operator")
         is_source = action in ("inspect", "ingest")
-        command.add_argument("--from", dest="start", type=utc_ms, required=not is_source)
-        command.add_argument("--to", dest="end", type=utc_ms, required=not is_source)
+        if action != "bounds":
+            command.add_argument("--from", dest="start", type=utc_ms, required=not is_source)
+            command.add_argument("--to", dest="end", type=utc_ms, required=not is_source)
         if is_source:
             command.add_argument("--input", type=Path, required=True)
             command.add_argument("--unit", required=True, choices=FACTORS)
@@ -506,9 +545,11 @@ def parser():
                 command.add_argument("--expected-sha256", required=True,
                                      help="SHA-256 from inspect of the exact slice")
         else:
-            command.add_argument("--version", type=int, required=action == "snapshot")
+            command.add_argument("--version", type=int, required=action in ("bounds", "snapshot"))
         if action == "snapshot":
             command.add_argument("--output", type=Path, required=True)
+            command.add_argument("--include-boundaries", action="store_true",
+                                 help="Include trades at the nearest timestamp on each side of the window")
     return root
 
 
@@ -528,13 +569,16 @@ def run(args):
             return {**stream(path, selection), "market": identity, "segment": args.segment}
         with connect() as db:
             return ingest(db, path, identity, args.segment, selection, expected=args.expected_sha256, progress=True)
-    if args.start >= args.end:
+    if args.action != "bounds" and args.start >= args.end:
         raise ValueError("Coverage requires an increasing half-open time range")
     with connect() as db:
         market, version = resolve_version(db, identity, args.version)
+        if args.action == "bounds":
+            return bounds(db, market, version, args.segment)
         if args.action == "coverage":
             return coverage(db, market, version, args.segment, args.start, args.end)
-        return snapshot(db, market, version, args.segment, args.start, args.end, args.output)
+        return snapshot(db, market, version, args.segment, args.start, args.end, args.output,
+                        include_boundaries=args.include_boundaries)
 
 
 def main():

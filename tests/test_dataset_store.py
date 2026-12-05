@@ -11,7 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from utils.dataset_store import (
-    DDL, Selection, connect, coverage, ingest, resolve_version, snapshot, stream, trades,
+    DDL, Selection, bounds, connect, coverage, ingest, resolve_version, snapshot, stream, trades,
 )
 from utils.export_dataset import COLUMNS, SCHEMA
 
@@ -143,8 +143,19 @@ class PostgreSQL(unittest.TestCase):
             self.assertEqual((result["inserted"],result["exact_duplicates"],result["conflicting_ids"]), (2,1,1))
             market,v = resolve_version(db,identity,None)
             self.assertEqual(coverage(db,market,v,"seg",T,T+10)["rows"],4)
-            snapshot(db,market,1,"seg",T,T+10,p/"old.parquet")
-            self.assertTrue(pq.read_table(p/"old.parquet").equals(pq.read_table(parquet)))
+            self.assertEqual(bounds(db, market, 1, "seg"),
+                             {"first": T, "last": T+1, "version": 1, "aggressor_side": True})
+            snapshot(db,market,1,"seg",T+1,T+10,p/"old.parquet")
+            self.assertEqual(pq.read_table(p/"old.parquet").num_rows, 1)
+            snapshot(db,market,1,"seg",T,T+10,p/"full.parquet")
+            self.assertTrue(pq.read_table(p/"full.parquet").equals(pq.read_table(parquet)))
+            with self.assertRaisesRegex(ValueError, "awal warm-up"):
+                snapshot(db,market,1,"seg",T-1,T+10,p/"early.parquet",include_boundaries=True)
+            # The last print at or before warm-up stays in the snapshot.
+            spaced = csv_source(p,"spaced.csv",[row(20,T),row(21,T+2),row(22,T+4)])
+            edge_version = ingest(db,spaced,identity,"warmup",Selection("ms"))["dataset_version"]
+            snapshot(db,market,edge_version,"warmup",T+1,T+3,p/"edges.parquet",include_boundaries=True)
+            self.assertEqual(pq.read_table(p/"edges.parquet")["timestamp"].to_pylist(), [T,T+2,T+4])
 
             # A conflict at the largest accepted ID must be reported without bigint overflow.
             max_id = 2**63-1
