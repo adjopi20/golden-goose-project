@@ -62,13 +62,13 @@ is inaccessible. See model_development/README.md for the launch procedure.
 
 ## Research data migration — 2026-12-05
 
-Bagian 1 (read-only data/source audit and design) is complete. Current dataset,
-capacity findings, caller map and proposed pilot gates are in
-[the maintained migration design](docs/design/multi-session-workflow.md#14-research-data-migration--bagian-1-2026-12-05).
-BTCUSDC is Binance USD-M Futures by explicit owner declaration; download/checksum
-verification is separate. Full raw PostgreSQL migration is not capacity-approved.
-Docker/Compose are installed but the local engine is stopped; no database was
-started or data moved. Bagian 2 requires a separate go-ahead and resource recheck.
+Bagian 1 audit/design is complete. The isolated Bagian 2 PostgreSQL pilot is
+healthy on local Docker Desktop. BTCUSDC dataset v2 has 1.1M rows from adjacent
+Parquet and CSV slices. See
+[the pilot runbook and results](docs/design/multi-session-workflow.md#menjalankan-pilot-postgresql-dari-checkout-lokal).
+BTCUSDC is Binance USD-M Futures by owner declaration. Upstream archive checksums
+remain separate. The 10M-scale test and peak disk accounting remain pending.
+Full raw migration and app/reader cutover require a separate decision.
 
 ## 0. Mulai atau lanjutkan sesi
 

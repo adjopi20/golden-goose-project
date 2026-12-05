@@ -1,11 +1,12 @@
 ## Research data migration scope — 2026-12-05
 
-The owner approved Bagian 1 audit/design only. Read docs/design/multi-session-workflow.md
-section 14 and HANDOFF before continuing. PostgreSQL/pilot is proposed, not adopted
-or started; full raw migration is not capacity-approved. Do not start/install a DB,
-stop the active exporter, change readers or move/delete data under Stage 1 approval.
-BTCUSDC product is owner-declared Binance USD-M Futures; source verification remains
-separate. A later explicit approval supersedes this bounded-stage restriction.
+The owner approved Bagian 1 audit/design and Bagian 2 isolated local PostgreSQL.
+Read docs/design/multi-session-workflow.md section 14 and HANDOFF before continuing.
+Use utils/dataset_store.py for explicit CSV/Parquet pilot imports and versioned snapshots.
+Keep source files read-only. Production and existing research readers are outside
+the pilot. Full raw migration, wider imports, gap repairs using market data, and
+app/reader cutover need separate approval and measured capacity.
+BTCUSDC is owner-declared Binance USD-M Futures; verify upstream source separately.
 
 ## Dataset exporter boundary — 2026-12-05
 

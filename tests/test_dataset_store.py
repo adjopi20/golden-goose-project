@@ -1,0 +1,159 @@
+"""Parser regressions and opt-in integration against an isolated pilot database."""
+import csv
+from decimal import Decimal
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from uuid import uuid4
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from utils.dataset_store import (
+    DDL, Selection, connect, coverage, ingest, resolve_version, snapshot, stream, trades,
+)
+from utils.export_dataset import COLUMNS, SCHEMA
+
+T = 1793491200000
+
+
+def row(id, timestamp=None, price="0.1"):
+    return id, price, "2", id, id, T+id if timestamp is None else timestamp, "true"
+
+
+def csv_source(parent, name, rows, header=True):
+    path = parent / name
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if header:
+            w.writerow(COLUMNS)
+        w.writerows(rows)
+    return path
+
+
+class Readers(unittest.TestCase):
+    def test_large_id_and_converted_timestamp(self):
+        with TemporaryDirectory() as folder:
+            parent = Path(folder)
+            agg = 9007199254740993
+            for header in (True, False):
+                path = csv_source(parent, f"{header}.csv", [row(agg,T*1000+57,"1.000000000000000001")], header)
+                value = list(trades(path, Selection("us")))[0]
+                self.assertEqual((value[1], value[2], value[6], value[7]),
+                                 (agg, Decimal("1.000000000000000001"), T, 57000))
+
+    def test_parquet_range_projection_and_exact_float(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/"example.parquet"
+            data = [(n, 0.1, 2., n, n, T+n, True) for n in range(1,7)]
+            schema = pa.schema(list(SCHEMA) + [pa.field("other", pa.int32())])
+            pq.write_table(pa.Table.from_pylist([dict(zip(COLUMNS, v), other=1) for v in data], schema=schema),
+                           path, row_group_size=2)
+            result = list(trades(path, Selection("ms", (1,3), 1, 2)))
+            self.assertEqual([(r[0],r[1]) for r in result], [(4,4),(5,5)])
+            self.assertEqual(result[0][2], Decimal.from_float(0.1))
+            self.assertNotEqual(result[0][2], Decimal("0.1"))
+
+    def test_bad_late_row_and_schema_are_loud(self):
+        with TemporaryDirectory() as folder:
+            parent = Path(folder)
+            bad = csv_source(parent, "bad.csv", [row(1), row(2, price="NaN")])
+            self.assertEqual(stream(bad, Selection("ms",limit=1))["rows"],1)
+            with self.assertRaisesRegex(ValueError, "bad.csv: record 3"):
+                stream(bad, Selection("ms"))
+            missing = parent/"missing.csv"
+            missing.write_text("price,qty,timestamp\n1,2,1793491200000\n")
+            with self.assertRaisesRegex(ValueError, "agg_trade_id"):
+                stream(missing, Selection("ms"))
+            with self.assertRaisesRegex(ValueError, "declared unit"):
+                stream(bad, Selection("ns",limit=1))
+
+    def test_slice_hash_stable_and_sensitive_to_order_and_sub_ms(self):
+        with TemporaryDirectory() as folder:
+            parent = Path(folder)
+            variants = [
+                [row(1,T*1000), row(2,T*1000+1)],
+                [row(2,T*1000+1), row(1,T*1000)],
+                [row(1,T*1000), row(2,T*1000+2)],
+            ]
+            hashes = []
+            for i, data in enumerate(variants):
+                path = csv_source(parent, f"{i}.csv", data)
+                left = stream(path, Selection("us"))
+                right = stream(path, Selection("us"))
+                self.assertEqual(left,right)
+                hashes.append(left["sha256"])
+            self.assertEqual(len(set(hashes)),3)
+
+
+@unittest.skipUnless(os.getenv("GG_PILOT_RUN_SQL_TESTS") == "1", "requires isolated PostgreSQL pilot")
+class PostgreSQL(unittest.TestCase):
+    def test_merge_replay_gap_repair_conflict_and_rollback(self):
+        identity = ("fixture","usd-m","TEST"+uuid4().hex)
+        with TemporaryDirectory() as folder, connect() as db:
+            p = Path(folder)
+            db.execute(DDL)
+            a = csv_source(p, "a.csv", [row(1),row(3),row(3)])
+            b = csv_source(p, "b.csv", [row(2)])
+            first = ingest(db,a,identity,"seg-a",Selection("ms"))
+            self.assertEqual((first["inserted"],first["exact_duplicates"],first["dataset_version"]), (2,1,1))
+            again = ingest(db,a,identity,"seg-a",Selection("ms"))
+            self.assertEqual((again["status"],again["inserted"]),("already_committed",0))
+            market, v1 = resolve_version(db,identity,None)
+            old = coverage(db,market,v1,"seg-a",T,T+10)
+            self.assertEqual(old["transitions"][0]["kind"],"gap_candidate")
+            repair = ingest(db,b,identity,"seg-a",Selection("ms"))
+            self.assertEqual((repair["inserted"],repair["dataset_version"]),(1,2))
+            self.assertEqual(coverage(db,market,2,"seg-a",T,T+10)["transitions"],[])
+            self.assertEqual(old,coverage(db,market,1,"seg-a",T,T+10))
+            output = p/"repaired.parquet"
+            snapshot(db,market,2,"seg-a",T,T+10,output)
+            self.assertEqual(pq.read_table(output)["agg_trade_id"].to_pylist(),[1,2,3])
+            future = csv_source(p,"conflict.csv",[row(2,T+5000,price="0.100000000000000001")])
+            changed = ingest(db,future,identity,"seg-a",Selection("ms"))
+            self.assertEqual((changed["inserted"],changed["conflicting_ids"]), (1,1))
+            self.assertEqual(coverage(db,market,3,"seg-a",T,T+10)["issues"],{"CONFLICT":1})
+            with self.assertRaisesRegex(ValueError, "conflict-free"):
+                snapshot(db,market,3,"seg-a",T,T+10,p/"rejected.parquet")
+
+            invalid = csv_source(p, "invalid.csv", [row(4),row(5,price="NaN")])
+            from unittest.mock import patch
+            with patch("utils.dataset_store.BATCH_SIZE",1), self.assertRaisesRegex(ValueError,"invalid.csv"):
+                ingest(db,invalid,identity,"seg-a",Selection("ms"))
+            with self.assertRaisesRegex(ValueError,"fingerprint"):
+                ingest(db,b,identity,"seg-a",Selection("ms"),expected="different")
+            self.assertEqual(resolve_version(db,identity,None)[1],3)
+            self.assertEqual(db.execute("SELECT count(*) FROM ingest_run WHERE market_id=%s AND status='FAILED'",
+                                        (market,)).fetchone()[0],2)
+            distinct_segment = ingest(db,b,identity,"seg-b",Selection("ms"))
+            self.assertEqual((distinct_segment["inserted"],distinct_segment["conflicting_ids"]),(1,0))
+
+    def test_parquet_and_csv_share_exact_dedup_and_version_boundary(self):
+        identity = ("fixture","usd-m","TEST"+uuid4().hex)
+        with TemporaryDirectory() as folder, connect() as db:
+            p = Path(folder)
+            db.execute(DDL)
+            data = [(1,0.5,2.,1,1,T,True),(2,0.1,2.,2,2,T+1,True)]
+            parquet = p/"seed.parquet"
+            pq.write_table(pa.Table.from_pylist([dict(zip(COLUMNS, v)) for v in data],schema=SCHEMA),parquet)
+            ingest(db,parquet,identity,"seg",Selection("ms"))
+            delta = csv_source(p,"incoming.csv",[row(1,T,price="0.50"),row(2,T+1,price="0.10"),row(3,T+2)])
+            result = ingest(db,delta,identity,"seg",Selection("ms"))
+            self.assertEqual((result["inserted"],result["exact_duplicates"],result["conflicting_ids"]), (2,1,1))
+            market,v = resolve_version(db,identity,None)
+            self.assertEqual(coverage(db,market,v,"seg",T,T+10)["rows"],4)
+            snapshot(db,market,1,"seg",T,T+10,p/"old.parquet")
+            self.assertTrue(pq.read_table(p/"old.parquet").equals(pq.read_table(parquet)))
+
+            # A conflict at the largest accepted ID must be reported without bigint overflow.
+            max_id = 2**63-1
+            edge = csv_source(p,"edge.csv",[row(max_id,T),row(max_id,T+1,price="0.2")])
+            added = ingest(db,edge,identity,"bigint-edge",Selection("ms"))
+            check = coverage(db,market,added["dataset_version"],"bigint-edge",T,T+10)
+            self.assertEqual(check["issues"],{"CONFLICT":1})
+            self.assertEqual(check["transitions"][0]["kind"],"identity_or_order")
+
+
+if __name__ == "__main__":
+    unittest.main()

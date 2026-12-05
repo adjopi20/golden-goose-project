@@ -102,3 +102,14 @@ restart/restore, reader parity and full disk cost. SQL-managed immutable data
 parts remain an alternative if raw-row storage does not meet capacity/performance.
 No implementation, dependency install, DB/container start, exporter stop, market
 scan/backtest, source cleanup, paper/live change or production action was performed.
+
+
+## Research data migration, Bagian 2 — 2026-12-05
+
+Approved a bounded local PostgreSQL Compose pilot. A one-off CLI imports explicit
+CSV and Parquet slices using the same SQL path and produces pinned, strict snapshots
+for the existing research readers. Use a named database volume and read-only sources.
+The measured 1.1M BTCUSDC rows and synthetic parity/restore results are recorded in
+section 14 of the migration design. Keep migration-wide storage choice open until
+the 10M comparison and peak disk cost are measured. Streamlit and production remain
+outside this pilot.

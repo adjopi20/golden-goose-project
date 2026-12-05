@@ -727,3 +727,240 @@ pilot scope, current resource availability, and source identity; start only afte
 explicit approval. Later steps remain ingest/repair tool, shared-reader integration,
 one full asset, app UX/packaging, then selected wider migration/cutover. Preserve
 all old archives, historical runs and rollback ability until each gate passes.
+
+### Rencana implementasi PostgreSQL setelah pembersihan storage
+
+Bagian ini memperbarui inventaris dan menetapkan kontrak implementasi Bagian 2.
+Ukuran dan daftar di atas tetap merupakan catatan audit sebelum pembersihan.
+Keputusan pemilik: arah penyimpanan tick adalah database, dan input harus dapat
+berasal dari Parquet dan CSV. Mulai dengan pilot PostgreSQL
+lokal. Hasil kapasitas dapat menghentikan perluasan dan memicu keputusan storage
+baru, tanpa berpindah backend secara otomatis. Tahap desain ini belum
+mengotorisasi instalasi, startup Docker, import, penghapusan atau cutover.
+
+**1. Bekukan daftar sumber dan identitas sebelum membuat database.**
+
+- Pemeriksaan read-only setelah pembatalan exporter: 20 Parquet, 68,599,972,480
+  byte, 3,077,970,440 baris menurut footer; 319 CSV, 95,183,521,834 byte.
+  Total 163,783,494,314 byte. Semua footer Parquet terbaca dan tujuh kolom
+  kanonik seragam. Hitungan fisik bukan hitungan unik. Tidak ditemukan workbook
+  .xlsx/.xls/.xlsm/.xlsb/.ods, proses exporter atau direktori scratch .export-*.
+  C: tersisa 72,913,027,072 byte pada cek; angka ini harus diukur ulang.
+- Baris pertama 252 CSV berisi header agg_trade_id,price,quantity,first_trade_id,
+  last_trade_id,transact_time,is_buyer_maker. 67 sisanya tidak dikenali sebagai
+  header dan baris pertama punya tujuh kolom. Validasi baris pertama sebagai data,
+  lalu seluruh slice saat import. Hanya baris pertama disampel pada audit.
+- Gunakan daftar eksplisit per kandidat: path fisik, format, venue/product/symbol,
+  rentang yang diminta, unit waktu, dan status bukti sumber.
+  Verifikasi produk dari provenance. BTCUSDC adalah
+  Binance USD-M Futures berdasarkan deklarasi pemilik. Catat sumber/URL/checksum
+  bila tersedia. Identitas selain BTC yang belum terverifikasi tetap tertunda.
+  Folder AINUUSDT dan file AINUSDT harus dikonfirmasi sebelum import aset itu.
+- Untuk pilot, manifest memilih Parquet BTCUSDC sampai Oktober dan CSV BTCUSDC
+  November yang sudah ada. Bekukan hanya slice yang dipakai: path asli, metadata
+  ukuran/mtime, row group dan batas baris Parquet atau batas record CSV,
+  serta SHA-256 dari slice persis yang diproses. Hash file pilot kecil secara penuh
+  bila memang memakai file itu secara penuh. Jangan membaca seluruh Parquet
+  319 juta baris hanya untuk hash pilot. Catat batas UTC aktual dari data. Verifikasi
+  ukuran/mtime sumber sebelum dan sesudah membaca slice; identitas slice dan
+  checksum sumber penuh adalah bukti yang berbeda. Berkas asli tetap tersedia.
+
+**2. Satu CLI import dengan reader per format dan pipeline database bersama.**
+
+- Rumah perubahan: satu modul yang dipelihara, utils/dataset_store.py, sebagai
+  CLI dan pemilik preview, import, pemeriksaan coverage, dan repair. Pertahankan
+  utils/export_dataset.py sebagai CLI konversi file existing. Gunakan kembali
+  alias/pemeriksaan field yang setara di exporter tanpa memanggil loop SQLite
+  atau membuat konversi lewat Parquet raksasa. Ekstrak helper kecil hanya jika
+  semantics benar-benar sama. Gunakan env untuk DSN; jalankan dry-run tanpa
+  menulis tabel/volume. Gunakan Python proyek, PyArrow yang sudah dipin, dan csv
+  dari standard library. Usulkan satu driver Psycopg 3 yang dipin setelah
+  persetujuan. Terima .parquet dan .csv. Laporkan format lain sebagai unsupported.
+- Kontrak CLI usulan, nama perintah ini belum tersedia:
+  python -m utils.dataset_store inspect --input PATH --venue binance --product usd-m --symbol BTCUSDC
+  python -m utils.dataset_store ingest --input PATH --venue binance --product usd-m --symbol BTCUSDC
+  python -m utils.dataset_store coverage --venue binance --product usd-m --symbol BTCUSDC --from UTC --to UTC
+  Mode repair memakai ingest yang sama dengan batas UTC setengah terbuka
+  [from,to) dan ID/segment yang dipilih bila berlaku.
+  Pilot boleh memakai batas baris/row-group eksplisit untuk preview
+  dan slice. Perintah coverage menerima versi eksplisit; default versi aktif
+  harus ditampilkan. Gunakan output terstruktur dan kode keluar gagal untuk
+  input yang tidak valid. Tampilkan progres ke stderr dan ringkasan ke stdout.
+- Parquet: iter_batches dengan projection tujuh kolom; untuk pilot pilih row
+  group via footer dan filter per baris. Pertahankan int64 tanpa perantara float.
+  Untuk float64 yang sudah ada, simpan nilai numerik yang dapat dihasilkan balik
+  ke float64 identik dan tandai presisi asal. Gunakan representasi eksak float
+  (Decimal.from_float) saat membandingkan terhadap sumber desimal. CSV/Parquet
+  desimal asli tidak dibulatkan agar cocok dengan float legacy.
+- CSV: baca streaming dari file langsung. Tangani header alias dan tata letak
+  Binance tanpa header 7/8 kolom, dengan timestamp unit tertulis di manifest
+  atau hasil inferensi yang dicatat serta konsisten dengan spesifikasi sumber.
+  Field price/qty teks dibaca sebagai desimal eksak. Tidak ada file konversi
+  per bulan atau rebuild histori sebagai prasyarat.
+- Per semua format, identitasnya tujuh nilai sumber: agg ID, price, qty,
+  first ID, last ID, timestamp berpresisi asli, maker. Normalisasi header serta
+  unit, rekonsiliasi row count, dan simpan provenance. Pemasukan yang mengandung
+  baris cacat berhenti dengan penyebab dan posisi baris. Simpan status kegagalan.
+  Hindari hash/serialisasi JSON atau query SQL Python per baris. Pembentukan
+  batch Arrow/CSV dengan pemeriksaan tipe tetap boleh memakai parsing per baris
+  jika diperlukan, dengan pengukuran tahap parsing terpisah.
+
+**3. Kontrak SQL pertama dan urutan transaksi.**
+
+| Tabel tanggung jawab | Identitas dan state minimum |
+| --- | --- |
+| market | market_id dan UNIQUE(venue,product,symbol) |
+| ingest_run | import_id, market_id, source/slice fingerprint, decoder version, parameter hash, declared/verified provenance, status RUNNING/FAILED/COMMITTED, file/row bounds, counts, error, dataset version; identitas unik per market + source fingerprint + selection + decoder |
+| trade_claim | claim_id, market_id, segment_id, agg_trade_id, first_trade_id, last_trade_id BIGINT, price/qty NUMERIC, timestamp_ms BIGINT + sub_ms_ns INTEGER 0..999999, maker BOOLEAN, first_import, first source ordinal dan versi pertama terlihat; indeks terpisah untuk (market_id, segment_id, agg_trade_id) dan (market_id,timestamp_ms) |
+| dataset_version | market_id, version, parent, import_id, waktu, coverage summary; unique(market_id,version). Trade terlihat menurut versi yang disimpan dan klaim yang diterima. |
+| data_issue | versi, jenis GAP/CONFLICT/ORDER/UNKNOWN_SEGMENT atau presisi tak pasti, batas waktu/id, claim/provenance referensi, status, resolution reference |
+
+- Mulai dengan tabel sederhana tanpa partisi tanggal pada pilot. Segment_id
+  memakai identitas sumber yang sudah dipetakan. Bukti reset tak jelas dicatat
+  sebagai segmen belum terverifikasi. Klaim dengan identitas ambigu disimpan
+  untuk peninjauan, dikecualikan dari snapshot riset ketat. Bukti yang muncul saat
+  overlap dan timestamp pindah bulan harus tetap terdeteksi pada indeks ID.
+- Satu writer per market memegang session advisory lock melewati receipt
+  RUNNING, transaksi data, dan pencatatan kegagalan. Buat receipt RUNNING
+  dalam transaksi singkat. Dalam transaksi pemuatan, stream 50 ribu baris
+  per batch transport ke temporary staging table lewat COPY FROM STDIN
+  tanpa commit data per batch. Bulk SQL mengelompokkan duplikat di staging
+  dan mencocokkannya ke key ID/segmen menggunakan indeks. Pilih ordinal pertama
+  untuk salinan persis, simpan klaim yang berbeda dan hitung konflik unik.
+  Tautkan receipt ke klaim yang bertabrakan dan pertahankan berkas sumber untuk
+  audit; hindari tabel provenance tambahan per tick tanpa pengukuran biaya.
+- Bandingkan nilai penuh tujuh field di kandidat dengan key yang sama.
+  Kesetaraan decimal dari format berbeda boleh dibuktikan secara numerik.
+  CSV decimal 0.1 versus float64 legacy yang dibulatkan ke 0.1 pada display
+  tidak otomatis dinyatakan identik; jika bukti tidak cukup, simpan isu presisi
+  dan klaimnya. Konflik dapat diterbitkan sebagai bukti, sedangkan hasil riset
+  ketat menunggu keputusan versi data. Pemeriksaan gap pakai ID berurutan dalam
+  segmen terverifikasi, dengan predecessor/successor di kedua sisi rentang baru.
+  Selisih waktu panjang sendiri dilaporkan sebagai interval tanpa bukti lengkap,
+  tanpa mencipta tick atau menganggap exchange pasti kehilangan data.
+- Rekonsiliasi: read = exact_duplicate + new_distinct (termasuk conflict claims).
+  Konflik adalah subset klaim berbeda, bukan pengurangan terpisah. Jika semua
+  baris sudah tercatat, versi aktif tetap. Commit klaim, issues, versi baru dan
+  receipt COMMITTED secara atomik. Jika proses terputus sebelum commit, data
+  transaksi tidak terlihat. Retry file/slice identik membaca receipt committed
+  sebelum menambah apa pun. Receipt RUNNING yang tertinggal diperiksa di bawah
+  lock lalu gagal/retry, tanpa menambah duplikat. Definisikan transaksi utuh satu
+  slice sebagai batas retry pilot. Checkpoint per potongan/segel per bulan untuk
+  bootstrap lintas tahun baru dirancang jika diukur perlu.
+- Untuk menambal gap, simpan data asli, masukkan sumber tambahan pada market dan
+  segmen yang benar, periksa overlap serta dua batas, lalu terbitkan versi baru.
+  Jika perlu memilih koreksi dari klaim yang bertentangan, rancang explicit
+  resolution record sebelum implementasi koreksi. Hindari update/delete isi versi
+  lama. Reader deterministik mengikuti urutan sumber yang terverifikasi dan
+  segmen. Uji timestamp sama, melintasi file, dan reset ID; tahan snapshot bila
+  tie-break untuk hasil riset belum terbukti. Snapshot Parquet kompatibilitas
+  dapat dibuat untuk rentang yang diminta setelah versi data dipilih, dengan
+  schema/row-group contract existing. Integrasi runner dan GUI adalah tahap
+  setelah pilot. [PostgreSQL COPY](https://www.postgresql.org/docs/current/sql-copy.html).
+
+**4. Paket eksekusi pertama sesudah persetujuan.**
+
+1. Dari checkout main, ukur ulang disk/RAM dan kunci manifest BTC pilot.
+   Jalankan inspect/tes parser dengan fixture Parquet dan CSV sintetis.
+   Uji CSV berheader dan tanpa header, ID int64 tanpa konversi float, kolom
+   wajib hilang, baris cacat di tengah batch, unit waktu berbeda dan waktu
+   sub-ms, konflik presisi CSV/Parquet, order ties dan parser terputus.
+2. Baru hidupkan PostgreSQL lokal dalam Compose terisolasi dengan named volume,
+   healthcheck, bind source read-only jika diperlukan, dan tanpa port DB publik.
+   CLI berjalan pada image pilot; Compose aplikasi GUI penuh menyusul setelah
+   keputusan pilot. Uji transaksi pada fixture kecil, rollback, retry,
+   backup dan restore ke volume pilot terpisah.
+3. Seed sampai 1 juta baris dari row-group BTC historis dekat batas bulan dan
+   tambah 100 ribu baris valid dari slice CSV November sebagai delta.
+   Lakukan uji gap buatan pada fixture
+   terpisah, termasuk posisi di tengah histori. Bandingkan delta identik pada
+   prefix 1 juta dan maksimal 10 juta setelah batas resource lolos. Pisahkan
+   waktu input, parsing, COPY, merge, validasi, publish dan read. Catat peak
+   disk dari volume/staging/WAL sampai restore, rows/s, RAM dan apakah query
+   menyentuh seluruh payload histori. Gunakan target dan guard resource §14.
+4. Bukti keluar: Fixture Parquet dan CSV masuk satu kontrak SQL; zero additions
+   pada import ulang; konflik retained; rollback tanpa partial publish; patch
+   menambah hanya range perlu; snapshot versi lama dapat diulang; tes reader/
+   ledger sintetis tetap setara. Laporkan batas perangkat dan kapasitas aktual
+   sebelum minta persetujuan tahap berikut. Data tersisa 3,08 miliar baris
+   Parquet saja. Skenario 49 byte per baris sudah sekitar 150,8 GB sebelum
+   indeks/WAL dan sebelum dedup; ini ilustrasi payload, bukan hasil benchmark.
+   Disk C saat ini harus lulus guard pilot. Perluasan mengikuti ukuran pilot
+   dan kapasitas volume tujuan, dengan sumber lama disimpan sampai verifikasi.
+
+Setelah pilot berjalan dan hasilnya disetujui, urutan lanjut adalah importer
+yang dapat dipakai harian, satu aset penuh, audit ulang semua periode, repair
+dari sumber asli, lalu integrasi pembacaan dan UI secara bertahap. Untuk agen
+pelaksana: baca HANDOFF.md, AGENTS.md, kontrak Project System dan bagian ini,
+kemudian jalankan hanya butir yang disetujui pemilik. Hasil uji PostgreSQL
+ada di bawah.
+
+### Menjalankan pilot PostgreSQL dari checkout lokal
+
+Bagian 2 disetujui untuk pilot terisolasi. Status dan hasil pengukuran ada di
+SESSION_LOG.md. Service `cli` berjalan sekali per perintah dan menggunakan
+jaringan Compose bersama `db`; file sumber dipasang read-only. Image pilot
+memasang PyArrow dan Psycopg terpisah dari environment riset Windows. PostgreSQL
+menggunakan volume `golden-goose-research-pilot_pilot_db`. Simpan kata sandi
+pilot di luar repo. Gunakan kata sandi alfanumerik acak untuk konfigurasi DSN
+pilot. Pada laptop ini nilai lokal saat pilot dibuat tersimpan di file
+`golden-goose-research-pilot.password` di TEMP.
+
+Contoh PowerShell dari checkout utama, memakai password yang sudah dibuat:
+
+~~~powershell
+$env:GG_RESEARCH_PILOT_PASSWORD = Get-Content -Raw (Join-Path $env:TEMP 'golden-goose-research-pilot.password')
+$ggCompose = @('--context','desktop-linux','compose','-f','model_development/research-pilot.compose.yaml')
+docker @ggCompose up -d --wait db
+docker @ggCompose build cli
+docker @ggCompose run --rm cli init
+$ggMarket = @('--venue','binance','--product','usd-m','--symbol','BTCUSDC','--segment','oct-nov-2026-sequence')
+$ggSource = '/sources/BTCUSDC/BTCUSDC-aggTrades-2026-11.csv'
+$ggSlice = docker @ggCompose run --rm cli inspect @ggMarket --input $ggSource --unit ms --limit 100000 | ConvertFrom-Json
+$ggSlice | ConvertTo-Json -Depth 5
+# Setelah memeriksa market, jumlah, dan batas slice, gunakan fingerprint itu.
+docker @ggCompose run --rm cli ingest @ggMarket --input $ggSource --unit ms --limit 100000 --expected-sha256 $ggSlice.sha256
+docker @ggCompose run --rm cli coverage @ggMarket --from '2026-10-31T23:59:00Z' --to '2026-11-01T00:01:00Z'
+~~~
+
+Seed Parquet memakai file BTCUSDC historis dan
+`--unit ms --row-groups 4857 4873 --skip 16718 --limit 1000000`. Flag
+row-groups memakai batas akhir eksklusif. Preview dan ingest mengalkulasi ulang
+fingerprint dengan reader yang sama. Source version PostgreSQL dilaporkan dalam
+receipt; mode snapshot meminta versi dan rentang eksplisit, serta menolak
+konflik atau diskontinuitas yang teramati. CSV perbaikan memakai perintah ingest
+dengan batas UTC dan segmen eksplisit. No-op reimport mempertahankan receipt
+asal dan versi dataset. Lock per market ditahan sepanjang sesi, mencakup
+receipt RUNNING, transaksi data, serta pencatatan kegagalan.
+
+Saat memulai pilot lokal, ukur RAM tersedia sebelum menyalakan DB dan sebelum
+seed. Tes pilot memakai batas container 512 MiB untuk PostgreSQL dan 640 MiB
+untuk CLI. Pemeriksaan seed 1 juta menggunakan ambang 768 MiB RAM host sebelum
+proses CLI. Untuk replikasi uji startup/restart gunakan nama proyek pilot.
+Gunakan `docker compose stop db` jika ingin menjeda pilot dan mempertahankan
+volume. Data hasil pilot, backup, password serta hasil run keluar dari Git.
+
+### Hasil pilot lokal — 2026-12-05
+
+| Pengukuran BTCUSDC, USD-M Futures | Baris baru | Parse dan COPY | Merge | Total sejak awal COPY |
+| --- | ---: | ---: | ---: | ---: |
+| Seed Parquet hingga Oktober 2026 (v1) | 1.000.000 | 20,5 dtk | 45,5 dtk | 66,1 dtk |
+| Delta CSV November 2026 (v2) | 100.000 | 2,7 dtk | 4,5 dtk | 7,2 dtk |
+| Impor ulang delta | 0 | | | Versi tetap v2 |
+
+Total mencakup parse/COPY, merge, dan commit. Startup container dan preview
+ada di luar total. Pada dua menit di sekitar batas Oktober/November, 203 baris
+terpilih tanpa gap ID, perubahan urutan, atau konflik terdeteksi. Pemeriksaan
+ini terbatas pada slice dan segmen terpilih. EXPLAIN ANALYZE pada 1.000 ID
+yang sudah ada memakai indeks identitas untuk setiap lookup.
+
+Ukuran database terukur 349 MiB, termasuk 341 MiB tabel klaim dan indeksnya.
+Angka ini di luar puncak WAL/staging, image, backup, dan sumber CSV/Parquet.
+RAM host tersedia sempat 539 MiB saat merge. Tunda skala 10 juta baris sampai
+headroom stabil. Median cold/warm, footprint puncak, dan kelayakan migrasi penuh
+masih belum teruji.
+
+Uji pemulihan sintetis melalui pg_dump dan pg_restore menyamakan jumlah dan hash
+klaim setelah restore ke volume terpisah dan restart. Dua snapshot sintetis
+cocok nilai dan urutan sumber. Runner Phase 2 menghasilkan ledger eksekusi dan
+metrik identik untuk 8 kombinasi dan 8 transaksi tertutup.

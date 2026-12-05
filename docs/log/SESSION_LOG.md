@@ -320,3 +320,20 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Proposed Bagian 2: isolated app+PostgreSQL, 1m then up to 10m BTC rows, bounded memory/disk and free-space reserve. Compare ingest/reimport/100k delta against 1m/10m prefixes; require exact fidelity, retained conflicts, stable dataset versions, no full-history delta scan, interrupt/restart/restore, and synthetic reader/ledger parity. No new benchmark helper/framework.
 - Validation: metadata totals/schema/statistics and mapped caller paths reconciled; docs-only diff check passed. No runtime tests, benchmark, market backtest, global gap scan, archive hash or backup restore performed; those results are UNVERIFIED.
 - Next: owner reviews the pilot proposal and explicitly authorizes Bagian 2; recheck exporter state and resources before any startup/import. No data deletion, automatic canonical-version choice or wider migration authorized.
+
+### 2026-12-05 WIB - Codex - Project System - PostgreSQL ingest design - menunggu persetujuan
+
+- User cancelled BTC exporter and requested design first, with Parquet and Excel paths. Main a22dde8 matched GitHub. Read-only storage check: 20 Parquet / 3077970440 stored rows, 319 CSV, no workbook or exporter scratch found; C: 72.9 GB free.
+- Draft implementation handoff extends docs/design/multi-session-workflow.md section 14 with explicit input manifest, Parquet/CSV/XLSX contracts, SQL staging, exact conflict handling, transactions, gap repair, and bounded pilot gates.
+- Next: after explicit approval, lock the BTCUSDC USD-M pilot manifest and test format fixtures before PostgreSQL ingestion. No database startup, migrations or app/source changes.
+
+- Scope correction from owner: Parquet and CSV only. Updated section 14 implementation draft and pilot fixtures accordingly. The first execution step after approval is to lock the BTCUSDC Parquet/CSV slice manifest and validate both parsers.
+
+
+### 2026-12-05 WIB - Codex - Project System - PostgreSQL pilot Bagian 2 - terukur
+
+- Approved and ran isolated local PostgreSQL/CLI Compose. One importer handles bounded, fingerprinted Parquet/CSV slices. Sources stay read-only. Versioned strict Parquet snapshots work with existing research readers.
+- BTCUSDC USD-M v2: 1M Parquet (66.1s) + 100k CSV (7.2s), replay added zero, 203 rows continuous around the selected month boundary; upstream archive proof is separate.
+- Verified 34 Windows tests and 6 Docker tests (four reader tests overlap), rollback/retry/conflict/snapshot included. Synthetic restore/restart row counts and digest matched. Two source/snapshot tables and Phase 2 execution ledger/metrics matched for 8 synthetic combinations and 8 closed trades.
+- 1,000 overlapping ID checks used index scans. DB measured 349 MiB excluding peak WAL/staging/image/backup and source files. RAM headroom fell to 539 MiB. Defer 10M comparison and full migration until resources and storage choice are reviewed.
+- Local pilot is healthy. App integration and real-data gap repair are later decisions. No production change or real-market backtest. See migration design section 14 and HANDOFF.

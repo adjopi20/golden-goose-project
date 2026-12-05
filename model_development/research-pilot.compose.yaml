@@ -1,0 +1,33 @@
+name: golden-goose-research-pilot
+services:
+  db:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: research_pilot
+      POSTGRES_USER: research_pilot
+      POSTGRES_PASSWORD: ${GG_RESEARCH_PILOT_PASSWORD:?Set a pilot-only password}
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=12"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "research_pilot", "-d", "research_pilot"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - pilot_db:/var/lib/postgresql/data
+  cli:
+    profiles: [tools]
+    build:
+      context: ..
+      dockerfile: model_development/Dockerfile.research-pilot
+    environment:
+      GG_RESEARCH_PILOT_DSN: "host=db dbname=research_pilot user=research_pilot password=${GG_RESEARCH_PILOT_PASSWORD:?Set a pilot-only password}"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 640m
+    volumes:
+      - ../storage:/sources:ro
+    entrypoint: ["python", "-m", "utils.dataset_store"]
+volumes:
+  pilot_db:
