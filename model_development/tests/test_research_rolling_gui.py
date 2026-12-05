@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-001",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-002",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -60,7 +60,7 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
     _, dataset, _ = environment
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
     cases, blocked, _ = plan.rolling_profile_cases(choices)
-    assert len(cases)==81 and blocked==0
+    assert len(cases)==1053 and blocked==648
     info=run.dataset_info(dataset.name)
     run.validate_launch(settings(dataset),cases,info)
     with pytest.raises(ValueError, match="300 bar 1H"):
@@ -114,6 +114,10 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
     rows,skipped=results.catalog([output/"run.json"])
     assert not skipped and len(rows)==1 and rows[0]["trade_count"]>0
     assert rows[0]["config:lookback_bars"]==200
+    job = results.read_receipt(output/"run.json")["jobs"][0]
+    episodes = job["diagnostics"]["episodes"]
+    assert episodes and episodes[0]["entry_status"] == "filled"
+    assert "recent_volume_outside_fraction" in episodes[0]
     assert len(results.read_ledger(rows[0]))==len(ledger)
     assert (output/"run.json").read_bytes()==original
     detail_app=AppTest.from_string(
@@ -124,6 +128,7 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
         "show_detail(rows[0], 'Observe')\n", default_timeout=30).run()
     assert not detail_app.exception
     assert any("target" in list(frame.value.columns) for frame in detail_app.dataframe)
+    assert any("first_outcome" in list(frame.value.columns) for frame in detail_app.dataframe)
 
     # History and detail render the runner ledger on the same page.
     app.run()
@@ -138,21 +143,22 @@ def test_apptest_multiple_values_preview_and_worker_jobs(environment):
     app=open_app(environment)
     input_by_label(app.button_group,"Jendela rolling (bar 1H)").set_value([100,300])
     input_by_label(app.button_group,"Jumlah bin harga").set_value([30,50])
+    input_by_label(app.button_group,"Cara entry").set_value(["touch", "reentry"])
     input_by_label(app.selectbox,"Dataset dari storage").select(dataset.name)
     for e in app.date_input:
         e.set_value(date(2025,1,20))
     input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
     input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True).run()
     assert not app.exception
-    assert any("4 siap" in e.value for e in app.subheader)
+    assert any("8 siap" in e.value for e in app.subheader)
     input_by_label(app.button,"Run").click().run()
     request=next(run.JOBS.glob("*/job.json"))
-    assert len(json.loads(request.with_name("grid.json").read_text()))==4
+    assert len(json.loads(request.with_name("grid.json").read_text()))==8
     run.worker(request.parent.name)
     saved=run.read_json(request)
     assert saved["status"]=="complete"
     receipt=read_batch(run.job_output(saved)/"run.json",include_plan=True,verify=True)
-    assert len(receipt["jobs"])==4
+    assert len(receipt["jobs"])==8
     assert all(job["status"]=="complete" for job in receipt["jobs"])
 
 

@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -91,6 +91,96 @@
           "label": "0,20%"
         }
       ]
+    },
+    {
+      "id": "episode_policy",
+      "runner_key": "episode_policy",
+      "gui_title": "Penghitungan setup",
+      "default": "episodes",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "legacy",
+          "label": "Setiap transisi (baseline lama)"
+        },
+        {
+          "value": "episodes",
+          "label": "Satu episode per horizon"
+        }
+      ],
+      "help": "Episode dimulai dari dalam VA panjang ke VAL/VAH. Sentuhan berulang dalam horizon yang sama digabung."
+    },
+    {
+      "id": "recent_bars",
+      "runner_key": "recent_bars",
+      "gui_title": "Profil volume terbaru (bar 1H)",
+      "default": 24,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": 24,
+          "label": "24"
+        },
+        {
+          "value": 48,
+          "label": "48"
+        }
+      ],
+      "help": "Profil pendek memakai jam selesai. Volume di luar batas lama dan overlap VA dicatat saat sentuhan, tanpa gate."
+    },
+    {
+      "id": "entry_mode",
+      "runner_key": "entry_mode",
+      "gui_title": "Cara entry",
+      "default": "touch",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "touch",
+          "label": "Langsung setelah sentuhan"
+        },
+        {
+          "value": "reentry",
+          "label": "Setelah kembali masuk VA"
+        }
+      ],
+      "help": "Long kembali di atas VAL dan short di bawah VAH, tetap di dalam VA beku. Fill pada print dengan timestamp lebih besar."
+    },
+    {
+      "id": "confirmation_hours",
+      "runner_key": "confirmation_hours",
+      "gui_title": "Batas konfirmasi (jam)",
+      "default": 1,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": 1,
+          "label": "1"
+        },
+        {
+          "value": 2,
+          "label": "2"
+        }
+      ],
+      "help": "Berlaku untuk entry kembali masuk VA. Stop/POC tersentuh sebelum entry menggugurkan setup."
+    },
+    {
+      "id": "horizon_hours",
+      "runner_key": "horizon_hours",
+      "gui_title": "Horizon observasi (jam)",
+      "default": 24,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": 24,
+          "label": "24"
+        },
+        {
+          "value": 48,
+          "label": "48"
+        }
+      ],
+      "help": "Mengukur POC/stop dan pemulihan setelah stop dari sentuhan awal. Posisi memakai exit stop/POC, horizon hanya mengakhiri diagnosis episode."
     }
   ],
   "ui_status": {
@@ -98,10 +188,15 @@
       "lookback_bars",
       "profile_bins",
       "value_area_fraction",
-      "stop_buffer_fraction"
+      "stop_buffer_fraction",
+      "episode_policy",
+      "recent_bars",
+      "entry_mode",
+      "confirmation_hours",
+      "horizon_hours"
     ],
     "pending": [],
-    "last_sync": "2026-12-04",
-    "verification": "AppTest defaults/preview/Run/history/detail and synthetic raw Observe GUI/CLI ledger parity; research metadata ITER-001/development/binance resolved by GUI."
+    "last_sync": "2026-12-05",
+    "verification": "Synthetic dual-profile episode outcomes, next-print causality and legacy parity; AppTest preview/dispatch/CLI/history/detail; localhost Streamlit agent API controls."
   }
 }

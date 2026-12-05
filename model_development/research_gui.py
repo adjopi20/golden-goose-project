@@ -760,9 +760,39 @@ def show_detail(row, mode):
                 st.code(json.dumps(run["command"], ensure_ascii=False, indent=2), language="json")
     with trades:
         show_trade_details(row, mode)
+        episodes = job.get("diagnostics", {}).get("episodes")
+        if episodes is not None:
+            show_profile_episodes(episodes)
     if add:
         with add[0]:
             show_capital_add(receipt)
+
+
+def show_profile_episodes(episodes):
+    st.markdown("**Observasi episode volume profile**")
+    if not episodes:
+        st.info("Tidak ada episode dalam periode ini.")
+        return
+    frame = pd.DataFrame(episodes)
+    complete = frame[frame.complete_horizon]
+    counts = complete.first_outcome.value_counts().reindex(["poc_first", "stop_first", "neither"], fill_value=0)
+    st.dataframe(counts.rename_axis("Urutan sentuhan").rename("Episode horizon lengkap").reset_index(), hide_index=True)
+    st.caption(f"{len(complete)} horizon lengkap dari {len(frame)} episode. Urutan memakai sentuhan harga pada level beku. "
+               "Entry dan exit trade memakai replay next-print. Pemulihan setelah stop dihitung dari sentuhan stop.")
+    stopped = complete[complete.first_outcome.eq("stop_first")]
+    st.write(f"Stop lebih dulu: {len(stopped)} episode · kembali ke harga calon entry: "
+             f"{stopped.return_to_entry_after_stop_ms.notna().sum()} · mencapai POC setelah stop: "
+             f"{stopped.poc_after_stop_ms.notna().sum()}")
+    if not complete.empty:
+        st.plotly_chart(px.scatter(complete, x="recent_volume_outside_fraction",
+            y="recent_va_overlap_fraction", color="first_outcome", hover_data=["setup_id", "direction", "entry_status"],
+            labels={"recent_volume_outside_fraction": "Fraksi volume terbaru di luar batas lama",
+                    "recent_va_overlap_fraction": "Fraksi VA pendek di dalam VA panjang", "first_outcome": "Urutan sentuhan"}))
+    view = frame.copy()
+    for name in view.columns:
+        if name.endswith("_ms"):
+            view[name] = pd.to_datetime(view[name], unit="ms", utc=True, errors="coerce")
+    st.dataframe(view.drop(columns=["signal_scheduled"], errors="ignore"), hide_index=True, width="stretch")
 
 
 BURST_DIRECTION_LABELS = {"both": "Both", "long_only": "Long", "short_only": "Short"}
@@ -1092,7 +1122,7 @@ def sweep_dataset(strategy, mode, cutoff):
                        for name in ("first", "last"))
         st.caption(f"Sesi NY {first} sampai {last}. Sesi parsial dan sesi dengan data terputus dikecualikan.")
     if strategy == ROLLING_PROFILE:
-        iteration, inspection, venue = "ITER-001", "development", "binance"
+        iteration, inspection, venue = "ITER-002", "development", "binance"
     else:
         identity, evidence, venue_column = st.columns(3)
         iteration = identity.text_input("ID iterasi riset", key=f"{cutoff}-iteration")
@@ -1544,10 +1574,11 @@ def rolling_profile_plan(mode):
     for field in ROLLING_CATALOGUE["fields"]:
         labels = {option["value"]: option["label"] for option in field["alternatives"]}
         choices[field["id"]] = sweep_pills(scope, field["id"], field["gui_title"],
-            list(labels), [field["default"]], format_func=labels.get)
+            list(labels), [field["default"]], format_func=labels.get, help=field.get("help"))
         required[field["id"]] = field["gui_title"]
     st.caption("Bar 1H UTC selesai · refresh profil tiap jam · long ke VAL / short ke VAH dari dalam VA · "
-               "target POC dan stop dari ekstrem seluruh profil dibekukan per posisi.")
+               "target POC dan stop dari ekstrem seluruh profil dibekukan per episode. "
+               "Profil pendek mencatat konteks volume. Horizon mengakhiri observasi episode; trade keluar lewat stop/POC.")
     settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
     finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
 

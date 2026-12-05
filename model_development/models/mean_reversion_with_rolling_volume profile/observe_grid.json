@@ -1,3 +1,21 @@
 {
-  "lookback_bars": [200]
+  "lookback_bars": [
+    200
+  ],
+  "episode_policy": [
+    "episodes"
+  ],
+  "recent_bars": [
+    24
+  ],
+  "entry_mode": [
+    "touch",
+    "reentry"
+  ],
+  "confirmation_hours": [
+    1
+  ],
+  "horizon_hours": [
+    24
+  ]
 }

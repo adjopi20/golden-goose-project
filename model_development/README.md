@@ -79,12 +79,22 @@ Setiap field menerima beberapa nilai; pratinjau menampilkan perkalian kombinasi
 sebelum Run. Dataset harus mencakup warm-up sebanyak jendela terpanjang yang
 dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe memakai
 raw prints tanpa prepared atau segmentasi. ID harus kontinu. Metadata riset
-ITER-001, development dan venue Binance diisi otomatis untuk eksperimen ini.
+ITER-002, development dan venue Binance diisi otomatis untuk eksperimen ini.
 Profil diperbarui tiap jam; target POC dan stop dari ekstrem seluruh profil
 beku per posisi. Backtest belum tersedia. Grid unduhan dan command CLI memakai
 kasus serta pengaturan yang sama dengan Run. Progress, histori dan detail membaca
 hasil runner; receipt asli tidak ditulis ulang untuk tampilan. Status selesai
 memerlukan receipt complete dan ledger final trades.parquet.
+
+Penghitungan setup default memakai satu episode per horizon. Pilih profil pendek
+24/48 jam, entry langsung setelah sentuhan atau setelah kembali masuk VA,
+batas konfirmasi 1/2 jam dan horizon observasi 24/48 jam. Kedua cara entry dapat
+dipilih bersama untuk perbandingan. Profil pendek mencatat fraksi volume di luar
+batas lama, overlap VA dan perbedaan POC tanpa gate. Detail hasil menampilkan
+diagnosis episode, termasuk POC/stop lebih dulu, horizon terpotong dan pemulihan
+setelah sentuhan stop. Horizon diagnosis tidak memaksa exit trade. Pilihan
+setiap transisi mempertahankan baseline lama. Config dan receipt historis tetap
+dibaca sesuai field yang tercatat.
 
 Untuk Burst, buka **Konfigurasi Sweep** dan pilih **Candle → 1H** di tab Setup,
 pilih variasi, lalu nyalakan **Pratinjau kombinasi**. Flow Off dipilih sebagai kontrol awal dan dapat dilepas. Next Gate

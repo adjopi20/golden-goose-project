@@ -357,6 +357,17 @@ def rolling_profile_cases(choices, *, observe=True):
     cases = [dict(zip([field["runner_key"] for field in fields], values))
              for values in product(*(choices[field["id"]] for field in fields))]
     model = Path(__file__).resolve().parent / "models" / ROLLING_PROFILE / "strategy.py"
+    supported, reasons = [], {}
     for case in cases:
-        load_model(model, case)  # Validate against the maintained strategy's Config.
-    return cases, 0, {}
+        if case["episode_policy"] == "legacy":
+            if case["entry_mode"] != "touch":
+                reason = "Entry kembali masuk VA memerlukan penghitungan episode."
+                reasons[reason] = reasons.get(reason, 0) + 1
+                continue
+            case.update(recent_bars=24, confirmation_hours=1, horizon_hours=24)
+        elif case["entry_mode"] == "touch":
+            case["confirmation_hours"] = 1
+        load_model(model, case)
+        if case not in supported:
+            supported.append(case)
+    return supported, sum(reasons.values()), reasons

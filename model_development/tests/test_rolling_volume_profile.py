@@ -1,4 +1,7 @@
 from pathlib import Path
+import json
+
+import numpy as np
 
 import pandas as pd
 import pyarrow.parquet as pq
@@ -32,9 +35,11 @@ def test_rolling_profile_observe_uses_closed_hours_and_next_millisecond(tmp_path
     raw["agg_trade_id"] = range(1, len(rows) + 1)
     raw.to_parquet(source, index=False, row_group_size=97)
     output = tmp_path / "runs" / "rolling-vp"
+    grid = tmp_path / "legacy-grid.json"
+    grid.write_text(json.dumps({"lookback_bars": [200]}))
 
     main(["--batch", "--model", str(MODEL / "strategy.py"), "--input", str(source),
-          "--grid-file", str(MODEL / "observe_grid.json"), "--cache-dir", str(tmp_path / "cache"),
+          "--grid-file", str(grid), "--cache-dir", str(tmp_path / "cache"),
           "--start", start.isoformat(), "--end", (start + pd.Timedelta(hours=2)).isoformat(),
           "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-001",
           "--inspection-status", "development", "--output", str(output)])
@@ -59,3 +64,77 @@ def test_rolling_profile_observe_uses_closed_hours_and_next_millisecond(tmp_path
     block, = [record for record in records if record["record_type"] == "position_block"]
     assert block["blocking_setup_id"] == trades[0]["setup_id"]
     assert block["net_R"] is None
+
+
+def episode_model(**config):
+    from model_development.phase_1.observe import load_model
+    return load_model(MODEL / "strategy.py", dict(episode_policy="episodes", **config))
+
+
+def observe_hour(model, ticks, prices, *, opening=0, previous=100., profile=None):
+    profile = profile or dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.)
+    recent = dict(val=94., vah=98., poc_price=96.)
+    model._observe_hour(opening, profile, recent, np.array([92., 96., 100.]), np.array([1., 2., 1.]),
+                        previous, np.array(ticks), np.array(prices), np.arange(1, len(ticks)+1)+opening)
+
+
+@pytest.mark.parametrize("prices,outcome,bounce", [
+    ([95., 94., 89., 94., 100.], "stop_first", True),
+    ([95., 94., 100., 94., 89.], "poc_first", False),
+    ([95., 94., 96., 94., 96.], "neither", False),
+])
+def test_episode_outcomes_and_after_stop_continue(prices, outcome, bounce):
+    model = episode_model()
+    observe_hour(model, [0, 1, 2, 3, 4], prices)
+    model._finish_episode(24 * HOUR)
+    episode, = model.observation_diagnostics["episodes"]
+    assert episode["first_outcome"] == outcome
+    assert (episode["return_to_entry_after_stop_ms"] is not None) == bounce
+    assert episode["recent_volume_outside_fraction"] == .25
+    assert episode["recent_va_overlap_fraction"] == .75
+    assert len(model.signals) == 1
+
+
+def test_reentry_crosses_hour_with_frozen_boundary_and_strict_next_timestamp():
+    model = episode_model(entry_mode="reentry")
+    observe_hour(model, [HOUR-3, HOUR-2, HOUR-1], [95., 94., 96.])
+    assert not model.signals
+    # New hourly VA is deliberately disjoint. Confirmation/fill uses the original episode.
+    observe_hour(model, [HOUR, HOUR+1], [97., 98.], opening=HOUR, previous=96.,
+                 profile=dict(val=80., vah=90., poc_price=85., session_low=75., session_high=92.))
+    signal, = model.signals.values()
+    assert signal["decision_timestamp_ms"] == HOUR-1
+    assert signal["entry_eligible_timestamp_ms"] == HOUR
+    assert signal["target"] == 100.
+    assert signal["stop"] == 89.91
+    assert signal["feature_as_of_ms"] == 0
+
+
+@pytest.mark.parametrize("prices", [[95., 89., 96., 97.], [95., 100., 96., 97.]])
+def test_reentry_invalidated_by_stop_or_poc(prices):
+    model = episode_model(entry_mode="reentry")
+    observe_hour(model, [0, 1, 2, 3], prices)
+    assert not model.signals
+
+
+def test_future_outcome_cannot_change_earlier_signal_and_tail_is_censored():
+    before, after = episode_model(), episode_model()
+    observe_hour(before, [0, 1], [95., 94.])
+    observe_hour(after, [0, 1, 2, 3], [95., 94., 89., 100.])
+    assert before.signals == after.signals
+    before._finish_episode(HOUR)
+    episode, = before.observation_diagnostics["episodes"]
+    assert not episode["complete_horizon"]
+    assert episode["first_outcome"] == "censored"
+
+
+def test_short_and_confirmation_deadline():
+    model = episode_model(entry_mode="reentry")
+    observe_hour(model, [0, 1, 2, 3], [105., 104., 103., 100.])
+    signal, = model.signals.values()
+    assert signal["direction"] == "short"
+    assert signal["decision_timestamp_ms"] == 1
+    assert signal["entry_eligible_timestamp_ms"] == 2
+    late = episode_model(entry_mode="reentry")
+    observe_hour(late, [0, HOUR, HOUR+1], [95., 96., 97.])
+    assert not late.signals

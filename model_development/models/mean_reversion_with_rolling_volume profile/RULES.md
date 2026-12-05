@@ -14,11 +14,30 @@ Harga yang bergerak dari dalam Value Area ke salah satu sisinya dapat kembali ke
 
 ## Observe
 
+### Observasi dua profil dan episode
+
+- Profil panjang tetap menjadi sumber VAL/VAH, POC dan stop. Profil pendek default 24 jam (alternatif 48 jam), dengan metode, bin dan VA yang sama, hanya memakai jam selesai sebelum awal jam berjalan.
+- Episode dimulai dari print ketat di dalam VA panjang ke print yang menyentuh/melewati VAL untuk long atau VAH untuk short. Bekukan seluruh level dan fitur pada sentuhan. Satu episode aktif per instrumen/config selama horizon default 24 jam (alternatif 48 jam), termasuk setelah stop atau POC tersentuh. Ini menggabungkan sentuhan berulang dan berlaku sama pada kedua cara entry.
+- Fitur kontinu saat sentuhan: fraksi volume pendek di bawah VAL panjang (long) atau di atas VAH panjang (short), fraksi lebar VA pendek yang bertumpang tindih dengan VA panjang, serta selisih POC pendek/panjang dibagi lebar VA panjang. Fraksi overlap memakai penyebut lebar VA pendek. Profil pendek tidak menyaring entry.
+- Entry `touch` memakai print pertama pada timestamp lebih besar daripada sentuhan. Entry `reentry` menunggu print pada timestamp lebih besar yang kembali ketat ke dalam VA beku, lalu memakai print pertama pada timestamp lebih besar daripada konfirmasi. Batas konfirmasi dan fill default 1 jam dari sentuhan (alternatif 2 jam), eksklusif. Stop atau POC yang tersentuh sebelum fill menggugurkan calon entry. Fill harus tetap berada di antara stop dan target. Konfirmasi dapat melewati pergantian jam dan tetap memakai batas episode awal.
+- Horizon pengukuran dihitung dari sentuhan dan eksklusif. Urutan `poc_first`, `stop_first`, `neither` memakai sentuhan harga pada level beku. Terus catat sentuhan POC setelah stop dan pemulihan ke harga calon entry setelah stop, meski trade sudah tutup atau entry diblokir posisi. Waktu pemulihan harus lebih besar daripada timestamp sentuhan stop. Harga entry pada diagnosis adalah calon fill, dengan status aktual `filled` atau `position_blocked` tercatat terpisah.
+- Episode yang terpotong akhir data ditandai `complete_horizon=false`. `neither` hanya untuk horizon lengkap; tanpa sentuhan pada horizon terpotong memakai `censored`. Agregat GUI memakai horizon lengkap. Observasi memakai sentuhan level; P&L tetap menggunakan eksekusi next-print bersama.
+- Horizon tidak menutup trade. Trade tetap keluar lewat stop/POC dan posisi terbuka pada akhir data disensor oleh runner. Episode berikutnya dapat menghasilkan calon entry yang diblokir posisi terdahulu.
+- `episode_policy=legacy` mempertahankan setiap transisi dan entry touch dengan profil panjang saja. Config lama tanpa field baru memilih legacy. GUI menyediakan mode episode sebagai default, entry touch, profil 24 jam, konfirmasi 1 jam dan horizon 24 jam. Pilih kedua cara entry untuk perbandingan yang sama episode. Parameter konfirmasi nonaktif pada touch dan parameter episode nonaktif pada legacy tidak menambah job.
+- Diagnosis tersimpan pada `jobs[].diagnostics.episodes` dalam checkpoint receipt bersama. GUI menampilkan jumlah hasil, pemulihan setelah stop, hubungan fitur kontinu dengan hasil dan tabel episode. Kategori perpindahan keseimbangan tetap hipotesis yang dinilai dari hubungan fitur dan outcome.
+
 Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py` yang dikutip, `observe_grid.json`, file aggTrade Parquet, direktori cache dan output fisik, `--start`, `--end`, `--venue`, `--risk`, `--iteration ITER-001`, dan `--inspection-status` yang sesuai. Risk tetap dan default fee 4 bps per sisi. Tentukan instrumen, venue, periode development, dan batas OOS sebelum run pertama.
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
 ## Riwayat iterasi
+
+### ITER-002 — 2026-12-05
+
+- Parent: ITER-001. Pengguna meminta implementasi desain Observe dua profil pada strategi dan GUI.
+- Perubahan: profil pendek sebagai konteks, penghitungan episode, perbandingan touch/reentry, konfirmasi berbatas waktu, dan diagnosis pascastop. Aturan awal dari dalam VA panjang ke VAL/VAH tetap menjadi pemicu episode.
+- Keputusan implementasi: konfirmasi dan horizon eksklusif, satu episode per instrumen/config, overlap dinormalisasi lebar VA pendek. Exit trade tetap stop/POC, terpisah dari horizon diagnosis.
+- Bukti: pemeriksaan sintetis strategi/runner/GUI. Run pasar belum dijalankan untuk konfigurasi ini. Checkpoint belum dipilih.
 
 ### ITER-001 — 2026-12-04
 
