@@ -300,3 +300,23 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - README/AGENTS and existing project-system decision log describe the maintained CLI and responsibilities. Seven-field files omit market identity; caller selects one symbol/product. Missing/non-convertible required fields abort rather than silently skip rows.
 - Audit facts supplied by user remain distinct: September 2022 Binance duplicate copies versus pre-existing October 2026 Parquet gap. Original loss stage not established; no archive rebuilt or declared repaired. Observe/Backtest quality rules, trading logic, engine sources and historical receipts unchanged.
 - Source-only publication on canonical main from a2880b0; existing local session notes and skill/Claude files excluded and preserved. Next: use the new exporter only when a dataset export is explicitly requested.
+
+
+### 2026-12-05 WIB - Codex - Project System - data migration Bagian 1 - berjalan
+
+- Approved audit/design only; baseline main 54870a8 matched GitHub. No DB/container start, process stop, source/data mutation or market replay. Other-session notes/skills preserved.
+- Read-only inventory: 24 Parquets, 3945142739 stored rows including overlap, 416 ZIPs and one CSV; capacity and current exporter checked. BTCUSDC product explicitly confirmed Binance USD-M Futures by owner.
+- Findings: disk/RAM budget constrains full raw SQL; XRP overlapping versions, AINU/AIN name mismatch, documented BTC ID segments and exact-print Parquet reader bindings require explicit migration contracts.
+- Next: verify the maintained design/pilot acceptance and publish docs-only context. Pilot is a separate approval.
+
+
+### 2026-12-05 WIB - Codex - Project System - data migration Bagian 1 - selesai
+
+- Scope: owner approved audit/design only. Main 54870a8 matched GitHub; other-session local log/skills retained. Only five context documents changed; no application source, data, environment, process, Docker setting or production mutation.
+- Inventory: 441 non-scratch files / 110256804126 bytes; 24 Parquets / 3945142739 stored rows (overlap included), 416 ZIPs, one CSV. All Parquet footers share seven-field schema and timestamp statistics; not a completeness/uniqueness/content-hash audit. Inventory/caller map is maintained in docs/design/multi-session-workflow.md section 14.
+- Capacity: 16 GiB installed / 13.75 GiB usable RAM; 99.0 GB free C: at inventory, about 97.0 GB at later check. Full raw PostgreSQL is not capacity-approved; row/index/WAL/staging/backup cost must be measured after resolving overlap.
+- Local Docker/Compose installed, daemon/WSL stopped; no PostgreSQL host CLI/driver found. One exporter and one GUI process tree observed. Neither was stopped; in-progress exporter output is not an admitted dataset.
+- Owner confirmed BTCUSDC = Binance USD-M Futures; source/download/checksum proof remains separate. XRP overlaps, AINU/AIN naming, documented BTC ID changes/reuse, exact-print ordering and old source/cache identities are explicit migration gates.
+- Proposed Bagian 2: isolated app+PostgreSQL, 1m then up to 10m BTC rows, bounded memory/disk and free-space reserve. Compare ingest/reimport/100k delta against 1m/10m prefixes; require exact fidelity, retained conflicts, stable dataset versions, no full-history delta scan, interrupt/restart/restore, and synthetic reader/ledger parity. No new benchmark helper/framework.
+- Validation: metadata totals/schema/statistics and mapped caller paths reconciled; docs-only diff check passed. No runtime tests, benchmark, market backtest, global gap scan, archive hash or backup restore performed; those results are UNVERIFIED.
+- Next: owner reviews the pilot proposal and explicitly authorizes Bagian 2; recheck exporter state and resources before any startup/import. No data deletion, automatic canonical-version choice or wider migration authorized.

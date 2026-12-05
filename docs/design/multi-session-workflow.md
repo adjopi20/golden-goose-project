@@ -461,3 +461,269 @@ new-output resume contract. Folder layout/prepared Observe require a new attempt
 The new persistent chunks add bounded file counts (two files per up to 32 jobs)
 and retain a derived final master for existing consumers. Full plans/final
 receipts are still O(N) in size, but are not rewritten on every progress update.
+
+
+## 14. Research data migration — Bagian 1, 2026-12-05
+
+Status: **AUDIT/DESIGN COMPLETE; pilot not executed or authorized by this stage.**
+The owner approved the first of seven migration parts: audit/design, pilot,
+ingest/repair, reader integration, one full asset, app/GUI packaging, then
+wider cutover. This is a research-data/environment migration; no strategy,
+indicator, timing, sizing, phase transition, paper/live journal or production
+infrastructure change is included. PostgreSQL is a candidate, not an adopted
+fleet-wide/raw-history replacement. This section owns the current dataset and
+capacity audit; HANDOFF continues to own physical project locations.
+
+### Verified baseline and limits
+
+- Checkout main `54870a8469f9b472ed28b9ed2498274cfbd4ee1a` matched GitHub main
+  before this audit. Other-session local SESSION_LOG notes and skill/Claude
+  files are retained. No implementation branch was created.
+- Inventory at 2026-12-05 08:37 UTC: **441 non-scratch storage files,
+  110,256,804,126 bytes** (110.26 GB / 102.68 GiB). This is a current inventory,
+  not the historical 444-file storage-move receipt. File-count differences alone
+  do not establish loss; no previous per-file inventory was reconciled here.
+- **24 Parquets**, 92,192,797,576 bytes; **3,945,142,739 stored rows**, NOT a
+  distinct-trade count. All footers opened and reported the same seven-field
+  schema: IDs/time int64, price/qty double, maker bool. Every timestamp row
+  group has min/max statistics. None of this proves continuity or provenance.
+- **416 ZIPs**, 17,016,717,665 bytes; **one CSV**, 1,047,288,885 bytes. ZIP/CSV
+  row counts and archive checksums were not scanned. Repeated downloads/source
+  versus derived copies must not be treated as extra unique trades.
+- The GUI exposes 22 filename-matching Parquets. Two XRP repair files have the
+  same seven-field schema but do not match that selector's filename pattern.
+  XRP has five files, including two same-period full archives plus subset and
+  patch files; no canonical version was selected or deduplicated by this audit.
+- Some footer bounds start before the date printed in the filename, including
+  BTCUSDC (2024-01-04 UTC versus name 2024-01-05). Use verified UTC metadata and
+  source evidence, not filename labels, for migration boundaries. No cause of
+  this label difference is asserted. `AINUUSDT` folder versus `AINUSDT` filename
+  is an unresolved market-identity discrepancy; do not silently relabel it.
+- BTCUSDC product: **Binance USD-M Futures, explicitly confirmed by owner** in
+  this chat. That declaration is recorded separately from source verification;
+  a download URL/checksum/product proof has not been independently verified.
+- No entire market file was scanned, downloaded, hashed or rewritten. Detailed
+  local inventory is disposable TEMP evidence `gg-data-migration-stage1-inventory.json`;
+  its essential measurements are recorded below and do not depend on that file
+  remaining available. No migration helper/report was added to source.
+
+Parquet inventory (GB is decimal; UTC limits are footer extrema, not completeness):
+
+| Path below storage | Stored rows, including overlap | GB | UTC first .. last |
+| --- | ---: | ---: | --- |
+| `AAVEUSDC/AAVEUSDC-aggTrades-2025-06-17_to_2026-10-31.parquet` | 18,573,544 | 0.492 | 2025-06-16 .. 2026-10-31 |
+| `aaveusdt/AAVEUSDT-aggTrades-2020-10-17_to_2026-08-31.parquet` | 378,677,686 | 9.815 | 2020-10-16 .. 2026-08-31 |
+| `AINUUSDT/AINUSDT-aggTrades-2025-07-10_to_2026-10-31.parquet` | 60,126,943 | 1.517 | 2025-07-10 .. 2026-10-31 |
+| `bnbusdc/BNBUSDC-aggTrades-2025-09-01_to_2026-08-31.parquet` | 50,469,874 | 1.294 | 2025-09-01 .. 2026-08-31 |
+| `BTCUSDC/BTCUSDC-aggTrades-2024-01-05_to_2026-10-31.parquet` | 319,202,886 | 8.260 | 2024-01-04 .. 2026-10-31 |
+| `CLUSDT/CLUSDT-aggTrades-2026-04-02_to_2026-08-31.parquet` | 18,963,797 | 0.529 | 2026-04-01 .. 2026-08-31 |
+| `copperusdt/COPPERUSDT-aggTrades-2026-03-07_to_2026-08-31.parquet` | 2,522,700 | 0.068 | 2026-03-06 .. 2026-08-31 |
+| `ETHUSDC/ETHUSDC-aggTrades-2024-01-05_to_2026-10-31.parquet` | 431,108,956 | 11.208 | 2024-01-04 .. 2026-10-31 |
+| `hypeusdt/HYPEUSDT-aggTrades-2025-05-31_to_2026-10-31.parquet` | 282,531,528 | 7.298 | 2025-05-30 .. 2026-10-31 |
+| `JSTUSDT/JSTUSDT-aggTrades-2025-04-28_to_2026-10-31.parquet` | 21,942,647 | 0.586 | 2025-04-28 .. 2026-10-31 |
+| `LTCUSDC/LTCUSDC-aggTrades-2024-04-12_to_2026_11-30.parquet` | 26,394,102 | 0.750 | 2024-04-11 .. 2026-11-30 |
+| `ltcusdt/LTCUSDT-aggTrades-2020-01_to_2026_10-recovered.parquet` | 429,277,925 | 6.961 | 2020-01-09 .. 2026-10-31 |
+| `NEARUSDC/NEARUSDC-aggTrades-2024-04-11_to_2026-10-31.parquet` | 19,960,039 | 0.542 | 2024-04-11 .. 2026-10-31 |
+| `nvdausdt/parquet/NVDAUSDT-aggTrades-2026-03_to_2026-06.parquet` | 4,644,996 | 0.123 | 2026-03-26 .. 2026-06-30 |
+| `qqqusdt/parquet/QQQUSDT-aggTrades-2026-04-07_to_2026-08-31.parquet` | 8,429,081 | 0.222 | 2026-04-06 .. 2026-08-31 |
+| `solusdc/SOLUSDC-aggTrades-2024-01_to_2026-06.parquet` | 123,422,798 | 3.356 | 2024-01-04 .. 2026-06-30 |
+| `spyusdt/SPYUSDT-aggTrades-2026-04-07_to_2026-08-31.parquet` | 3,397,992 | 0.090 | 2026-04-06 .. 2026-08-31 |
+| `UNIUSDC/UNIUSDC-aggTrades-2025-06-16_to_2026-10-31.parquet` | 16,524,307 | 0.443 | 2025-06-16 .. 2026-10-31 |
+| `XAUUSDT/XAUUSDT-aggTrades-2025-12-12_to_2026-10-31.parquet` | 99,290,025 | 2.577 | 2025-12-11 .. 2026-10-31 |
+| `xrpusdt/XRPUSDT-aggTrades-2020-01_to_2026-06.parquet` | 761,710,070 | 21.894 | 2020-01-06 .. 2026-06-30 |
+| `xrpusdt/repaired/XRPUSDT-aggTrades-2020-01_to_2026-06-recovered.parquet` | 762,508,614 | 12.469 | 2020-01-06 .. 2026-06-30 |
+| `xrpusdt/repaired/XRPUSDT-aggTrades-2025-09-06_to_2026-06-30-dedup.parquet` | 98,721,497 | 1.597 | 2025-09-06 .. 2026-06-30 |
+| `xrpusdt/repaired/XRPUSDT-gap-fill-official.parquet` | 1,588,659 | 0.016 | 2022-04-01 .. 2023-05-10 |
+| `xrpusdt/repaired/XRPUSDT-quantity-repair-2023-05-official.parquet` | 5,152,073 | 0.085 | 2023-05-01 .. 2023-05-31 |
+
+### Known continuity evidence, not a new full gap audit
+
+The existing protocol `docs/research_protocol/OBSERVER.md`, section “Recorded
+source-ID discontinuities and batch resume”, records BTCUSDC's 2024/2025
+transition: agg ID 79,579,626 -> 116,597,704 while underlying trade IDs move
+133,493,820 -> 126,288,768. Cause/completeness were not established; strictly
+chronological backward ID transitions are retained as unverified source segments.
+ID reuse across those segments is explicitly possible. Never turn a detected
+jump into a verified namespace/epoch merely to make a unique constraint pass.
+
+The two current LTCUSDC cache receipts record 26,394,102 rows and
+`contiguous_ids_observed`, without recorded gaps. One source metadata identity
+matches now; another points to the same physical file but does not match exact
+identity (including path case). Candle bytes/current source contents were not
+rehashed; these receipts are historical evidence, not a new certification.
+Current cache storage: 4 files / 72,999,158 bytes. GUI jobs: 14 files /
+317,265,842 bytes. Historical result ledgers/receipts are excluded from raw-data
+migration and remain immutable.
+
+The INJUSDT September duplicate-copy and October-2026 gap findings were supplied
+by the owner, not reproduced here. No current INJUSDT Parquet was found under
+that filename identity. None of the other assets is declared gap-free. A full
+gap map is subsequent bounded ingest/validation work; an empty metadata list
+must not be interpreted as a completed gap scan.
+
+### Laptop capacity and active work
+
+Measured 08:37 UTC: Ryzen 7 6800H, 8 cores / 16 threads, 16 GiB installed RAM,
+13.75 GiB OS-usable, approximately 2.64 GiB available. C: capacity
+510,938,574,848 bytes; free **99,001,659,392 bytes** (99.0 GB / 92.2 GiB).
+These are observations, not reservations; exporter writes change free space.
+A later pre-publication check showed 96,994,807,808 free bytes; remeasure at launch.
+
+One Streamlit process tree and one BTCUSDC exporter process tree were active;
+each launcher/child pair is one workload, not two independent writers. Exporter
+started 14:55:54 WIB, with active scratch containing about 1.19 GB pending
+Parquet and 5.15 GB SQLite at the inventory point. It continues processing the
+319,202,886-row BTC prefix plus November CSV. Nothing was stopped or cleaned.
+Its partially written target/scratch is not admitted as a complete dataset.
+Recheck process completion/publication and free disk before any pilot.
+
+Docker CLI 29.9.3 / Compose 5.7.1 are installed. Selected Docker endpoint is a
+local Windows pipe; engine API was unavailable and WSL `docker-desktop` stopped.
+No remote Docker endpoint was queried. Existing Docker VHDX file length is
+15,536,750,592 bytes on C:; its virtual capacity is not additional physical free
+space. PostgreSQL host CLI and psycopg/psycopg2/DuckDB/SQLAlchemy Python modules
+were not found. No daemon, image pull, driver install, database or container was
+started in this stage.
+
+**Capacity decision:** do not approve full raw PostgreSQL migration on this
+laptop from these measurements. A simple scenario retaining every stored row
+as four int64 + two float64 + bool needs 49 bytes/row = 193,311,994,211 payload
+bytes before row overhead, indexes, WAL, staging, versions or backup. This is
+NOT a unique-row lower bound or measured PostgreSQL estimate; source overlaps
+must be resolved first, and exact decimals can change size further. Parquet
+footer uncompressed encoded bytes total 169,494,505,557 and are likewise not a
+PostgreSQL size prediction. PostgreSQL row headers/alignment add overhead
+([official layout](https://www.postgresql.org/docs/current/storage-page-layout.html)).
+Pilot must measure bytes/unique row and peak WAL/staging/backup/image space;
+project the deduplicated selected inventory with headroom before proposing full
+migration or extra storage. No deletion of source/history to force capacity.
+
+### Ownership and integration map
+
+| Existing owner | Audit finding | Planned change, after pilot decision |
+| --- | --- | --- |
+| `utils/export_dataset.py` | Explicit streaming file conversion; Decimal/JSON/SQLite per-row full-history dedup; no progress until final summary | Retain public conversion contract; reuse normalization boundaries, add one shared incremental ingest owner, never an exporter per asset/request |
+| `model_development/research_run.py` | GUI dataset identity from path/size/mtime; one selected file; verified worker lifecycle | Resolve explicit market/dataset version; no silent “latest” switch during a run |
+| `model_development/observation_cache.py` | `candle_cache`, `RawPrints`, metadata-indexed row-group skipping and exact next-print lookup | Shared dataset reader/cache identity integration; preserve chronological order, ties, fees/fills and strict availability |
+| `model_development/phase_1/observe.py`, `observe_batch.py` | Direct print iteration plus prepared-cache paths; error/record gap policies differ by explicit request | Consume selected version through shared boundary; keep existing policy/independent phase behavior |
+| `model_development/phase_2/model.py`, `batch.py` | Model Request.input is a Path; Phase 2 batch allows one file per asset | First use a versioned compatibility snapshot, then separately approve any source interface extension |
+| VP `frozen_sizing_v31/backtest.py` | Own Archive row-group window/unique/quality logic | Explicit adapter/parity tests; global data storage must not silently replace its declared quality/fill protocol |
+| `model_development/phase_3/run_input.py` | Reads selected complete result ledger/receipt and their hashes | Keep result contract; no need to rewrite outcome analysis merely because raw-data storage changes |
+| `model_development/research_storage.py` | Owns research result checkpoint/atomic publication, not raw market ownership | Reuse publication invariants; no raw ticks in job/progress or result checkpoints |
+| `utils/engine`, `paper_trading`, `live_trading` | Collector SQLite/outboxes, pinned execution journals and Compose | Outside this migration; no account/journal/feed/production or engine-pin changes |
+
+Future minimum source homes, not files created in Stage 1: one maintained shared
+`utils/dataset_store.py` for research import/catalog/version/repair ownership;
+existing exporter stays the file front door. Candidate local research Compose /
+Dockerfile under `model_development/` with project-root build context, reusing
+`.dockerignore` and existing requirements conventions. No new root infra folder,
+parallel runner, per-strategy SQL or dependency on a live collector DB. Only app
+and db services initially; CLI jobs can reuse the app image. No queue/daemon,
+Kubernetes, permanent benchmark script or framework is justified by this stage.
+
+### Minimum data contract for the pilot
+
+1. Market identity is explicit `(exchange, product, symbol)`; never infer product
+   from USDC/USDT or mix spot/futures. Scope initial records to declared BTCUSDC
+   Binance USD-M Futures; other assets remain unverified until source review.
+2. Source archives stay immutable. Import receipts own source fingerprint,
+   declared/verified identity, row counts, time/ID bounds, parser version, original
+   units/precision, publication status and source associations. A Parquet-derived
+   double cannot recover original CSV decimal precision; label that origin.
+3. Ingest only the submitted new range/file using bulk staging / `COPY` and
+   batch comparisons, not Python-issued SQL per trade. PostgreSQL recommends
+   [COPY for bulk loads](https://www.postgresql.org/docs/current/populate.html).
+   A permanent catalog remembers accepted data; monthly additions/one-day
+   repairs must not re-normalize every historical trade.
+4. Exact dedup compares seven source values before lossy output conversion.
+   Same-ID/different-value claims remain preserved as conflicts; namespace/segment
+   evidence is separate. Do not use naive `UNIQUE(market, agg_id) DO NOTHING`.
+   A checksum/hash hit alone is not proof of equality without the exact-value
+   check/collision policy. Repeated imports retain source evidence but add no
+   duplicate logical trade. A trusted correction still requires an explicit
+   resolution/version, never automatic last-write-wins.
+5. Preserve source order and declared segments. Database queries have an explicit
+   deterministic order verified against the legacy stream. Neither ingestion
+   order nor unconditional `ORDER BY timestamp, agg_id` is sufficient for a
+   historical gap insertion or ambiguous same-timestamp/reset boundary. Quality
+   eligibility remains with existing research policy, not a blanket auto-repair.
+6. Publish a dataset version only after reconciliation; interrupted staging stays
+   invisible to admitted runs. Retry/resume uses stable import/row identities and
+   one owner per market. Readers bind to an immutable version/snapshot manifest.
+   Corrections create a new version; prior results/inputs remain reproducible.
+   SQL commit plus filesystem snapshot needs an explicit BUILDING -> READY
+   publication point; orphan output is never an admitted version.
+7. Index trade identity and time-range access; partition design follows measured
+   access patterns. Monthly partitions do NOT by themselves enforce cross-month
+   identity uniqueness: PostgreSQL requires UNIQUE/PK to include every partition
+   key ([partition limits](https://www.postgresql.org/docs/current/ddl-partitioning.html)).
+   Timestamp-moving conflicts across partitions and ID reuse are mandatory pilot
+   cases. Do not adopt a global per-tick identity catalog without costing its size.
+8. Exact source/provenance, conflicts and QA state have one owner each. Research
+   snapshots/candles are derived, keyed by dataset version and relevant content;
+   replacing an old full-history mtime must not be the only invalidation rule.
+   The eventual authority is either PostgreSQL ticks or SQL-managed immutable
+   data parts, chosen by pilot; do not create two independently writable masters.
+
+### Pilot specification / acceptance (Bagian 2, requires separate go-ahead)
+
+Initial candidate: PostgreSQL plus the existing app in an isolated local Compose
+project. Compare against current selected Parquet reading/import behavior; also
+retain SQL-catalog + versioned daily Parquet parts as a capacity fallback if raw
+PostgreSQL is not viable. PostgreSQL is not a proven winner from this audit.
+Daily/versioned parts allow a patch to publish only the affected pieces; a new
+three-year monolith per append is not the acceptance target for either backend.
+
+Use a bounded BTCUSDC slice from the owner-declared USD-M files, immutable source
+and exact boundary metadata. Start at **1 million rows**, expand to **10 million**
+only after measuring size/resource use. Include a tail/month boundary and separate
+synthetic duplicate, conflict, missing-range, sub-ms and ID-reset fixtures. Do not
+fabricate a “repaired” real gap or scan all 319 million BTC rows for the pilot.
+Verify official download/product/checksum evidence for any new real repair CSV.
+
+Proposed limits: <=4 GiB total pilot runtime memory, <=15 GiB incremental disk
+including selected images, data, WAL, staging and restore copy; reserve >=40 GiB
+free physical C: space and sufficient host memory headroom. These are pilot
+budgets, not current runtime settings or benchmark results. Recheck after the
+active exporter completes or an explicitly approved stop. No automatic stop,
+security/ACL change, source deletion, Docker prune or global WSL reconfiguration.
+If limits are not available, pause the pilot launch and present the resource issue.
+
+| Check | Pass requirement |
+| --- | --- |
+| Fidelity | Input = identical copies + admitted distinct rows; source checksums, precision and deterministic order reconcile; no invented price/qty/time/ID |
+| Repeat import | Same file/range adds zero duplicate trades; exact conflicts remain visible; stable job identity handles interrupted retry |
+| Repair | Only the selected missing range is added; overlap is checked; unrelated data and previous dataset versions stay unchanged |
+| Conflict / ID reuse | All different claims retained; cross-month timestamp changes and documented source segments cannot be silently discarded |
+| Atomicity / recovery | Failure during staging/merge/snapshot publication admits no partial version; DB/container restart can safely resume/reject; restored backup has same admitted rows/version identities |
+| Reader parity | Legacy stream versus selected dataset/snapshot matches raw ordering, causal features, entries, exits, quantities, fees and ledger on the same synthetic fixture; no market outcome study |
+| Incremental scaling | Same 100k-row delta tested against 1m and 10m prefixes; no full-history payload scan/re-export. Inspect query/IO evidence; report median of three cold/warm runs separately |
+| Performance | Record parse, stage/COPY, dedup/merge, commit, read and snapshot times plus rows/sec. Provisional delta target <=60s per 100k rows under the agreed resource budget; this is a future gate, NOT a promise or measured result |
+| Storage | Measure heap + indexes + source retention + WAL/staging peak + snapshot/backup; project selected non-overlapping unique inventory and growth with >=30% headroom before full raw migration approval |
+| UX | Progress exposes current file/stage, read/accepted/copy/conflict counts, rate and elapsed time; ETA only from measured stable work, never a false complete |
+| Docker / CLI | App waits for healthy DB and retries connection loss; persistent volume survives container replacement; CLI and GUI share the same data API; tested restore, not volume existence, proves recoverability |
+
+Cold/warm labels must state which caches were reset. Restart only the isolated
+pilot to test process-cold reads; an OS/disk-cold result remains UNVERIFIED
+without evidence. No global cache eviction or host tuning is authorized.
+
+DB files belong to a named Linux volume, not an image or a Windows source bind
+mount. Inventory its actual Docker/WSL disk/root before use; a volume is not a
+backup or extra physical disk. Stable tests use a pinned image/source; development
+may mount the canonical laptop source and use polling/restart as needed. Do not
+edit source inside a disposable container or mutate source beneath an active run.
+See [Docker WSL guidance](https://docs.docker.com/desktop/features/wsl/best-practices/)
+and [persistent volumes](https://docs.docker.com/engine/storage/volumes/).
+Existing paper/live Compose files are not a local research app stack; reuse
+patterns, not their accounts, ports, journals, secret mounts or activation flags.
+
+### Handoff / next gate
+
+Bagian 1 is complete as a bounded inventory and design. No DB throughput, storage
+ratio, per-day gap map, global unique count, restored backup, SQL reader parity
+or healthy running Docker stack has been demonstrated. No tests/model backtest
+were run because implementation did not change. Before Bagian 2: review this
+pilot scope, current resource availability, and source identity; start only after
+explicit approval. Later steps remain ingest/repair tool, shared-reader integration,
+one full asset, app UX/packaging, then selected wider migration/cutover. Preserve
+all old archives, historical runs and rollback ability until each gate passes.

@@ -88,3 +88,17 @@ rekonsiliasi schema/jumlah baris dan atomic replace existing sebelum publikasi.
 Lihat README untuk kontrak CLI dan tanggung jawab pemilihan simbol/produk.
 Temuan audit gap INJUSDT tidak membuktikan RAM atau dedup sebagai penyebab;
 pemulihan arsip pasar dan perubahan validasi engine berada di luar pekerjaan ini.
+
+
+## Research data migration, Bagian 1 — 2026-12-05
+
+Approved: audit/design only; the inventory, capacity model, ownership map and
+pilot criteria are maintained in multi-session-workflow.md section 14. BTCUSDC
+is Binance USD-M Futures per owner confirmation, not an independently verified
+source proof. Source/data audit remained read-only; only context documents changed.
+Do not adopt full raw PostgreSQL on the current C: measurements. First measure a
+bounded 1m/10m-row pilot, including bulk ingest, conflicts/ID reuse, repair,
+restart/restore, reader parity and full disk cost. SQL-managed immutable data
+parts remain an alternative if raw-row storage does not meet capacity/performance.
+No implementation, dependency install, DB/container start, exporter stop, market
+scan/backtest, source cleanup, paper/live change or production action was performed.
