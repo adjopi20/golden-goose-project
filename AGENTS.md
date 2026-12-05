@@ -4,6 +4,9 @@ The owner approved replacing the default research pilot with SQLite catalog and
 monthly Parquet parts. Read docs/design/multi-session-workflow.md section 14.
 Use utils/dataset_store.py local-import/local-list/local-remove for manual CSV/Parquet
 ingestion and catalog administration. Monthly files contain seven trade fields.
+Active parts use storage/datasets/assets/<symbol>/<venue>-<product>/<segment>/
+<YYYY-MM>--<immutable-id>.parquet. Use local-list for active months and last_month;
+historical flat UUID parts remain readable for pinned jobs.
 Corrections require explicit UTC replacement bounds. Preserve pinned old parts.
 Burst Breakout 1H GUI can select monthly assets, pin parts and create snapshots for
 existing runners. Archive migration is approved per source with space and data

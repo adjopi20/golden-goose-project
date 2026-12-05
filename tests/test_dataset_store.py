@@ -181,11 +181,17 @@ class MonthlyCatalog(unittest.TestCase):
             november=csv_source(base,"nov.csv",[row(3,T),row(4,T+1)])
             first=local_import(root,october,identity,"continuous",Selection("ms"))
             old_part=local_parts(root,source)[0]
+            self.assertTrue(old_part["path"].startswith("assets/BTCUSDC/binance-usd-m/continuous/2026-10--"))
             with patch("utils.dataset_store.part_batches",side_effect=AssertionError("Old month scanned")):
                 added=local_import(root,november,identity,"continuous",Selection("ms"))
             self.assertEqual(added["inserted"],2)
             self.assertEqual(local_parts(root,source)[0],old_part)
             self.assertEqual(local_assets(root)[0]["last"],T+1)
+            from utils.dataset_store import parser,run
+            with patch("utils.dataset_store.local_root",return_value=root):
+                listed=run(parser().parse_args(["local-list","--symbol","BTCUSDC"]))
+            self.assertEqual(listed[0]["last_month"],"2026-11")
+            self.assertEqual(listed[0]["available_months"],["2026-10","2026-11"])
             pinned=local_parts(root,source)
             snapshot_path=base/"old.parquet"
             local_snapshot(root,pinned,T-1,T+1,snapshot_path)

@@ -1117,6 +1117,9 @@ def sweep_dataset(strategy, mode, cutoff):
         symbols=[a["symbol"] for a in assets]
         labels=[a["symbol"] if symbols.count(a["symbol"])==1 else a["symbol"]+" · "+a["segment"]
                 for a in assets]
+        if monthly:
+            labels=[f"{label} · terakhir {pd.to_datetime(a['last'],unit='ms',utc=True):%Y-%m}"
+                    for label,a in zip(labels,assets)]
         asset = st.selectbox("Aset", labels if monthly else [PILOT_SOURCE["symbol"]],
                              index=None, key=f"{cutoff}-asset")
         if asset:

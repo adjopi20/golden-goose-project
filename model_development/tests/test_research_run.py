@@ -275,6 +275,24 @@ sweep_dataset("burst_breakout", "Observe", "pilot-ui")
     assert any(item.label == "Dataset dari storage" for item in app.selectbox)
 
 
+def test_monthly_asset_option_shows_latest_month(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui
+    from utils import dataset_store
+
+    monkeypatch.setattr(dataset_store,"local_assets",lambda root: [{
+        "venue":"binance","product":"usd-m","symbol":"COPPERUSDT","segment":"main",
+        "backend":"monthly","first":1772787601408,"last":1788220791259,
+        "aggressor_side":True,
+    }])
+    app=AppTest.from_string("""
+from model_development.research_gui import sweep_dataset
+sweep_dataset("burst_breakout", "Observe", "monthly-ui")
+""").run()
+    assert not app.exception
+    assert "COPPERUSDT · terakhir 2026-08" in app.selectbox(key="monthly-ui-asset").options
+
+
 def test_v31_raw_and_ledger_replay_share_the_gui_worker(tmp_path, monkeypatch):
     import pandas as pd
     from model_development import research_results

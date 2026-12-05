@@ -53,6 +53,11 @@ USD-M Futures. AINUSDT and EVAAUSDT are the correct symbols for the two
 misnamed folders. Continue in monthly batches after checking disk capacity;
 the BTCUSDC long archive resets ID at 2025-07-01T00:00:00Z and needs two
 declared segments when imported.
+The nine active monthly partitions are now linked under
+storage/datasets/assets/<symbol>/binance-usd-m/<segment>/<YYYY-MM>--<id>.parquet.
+The catalog points to these names; former UUID paths remain present for pinned
+research references. local-list reports last_month and all available_months,
+and the Burst monthly asset dropdown shows the latest month.
 
 Research batches now use the shared checkpoint store: immutable plan, small
 atomic progress, bounded durable ledger chunks, then one final reconciled

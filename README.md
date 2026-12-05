@@ -59,7 +59,17 @@ Semua arsip `storage/` saat ini dinyatakan pemilik sebagai Binance USD-M Futures
 .\.venv\Scripts\python.exe -B -m utils.dataset_store local-import --venue binance --product usd-m --symbol COPPERUSDT --segment main --unit ms --input "storage/COPPERUSDT/COPPERUSDT-aggTrades-2026-03-07_to_2026-08-31.parquet"
 .\.venv\Scripts\python.exe -B -m utils.dataset_store local-import --venue binance --product usd-m --symbol BTCDOMUSDT --segment main --unit ms --input "storage/BTCDOMUSDT/BTCDOMUSDT-aggTrades-2023-09.csv"
 .\.venv\Scripts\python.exe -B -m utils.dataset_store local-list
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-list --symbol COPPERUSDT
+.\.venv\Scripts\python.exe -B -m utils.dataset_store local-list | ConvertFrom-Json | Format-Table symbol,last_month
 ```
+
+Partisi aktif berada di `storage/datasets/assets/<SIMBOL>/binance-usd-m/<SEGMEN>/`.
+Contohnya `COPPERUSDT/binance-usd-m/main/2026-08--<id>.parquet`.
+Awalan `YYYY-MM` menunjukkan bulan; ID di belakangnya menjaga versi lama tetap
+tersedia saat suatu bulan diperbaiki. `local-list` menampilkan `last_month` dan
+`available_months` untuk tiap aset; gunakan `--symbol` untuk satu aset.
+Katalog menentukan versi aktif. File UUID lama dalam `storage/datasets/parts/`
+tetap ada untuk hasil riset yang mungkin menyimpan path lama.
 
 Untuk menambah CSV bulan berikutnya, jalankan perintah kedua dengan simbol,
 segmen, dan path CSV baru. File bulan lain tidak diproses ulang. Gunakan nama

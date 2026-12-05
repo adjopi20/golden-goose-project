@@ -13,6 +13,7 @@ from itertools import chain, islice
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from time import monotonic
 
@@ -556,6 +557,17 @@ def market_key(identity, segment):
     return json.dumps([*identity, segment], separators=(",", ":"))
 
 
+def local_part_name(identity, segment, month, token):
+    """Human-readable market/month prefix with an immutable revision suffix."""
+    venue, product, symbol = identity
+    if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", value)
+               for value in (venue, product, symbol, segment)):
+        raise ValueError("Market and segment names must be safe path components")
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise ValueError("Invalid partition month")
+    return f"assets/{symbol}/{venue}-{product}/{segment}/{month}--{token}.parquet"
+
+
 def local_remove(root, identity, segment, month):
     from model_development.research_storage import exclusive_lock
     key=market_key(identity,segment)
@@ -700,9 +712,9 @@ def local_import(root, path, identity, segment, selection, *, replace_range=None
                     if not added and not replace_range:
                         continue
                     ordered = stage.execute("SELECT agg,price,qty,first,last,ts,maker FROM merged ORDER BY ts,agg")
-                    filename = f"parts/{uuid4().hex}.parquet"
+                    filename = local_part_name(identity,segment,month,uuid4().hex)
                     target = root/filename
-                    target.parent.mkdir(exist_ok=True)
+                    target.parent.mkdir(parents=True,exist_ok=True)
                     count = 0
                     first_ms = last_ms = previous_id = None
                     generated.append(target)
@@ -892,7 +904,8 @@ def parser():
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="action", required=True)
     commands.add_parser("init", help="Initialize the isolated pilot schema")
-    commands.add_parser("local-list", help="List monthly assets from the SQLite catalog")
+    listing = commands.add_parser("local-list", help="List monthly assets and their available months")
+    listing.add_argument("--symbol", help="Show only this symbol")
     remove = commands.add_parser("local-remove", help="Retire a month from the active catalog, retaining pinned files")
     for name in ("venue","product","symbol","segment","month"):
         remove.add_argument("--"+name,required=True)
@@ -938,7 +951,11 @@ def parser():
 
 def run(args):
     if args.action == "local-list":
-        return local_assets(local_root())
+        root=local_root()
+        assets=[a for a in local_assets(root) if args.symbol is None or a["symbol"]==args.symbol]
+        return [{**a,"first_month":(months:=local_parts(root,a))[0]["month"],
+                 "last_month":months[-1]["month"],
+                 "available_months":[p["month"] for p in months]} for a in assets]
     if args.action == "local-remove":
         return local_remove(local_root(),(args.venue,args.product,args.symbol),args.segment,args.month)
     if args.action == "local-import":

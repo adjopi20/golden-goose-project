@@ -362,3 +362,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - BTCUSDC Nov 2026 CSV: 16,521,104 rows; 100,000 existing pilot rows matched exactly; zero ID gap candidates; source/header count and part hash matched. Oct pilot remains partial.
 - BTCUSDC long Parquet resets ID at 2025-07-01 UTC; import its before/after runs as separate segments. Full archive migration remains limited by measured disk capacity and source quality.
 - Dataset-store and research-run tests: 27 passed, 2 skipped; split-boundary dataset tests: 8 passed, 2 skipped. No backtest, source deletion or production action.
+
+### 2026-12-05 WIB - Codex - Project System - named monthly asset partitions
+
+- Owner requested browsable asset/month storage. New imports use assets/<symbol>/<venue>-<product>/<segment>/<YYYY-MM>--<immutable-id>.parquet.
+- Nine active parts for COPPERUSDT, BTCUSDC and BTCDOMUSDT were hardlinked and catalog paths updated under the writer lock. Old UUID paths remain readable for pinned results. No source archive or historical part was deleted.
+- local-list now returns first_month, last_month and available_months, optionally filtered by symbol; Burst monthly asset options show the latest month.
+- Verified real catalog names and one COPPER snapshot (114 rows) through the new paths. Relevant tests: 29 passed, 2 skipped. No market backtest or production change.
