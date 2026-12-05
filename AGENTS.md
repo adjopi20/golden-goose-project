@@ -1,3 +1,12 @@
+## Dataset exporter boundary — 2026-12-05
+
+Use utils/export_dataset.py for explicit aggTrades CSV/Parquet inputs. Preserve
+argument/source row order and all distinct seven-field source values; dedup only
+proven identical copies before lossy normalization. Keep conflicts/gaps visible.
+Observe/Backtest own research data-quality eligibility. No folder/range expansion,
+subset dedup, implicit sorting or historical receipt rewriting. README.md owns
+the CLI/storage contract. The uncalled Excel utils/export.py is retired.
+
 ## Physical research storage — 2026-12-04
 
 Active source, venv, data, cache, jobs and results must use physical directories,

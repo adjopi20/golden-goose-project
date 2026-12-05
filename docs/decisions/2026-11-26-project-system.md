@@ -73,3 +73,18 @@ verifikasi pin v17; tes gabungan Linux untuk Futures, MVRV, dan private shadow
 247 lulus, 1 skip, tanpa jaringan. Tujuh kegagalan pada suite legacy terpisah
 berasal dari ekspektasi ADD lama dan pin paper v3 yang tidak berubah di
 integrasi ini; tidak ada perubahan strategi untuk menutupi kegagalan itu.
+
+
+## Dataset exporter — 2026-12-05
+
+Sesuai permintaan pemilik, satu utilitas `utils/export_dataset.py` menggantikan
+dua jalur exporter aggTrades lama; Excel exporter tanpa pemanggil dihapus.
+Input eksplisit, tanpa sorting/gap repair, identitas desimal sumber dan waktu
+presisi penuh untuk dedup tujuh nilai. Gunakan indeks SQLite sementara di disk,
+bukan set seluruh arsip di RAM atau dedup per-batch yang melewatkan salinan
+jauh. Indeks memakai standard library dan dihapus setelah proses; tidak ada
+service/database permanen baru. Seluruh keluaran melewati satu writer sementara,
+rekonsiliasi schema/jumlah baris dan atomic replace existing sebelum publikasi.
+Lihat README untuk kontrak CLI dan tanggung jawab pemilihan simbol/produk.
+Temuan audit gap INJUSDT tidak membuktikan RAM atau dedup sebagai penyebab;
+pemulihan arsip pasar dan perubahan validasi engine berada di luar pekerjaan ini.

@@ -280,3 +280,23 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - GUI: catalogue-derived controls, inactive-dimension deduplication, baseline mode, episode outcome counts/scatter/table in selected detail, current iteration metadata resolved internally. Short profile is descriptive; no outcome-selected gate added.
 - Verification: 32 distinct targeted tests passed (9 strategy plus 23 GUI/planner/runner/history), with final 11-test rerun after strengthened assertions. Synthetic GUI/CLI ledger parity, both directions, strict next timestamps, frozen levels across hourly rollover, invalidated/expired confirmation, post-stop recovery, censoring and earlier-signal future invariance covered. Eight jobs completed across lookbacks/bins/entry modes. Localhost Streamlit agent API returned ready and accepted both entry selections; temporary test server stopped.
 - Limits: sandbox Streamlit verification stalled and local sockets were denied; GUI checks passed outside sandbox. Market replay for this new configuration has not run. Next: user selects dataset/period and compares both entry modes on the same episode definition.
+
+
+### 2026-12-05 WIB - Codex - Project System - dataset exporter - berjalan
+
+- Scope: explicit-input aggTrades exporter rewrite on main a2880b0; synthetic tests only, no archive rebuild, strategy/engine or historical receipt changes. Existing local log/skills preserved.
+- Audit: Excel utils/export.py has no active callers. Only exporter test import and ORB conversion hint reference the old aggTrades path.
+- Plan: one streaming writer, seven-field exact source identity before lossy normalization, disk-backed temporary SQLite index for global dedup, closed/row-count-verified Parquet then atomic replacement. Market identity is an input-selection precondition because the seven fields omit it.
+- Next: regression fixtures for mixed inputs, non-adjacent duplicates/conflicts, precision collisions, and failure-safe output; then source-only main publication.
+
+
+### 2026-12-05 WIB - Codex - Project System - dataset exporter - selesai
+
+- Renamed/reworked utils/export_combine_aggtrades_parquets.py as utils/export_dataset.py: one explicit CSV/Parquet streaming path, argument/source order retained, seven canonical fields, source decimal/full-time identity before lossy normalization. No sort, filtering, gap repair, folder/range expansion, monthly parts or subset dedup.
+- Identical copies removed globally with a temporary disk-backed SQLite index; all different same-ID versions retained and unique conflicting IDs counted. Index is stdlib, bounded cache, no persistent database/service/dependency. Temporary disk grows with distinct source rows.
+- Closed temporary Parquet schema/count checked against input minus identical copies, then existing bounded-retry atomic replace. Destination/input samefile rejected; read/conversion/write/count/replace failure retains old destination. Temporary files are cleaned.
+- Removed uncalled utils/export.py Excel exporter. Active caller audit found no imports/usages; utils/export_result.py remains separate. Updated ORB conversion hint and renamed/replaced exporter tests. No live pin references these files.
+- Verification: 60 synthetic tests passed (30 exporter plus 30 shared publication/runner). CLI mixed-input ordering, 1/2/1/4 exact dedup, gaps, cross-file/batch copies, all seven fields, conflicting IDs, Decimal and sub-ms collisions, malformed/unreadable late input, partial writer failure, metadata mismatch, samefile/hard-link rejection and persistent destination failure covered.
+- README/AGENTS and existing project-system decision log describe the maintained CLI and responsibilities. Seven-field files omit market identity; caller selects one symbol/product. Missing/non-convertible required fields abort rather than silently skip rows.
+- Audit facts supplied by user remain distinct: September 2022 Binance duplicate copies versus pre-existing October 2026 Parquet gap. Original loss stage not established; no archive rebuilt or declared repaired. Observe/Backtest quality rules, trading logic, engine sources and historical receipts unchanged.
+- Source-only publication on canonical main from a2880b0; existing local session notes and skill/Claude files excluded and preserved. Next: use the new exporter only when a dataset export is explicitly requested.

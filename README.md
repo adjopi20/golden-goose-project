@@ -2,6 +2,52 @@
 
 Mulai dari [HANDOFF.md](HANDOFF.md) untuk konteks, status terbaru, dan kontrak sesi. Aturan proyek ada di [AGENTS.md](AGENTS.md).
 
+
+## Export dataset aggTrades
+
+Gunakan satu exporter `utils/export_dataset.py` dari checkout ini:
+
+```powershell
+.\.venv\Scripts\python.exe -B utils/export_dataset.py --input oktober.csv november.csv --output gabungan.parquet
+```
+
+Pilih file eksplisit untuk **satu simbol dan produk pasar**. CSV Binance dengan
+atau tanpa header (7/8 kolom), serta Parquet, diproses sesuai urutan argumen dan
+urutan baris; tidak ada pencarian folder, ekspansi bulan, sorting atau pengisian
+gap. Kolom output: agg_trade_id, price, qty, first_trade_id, last_trade_id,
+timestamp (epoch milidetik UTC), is_buyer_maker. Semua tujuh kolom wajib tersedia
+dan dapat dikonversi. Kualitas/kelayakan input riset tetap diperiksa Observe dan
+Backtest; gap ID tidak menghentikan ekspor.
+
+Dedup default membuang hanya salinan dengan ketujuh nilai identik, lintas file
+maupun batch, dan mempertahankan kemunculan pertama. Harga/kuantitas dibandingkan
+sebagai angka desimal sumber sebelum konversi float64; timestamp dibandingkan
+pada waktu presisi penuh (ns), sebelum konversi ms. Representasi unit yang
+menyatakan waktu sama tetap setara. Jika konversi membuat dua nilai sumber yang
+berbeda terlihat sama, kedua baris tetap disimpan. ID sama dengan isi berbeda
+dipertahankan dan jumlah **ID konflik unik** dilaporkan.
+
+Satu jalur streaming memakai batch 50.000 baris dan indeks dedup SQLite sementara
+(stdlib, tanpa dependency/service/database permanen). Indeks berada di disk agar
+RAM tidak tumbuh mengikuti seluruh arsip; ruang disk sementara tumbuh dengan
+jumlah trade unik. Output ditulis sementara di folder tujuan, ditutup, lalu
+schema/jumlah baris diverifikasi sebelum atomic replace. Kegagalan baca/konversi,
+penulisan atau publikasi mempertahankan tujuan sebelumnya. Tujuan yang sama
+atau hard-link ke input ditolak. Ringkasan JSON memuat file/jumlah baris input,
+salinan identik yang dibuang, ID konflik, dan baris output.
+
+Tujuh kolom aggTrades tidak menyatakan identitas pasar: pengguna bertanggung
+jawab memilih file dari simbol/produk yang sama; exporter tidak menebaknya.
+CLI lama beserta opsi folder/rentang/part/subset-dedup telah dihentikan. Perintah
+historis dalam receipt tetap merupakan provenance, bukan alias runtime.
+Exporter laporan Excel `utils/export.py` dihapus setelah audit menemukan nol
+pemanggil aktif; exporter event-study `utils/export_result.py` tetap terpisah.
+
+Audit INJUSDT yang diberikan: salinan identik CSV bulanan September 2022 dan gap pada Parquet
+lokal Oktober 2026 adalah dua temuan berbeda. Dedup identik tidak menciptakan
+gap pada kasus yang diaudit; tahap awal hilangnya data Oktober belum diketahui.
+Perubahan exporter ini tidak membangun ulang atau menyatakan arsip pasar pulih.
+
 ## Shared paper/live engine — 2026-11-02
 
 The user approved sharing collector/data adapters, monitoring, persistence and

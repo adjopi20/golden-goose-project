@@ -62,7 +62,7 @@ def _validate_parquet_timestamp_ms(path: Path) -> None:
                 raise ValueError(
                     "Input parquet timestamps must all be Unix milliseconds; "
                     f"row group {row_group} contains {sample}. Rebuild it with "
-                    "utils/export_combine_aggtrades_parquets.py."
+                    "utils/export_dataset.py."
                 )
 
 
