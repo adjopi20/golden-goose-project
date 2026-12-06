@@ -112,6 +112,10 @@ def rolling_profile_receipt(path, record):
     import pandas as pd
 
     run = dict(record, phase="observation", jobs=[])
+    closed = None
+    if record.get("status") == "complete" and path.with_name("trades.parquet").is_file():
+        closed = pq.read_table(path.with_name("trades.parquet"),
+                               filters=[("record_type", "=", "closed_trade")]).to_pandas()
     for original in record.get("jobs", []):
         job = dict(original)
         ident = job["configuration_id"]
@@ -121,10 +125,8 @@ def rolling_profile_receipt(path, record):
                       end_date=(pd.Timestamp(window["effective_end_exclusive_utc"]) - pd.Timedelta(days=1)).date().isoformat())
         metrics = {}
         if record.get("status") == "complete" and path.with_name("trades.parquet").is_file():
-            records = pq.read_table(path.with_name("trades.parquet"), filters=[
-                ("configuration_id", "=", ident), ("instrument", "=", job["instrument"]),
-                ("record_type", "=", "closed_trade")]).to_pandas().rename(columns={
-                    "net_pnl": "pnl", "gross_pnl": "gross_pnl_before_costs", "net_R": "r"}).to_dict("records")
+            records = closed.loc[closed.configuration_id.eq(ident) & closed.instrument.eq(job["instrument"])].rename(
+                columns={"net_pnl": "pnl", "gross_pnl": "gross_pnl_before_costs", "net_R": "r"}).to_dict("records")
             metrics = observation_metrics(records)
         elif record.get("status") == "complete":
             job["status"] = "incomplete"
@@ -280,13 +282,28 @@ def detail(row):
     raise ValueError("Identitas job berubah. Muat ulang histori.")
 
 
-def read_ledger(row):
+def read_ledger(row, *, master=None, all_accounts=False):
     """Read only one account, by saved identities, from the master ledger."""
     receipt = Path(row["path"])
+    if master is not None:
+        if receipt.name == "audit.json":
+            symbol, scenario = row["portfolio"].split("::", 1)
+            mask = master.symbol.eq(symbol) & master.scenario.eq(scenario)
+        elif "portfolio_id" in master:
+            mask = master.portfolio_id.eq(row["portfolio"])
+        elif "configuration_id" in master:
+            mask = master.configuration_id.eq(row["portfolio"])
+        else:
+            raise ValueError("Identitas akun tidak tersedia di ledger.")
+        if "instrument" in master:
+            mask &= master.instrument.eq(row["instrument"])
+        if "job_id" in master and row.get("job") is not None:
+            mask &= master.job_id.eq(row["job"])
+        return master.loc[mask].copy()
     if receipt.name == "audit.json" and row["portfolio"]:
         symbol, scenario = row["portfolio"].split("::", 1)
         ledger = pq.read_table(receipt.with_name("sizing_ledger.parquet"),
-                               filters=[("symbol", "=", symbol), ("scenario", "=", scenario)]).to_pandas()
+                               filters=None if all_accounts else [("symbol", "=", symbol), ("scenario", "=", scenario)]).to_pandas()
         return ledger.rename(columns={"entry_ms": "entry_timestamp_ms", "exit_ms": "exit_timestamp_ms",
                                       "entry": "entry_price", "sl": "stop", "status": "exit_reason",
                                       "net_r": "net_R", "fee_cash": "fees", "net_cash_pnl": "net_pnl",
@@ -310,4 +327,4 @@ def read_ledger(row):
         filters = [("configuration_id", "=", row["portfolio"]), ("instrument", "=", row["instrument"])]
     else:
         return None
-    return pq.read_table(path, filters=filters).to_pandas()
+    return pq.read_table(path, filters=None if all_accounts else filters).to_pandas()

@@ -70,6 +70,18 @@ Klik baris untuk melihat pengaturan, path folder, bukti yang tersimpan, dan trad
 akun tersebut. Nilai historis yang tidak tercatat tampil kosong atau sebagai
 **Tidak tercatat** di filter.
 
+Saat satu **Batch run** dipilih, **Kurva seluruh konfigurasi batch** langsung
+menampilkan semua hasil lengkap yang memiliki ledger final dan data kurva valid.
+Observe memakai akumulasi net R trade ditutup; Backtest memakai return ekuitas
+posisi ditutup relatif terhadap modal awal masing-masing akun. Garis mulai nol,
+bertangga pada exit UTC dan diteruskan sampai akhir periode; posisi terbuka tidak
+direalisasikan. Pilih subset pada **Konfigurasi yang ditampilkan**, atau gunakan
+**Pilih semua** / **Kosongkan pilihan**. Legend juga dapat menyembunyikan garis.
+Pilihan ini tidak mengikuti pagination/filter tabel dan tidak menggabungkan P&L
+antar-konfigurasi. **Semua batch** meminta satu batch khusus untuk chart.
+Alasan hasil yang tidak dapat diplot ditampilkan tanpa membuat kurva pengganti.
+Detail konfigurasi dan tabel trade tetap tersedia dengan klik baris histori.
+
 Di **Analisis hasil → Sensitivitas**, pilih acuan dalam satu batch, dua sumbu
 variasi, dan metrik. Heatmap mencocokkan dataset, periode, biaya, versi model,
 dan konfigurasi di luar sumbu. Arahkan pointer ke sel untuk melihat job, jumlah

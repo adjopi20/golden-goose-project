@@ -401,33 +401,168 @@ def result_name(row):
     ) if part)
 
 
-def analysis_curve(row, mode):
+def analysis_curve(row, mode, *, ledger=None, context=None):
+    """Closed outcomes only, with explicit zero/start and end-of-period anchors."""
+    if row.get("run_status") != "complete" or row.get("job_status") != "complete":
+        raise ValueError("Run atau job belum selesai / gagal.")
+    if context is None:
+        _, job, receipt, account = detail(row)
+    else:
+        job, receipt, account = context
+    window = job.get("window") or receipt.get("observation_window") or {}
+    start = window.get("effective_start_utc", window.get("start_ms", row.get("start")))
+    end = window.get("effective_end_exclusive_utc", window.get("end_ms"))
+    if end is None and row.get("end"):
+        end = pd.to_datetime(row["end"], utc=True, errors="coerce") + pd.Timedelta(days=1)
+    def utc(value):
+        return pd.to_datetime(value, unit="ms" if isinstance(value, (int, float)) else None,
+                              utc=True, errors="coerce")
+    start, end = utc(start), utc(end)
+    if pd.isna(start) or pd.isna(end) or start >= end:
+        raise ValueError("Cakupan awal/akhir periode tidak tercatat atau tidak valid.")
+    if ledger is None:
+        ledger = read_ledger(row)
     value = "net_R" if mode == "Observe" else "equity_after_exit"
-    ledger = read_ledger(row)
     if ledger is None or not {"record_type", "exit_timestamp_ms", value}.issubset(ledger.columns):
         raise ValueError("Ledger atau kolom untuk chart belum tersedia.")
-    trades = ledger.loc[ledger["record_type"].eq("closed_trade"), ["exit_timestamp_ms", value]]
-    trades = trades.sort_values("exit_timestamp_ms", kind="stable")
-    if trades.empty:
-        raise ValueError("Tidak ada trade ditutup.")
-    if not trades[value].map(lambda number: pd.notna(number) and isfinite(number)).all():
-        raise ValueError("Ada nilai trade yang tidak tersedia.")
+    trades = ledger.loc[ledger.record_type.eq("closed_trade"), ["exit_timestamp_ms", value]].copy()
+    count = row.get("trade_count")
+    if not isinstance(count, (int, float)) or not isfinite(count) or count < 0 or count != len(trades):
+        raise ValueError("Jumlah trade ditutup tidak tercatat atau tidak cocok dengan ledger.")
+    times = pd.to_datetime(trades.exit_timestamp_ms, unit="ms", utc=True, errors="coerce")
+    values = pd.to_numeric(trades[value], errors="coerce")
+    if (times.isna().any() or not values.map(lambda v: pd.notna(v) and isfinite(v)).all()
+            or (times < start).any() or (times > end).any()):
+        raise ValueError("Waktu exit atau nilai trade tidak valid dalam cakupan run.")
+    trades = pd.DataFrame({"UTC": times, "Nilai": values}).sort_values("UTC", kind="stable")
     if mode == "Observe":
-        curve = trades[value].cumsum()
+        trades["Nilai"] = trades.Nilai.cumsum()
     else:
-        _, job, receipt, _ = detail(row)
-        config = job.get("execution") or receipt.get("requested_execution") or receipt.get("config") or {}
-        initial = config.get("initial_equity")
+        configs = [account, account.get("execution") or {}, account.get("config") or {},
+                   job.get("execution") or {}, receipt.get("requested_execution") or {}, receipt.get("config") or {}]
+        initial = next((config["initial_equity"] for config in configs if "initial_equity" in config), None)
         if type(initial) not in (int, float) or not isfinite(initial) or initial <= 0:
-            raise ValueError("Ekuitas awal tidak tercatat.")
-        curve = (trades[value] / initial - 1) * 100
-    output = pd.DataFrame({
-        "UTC": pd.to_datetime(trades["exit_timestamp_ms"], unit="ms", utc=True), "Nilai": curve,
-    })
-    start = pd.to_datetime(row["start"], utc=True, errors="coerce")
-    if pd.notna(start) and start <= output["UTC"].iloc[0]:
-        output = pd.concat([pd.DataFrame({"UTC": [start], "Nilai": [0.0]}), output], ignore_index=True)
+            raise ValueError("Ekuitas awal akun tidak tercatat atau tidak valid.")
+        trades["Nilai"] = (trades.Nilai / initial - 1) * 100
+    last = float(trades.Nilai.iloc[-1]) if not trades.empty else 0.
+    output = pd.concat([pd.DataFrame({"UTC": [start], "Nilai": [0.]}), trades,
+                        pd.DataFrame({"UTC": [end], "Nilai": [last]})], ignore_index=True)
     return output.assign(Hasil=result_name(row))
+
+
+@st.cache_data(show_spinner=False)
+def batch_master_ledger(path, size, modified_ns, _row):
+    return read_ledger(_row, all_accounts=True)
+
+
+@st.cache_data(show_spinner=False)
+def batch_result_contexts(path, size, modified_ns):
+    run = read_receipt(Path(path))
+    return {(job.get("job_id"), account.get("portfolio_id"), job.get("instrument") or receipt.get("instrument")): (job, receipt, account)
+            for job, receipt, account in entries(run)}
+
+
+def curve_identity(row):
+    return json.dumps([row.get(k) for k in ("path", "phase", "job", "portfolio", "instrument")], ensure_ascii=False)
+
+
+def batch_curve_data(rows, mode):
+    curves, unavailable = [], []
+    if not rows:
+        return curves, unavailable
+    path = Path(rows[0]["path"])
+    if len({(r["path"], r["strategy"], r["phase"]) for r in rows}) != 1:
+        raise ValueError("Pilih tepat satu batch, strategi dan mode.")
+    config_keys = sorted({k for r in rows for k in r if k.startswith("config:")})
+    config_keys = [k for k in config_keys if len({json.dumps(x.get(k), sort_keys=True) for x in rows}) > 1]
+    identities = sorted({curve_identity(r) for r in rows})
+    ordinal = {identity: i for i, identity in enumerate(identities)}
+    seen = set()
+    account_jobs = {}
+    for row in rows:
+        account_jobs.setdefault((row.get("portfolio"), row.get("instrument")), set()).add(row.get("job"))
+    master = contexts = None
+    load_error = None
+    try:
+        ledger = path.with_name("sizing_ledger.parquet" if path.name == "audit.json" else "trades.parquet")
+        stat = ledger.stat()  # Charts require a final master; never substitute partial checkpoint shards.
+        master = batch_master_ledger(str(ledger), stat.st_size, stat.st_mtime_ns, rows[0])
+        stat = path.stat()
+        contexts = batch_result_contexts(str(path), stat.st_size, stat.st_mtime_ns)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        load_error = f"Ledger final / receipt tidak tersedia: {error}"
+    for row in rows:
+        identity = curve_identity(row)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        parts = [f"{variation_label(k.removeprefix('config:'))}={variation_value(k.removeprefix('config:'), row.get(k))}"
+                 for k in config_keys]
+        label = str(row.get("instrument") or "Aset tidak tercatat") + (" · " + ", ".join(parts) if parts else "")
+        if len(label) > 180:
+            label = label[:177] + "…"
+        # Stable ordinal distinguishes otherwise identical compact names without a hash as the primary label.
+        label += f" · #{ordinal[identity] + 1}"
+        try:
+            if row.get("run_status") != "complete" or row.get("job_status") != "complete":
+                raise ValueError("Run atau job belum selesai / gagal.")
+            if load_error:
+                raise ValueError(load_error)
+            if master is None:
+                raise ValueError("Ledger final tidak dapat dibaca.")
+            if "job_id" not in master and len(account_jobs[(row.get("portfolio"), row.get("instrument"))]) > 1:
+                raise ValueError("Identitas job/akun ambigu di ledger historis.")
+            context = contexts[(row.get("job"), row.get("portfolio"), row.get("instrument"))]
+            curve = analysis_curve(row, mode, ledger=read_ledger(row, master=master), context=context)
+            config = {k.removeprefix("config:"): v for k, v in row.items() if k.startswith("config:")}
+            curves.append(dict(id=identity, label=label, curve=curve,
+                               hover=json.dumps(dict(job=row.get("job"), portfolio=row.get("portfolio"),
+                                   instrument=row.get("instrument"), configuration=config), ensure_ascii=False),
+                               color=f"hsl({ordinal[identity] * 137.508 % 360:.3f},65%,50%)"))
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            unavailable.append({"Hasil": label, "Identitas": identity, "Alasan": str(error)})
+    return curves, unavailable
+
+
+def show_batch_chart(rows, mode, scope, batches, batch):
+    st.subheader("Kurva seluruh konfigurasi batch")
+    if not batch:
+        batch = st.selectbox("Batch untuk chart", list(batches), index=None, format_func=batches.get,
+                             placeholder="Pilih satu batch", key=f"{scope}-chart-batch")
+        if not batch:
+            st.info("Pilih satu batch untuk menampilkan kurva; hasil antar-batch tidak digabung.")
+            return
+    curves, unavailable = batch_curve_data([row for row in rows if row["path"] == batch], mode)
+    by_id = {curve["id"]: curve for curve in curves}
+    key = f"{scope}-chart-{sha256(batch.encode()).hexdigest()[:12]}"
+    if key not in st.session_state:
+        st.session_state[key] = list(by_id)
+    else:
+        st.session_state[key] = [ident for ident in st.session_state[key] if ident in by_id]
+    all_col, clear_col, _ = st.columns([1, 1, 4])
+    if all_col.button("Pilih semua", key=f"{key}-all"):
+        st.session_state[key] = list(by_id)
+    if clear_col.button("Kosongkan pilihan", key=f"{key}-clear"):
+        st.session_state[key] = []
+    selected = st.multiselect("Konfigurasi yang ditampilkan", list(by_id),
+                              format_func=lambda ident: by_id[ident]["label"], key=key)
+    st.caption(f"{len(selected):,} konfigurasi diplot · {len(curves):,} valid · {len(unavailable):,} tidak dapat ditampilkan.")
+    if unavailable:
+        with st.expander("Alasan hasil tidak dapat ditampilkan"):
+            st.dataframe(pd.DataFrame(unavailable), hide_index=True, width="stretch")
+    if not selected:
+        st.info("Pilih konfigurasi untuk menampilkan kurva.")
+        return
+    figure = go.Figure()
+    for ident in selected:
+        item = by_id[ident]
+        figure.add_trace(go.Scatter(x=item["curve"].UTC, y=item["curve"].Nilai, mode="lines",
+            name=item["label"], uid=sha256(ident.encode()).hexdigest(), legendgroup=ident,
+            line=dict(shape="hv", color=item["color"]), text=[item["hover"]]*len(item["curve"]),
+            hovertemplate="%{text}<br>UTC: %{x|%Y-%m-%d %H:%M:%S}<br>Nilai: %{y:.4f}<extra></extra>"))
+    figure.update_layout(uirevision=key, xaxis_title="Exit UTC", yaxis_title="Akumulasi net R" if mode == "Observe" else
+                         "Return ekuitas posisi tertutup (%)", height=520, legend=dict(itemclick="toggle", itemdoubleclick="toggleothers"))
+    st.plotly_chart(figure, key=f"{key}-plot", width="stretch")
 
 
 @st.cache_data(show_spinner=False)
@@ -1813,6 +1948,7 @@ def main():
     batch_col, table_col = st.columns([3, 1], vertical_alignment="bottom")
     batch = batch_col.selectbox("Batch run", [*batches, ""],
                                 format_func=lambda path: batches.get(path, "Semua batch"), key=f"{scope}-batch")
+    show_batch_chart(visible, mode, scope, batches, batch)
     matching = batch_rows[batch] if batch else list(range(len(visible)))
     if table_col.toggle("Tampilkan tabel histori", value=True, key=f"{scope}-show-table"):
         table_scope = f"{scope}-{sha256(batch.encode()).hexdigest()[:12]}" if batch else scope
