@@ -685,6 +685,10 @@ and no missing strategy/design was recreated in this filesystem task.
 Pilih Katalog bulanan, lalu BTCUSDC di tab Dataset dan periode. Label Data
 tersedia berasal dari partisi katalog. Isi periode, konfigurasi dan risiko,
 lalu Run. GUI memakai reader/runner Observe dan Backtest existing.
+BTCUSDC tampil satu kali pada pilihan aset. Karena ID aggTrade reset pada
+1 Juli 2025 UTC, setelah memilih BTCUSDC pilih rentang data sebelum atau
+sesudah reset. Satu run memakai satu rentang; periode yang melintasi reset
+tidak digabung diam-diam.
 
 Impor lokal dari CSV bulanan, jalankan dari root checkout.
 

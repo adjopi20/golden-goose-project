@@ -376,3 +376,9 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Source scan found three forward ID gaps: 886996->886998, 887514->887644 (both 2025-07-16), and 18353112->18418858 (2026-10-27 to 2026-10-29). Source SHA-256 0d07aecda8543b66e40eb68e28cff3844d13587e728cdc7708dd81be51d0ff50.
 - 17 active monthly parts (18,573,544 rows) matched source row count; each part hash and Parquet metadata matched the catalog. Removed only storage/AAVEUSDC/AAVEUSDC-aggTrades-2025-06-17_to_2026-10-31.parquet.
 - After removal, a research snapshot from catalog parts succeeded with 1,355 rows. Gaps remain in the catalog and require separate source correction if needed.
+
+### 2026-12-06 WIB - Codex - UI - BTCUSDC single asset picker
+
+- Owner observed duplicate BTCUSDC rows in the research asset dropdown. The catalog contains two nonoverlapping ID segments around the 2025-07-01 UTC aggTrade ID reset; physical parts already share one BTCUSDC asset parent.
+- The Burst monthly selector now shows BTCUSDC once and exposes historical date ranges only after asset selection. The selected segment remains pinned in the existing runner; cross-reset replay is not silently merged.
+- Streamlit UI tests for monthly and pilot paths passed; full research-run suite: 22 passed. No data files, catalog rows, strategy rules, or production services changed.

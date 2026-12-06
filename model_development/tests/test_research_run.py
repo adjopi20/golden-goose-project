@@ -293,6 +293,38 @@ sweep_dataset("burst_breakout", "Observe", "monthly-ui")
     assert "COPPERUSDT · terakhir 2026-08" in app.selectbox(key="monthly-ui-asset").options
 
 
+def test_monthly_reset_shows_one_asset_with_two_date_ranges(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui
+    from utils import dataset_store
+
+    segments=[{"venue":"binance","product":"usd-m","symbol":"BTCUSDC",
+               "backend":"monthly","aggressor_side":True,"segment":segment,
+               "first":first,"last":last}
+              for segment,first,last in (
+                  ("pre-2025-07-01",1704371519083,1751327999697),
+                  ("oct-nov-2026-sequence",1751328004484,1796083199891))]
+    monkeypatch.setattr(dataset_store,"local_assets",lambda root:segments)
+    monkeypatch.setattr(research_gui,"pilot_metadata",lambda source: {
+        **next(s for s in segments if s["segment"]==source["segment"]),
+        "instrument":"BTCUSDC",
+    })
+    app=AppTest.from_string("""
+from model_development.research_gui import sweep_dataset
+sweep_dataset("burst_breakout", "Observe", "btc-ui")
+""").run()
+    assert not app.exception
+    assert app.selectbox(key="btc-ui-asset").options==["BTCUSDC · terakhir 2026-11"]
+    app.selectbox(key="btc-ui-asset").select("BTCUSDC · terakhir 2026-11").run()
+    assert not app.exception
+    ranges=app.selectbox(key="btc-ui-segment").options
+    assert ranges==["2024-01-04 sampai 2025-06-30","2025-07-01 sampai 2026-11-30"]
+    assert app.selectbox(key="btc-ui-segment").value==ranges[1]
+    app.selectbox(key="btc-ui-segment").select(ranges[0]).run()
+    assert not app.exception
+    assert any("2024-01-04" in item.value and "Data tersedia" in item.value for item in app.caption)
+
+
 def test_v31_raw_and_ledger_replay_share_the_gui_worker(tmp_path, monkeypatch):
     import pandas as pd
     from model_development import research_results

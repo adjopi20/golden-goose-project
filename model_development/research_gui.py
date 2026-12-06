@@ -1114,18 +1114,31 @@ def sweep_dataset(strategy, mode, cutoff):
         from utils.dataset_store import local_assets, local_root
         assets=local_assets(local_root()) if monthly else [PILOT_SOURCE]
         assets=[a for a in assets if a["venue"]=="binance" and a["product"]=="usd-m"]
-        symbols=[a["symbol"] for a in assets]
-        labels=[a["symbol"] if symbols.count(a["symbol"])==1 else a["symbol"]+" · "+a["segment"]
-                for a in assets]
         if monthly:
-            labels=[f"{label} · terakhir {pd.to_datetime(a['last'],unit='ms',utc=True):%Y-%m}"
-                    for label,a in zip(labels,assets)]
-        asset = st.selectbox("Aset", labels if monthly else [PILOT_SOURCE["symbol"]],
-                             index=None, key=f"{cutoff}-asset")
+            groups={symbol:sorted((a for a in assets if a["symbol"]==symbol),key=lambda a:a["first"])
+                    for symbol in sorted({a["symbol"] for a in assets})}
+            labels={f"{symbol} · terakhir {pd.to_datetime(max(a['last'] for a in group),unit='ms',utc=True):%Y-%m}":symbol
+                    for symbol,group in groups.items()}
+        else:
+            labels={PILOT_SOURCE["symbol"]:PILOT_SOURCE["symbol"]}
+        asset = st.selectbox("Aset", list(labels), index=None, key=f"{cutoff}-asset")
         if asset:
-            selected=assets[(labels if monthly else [PILOT_SOURCE["symbol"]]).index(asset)]
+            if monthly:
+                choices=groups[labels[asset]]
+                if len(choices)>1:
+                    periods=[f"{pd.to_datetime(a['first'],unit='ms',utc=True):%Y-%m-%d} sampai "
+                             f"{pd.to_datetime(a['last'],unit='ms',utc=True):%Y-%m-%d}"
+                             for a in choices]
+                    period=st.selectbox("Rentang data", periods, index=len(periods)-1,
+                                        key=f"{cutoff}-segment")
+                    selected=choices[periods.index(period)]
+                    st.caption("ID trade di-reset di antara rentang ini; satu run memakai satu rentang.")
+                else:
+                    selected=choices[0]
+            else:
+                selected=PILOT_SOURCE
             pilot = {k:v for k,v in selected.items() if k not in ("first","last","aggressor_side")}
-            st.caption(f"{asset} · Binance USD-M Futures")
+            st.caption(f"{selected['symbol']} · Binance USD-M Futures")
             try:
                 info = pilot_metadata(pilot)
                 first_trade, last_trade = pd.to_datetime([info["first"], info["last"]], unit="ms", utc=True)
