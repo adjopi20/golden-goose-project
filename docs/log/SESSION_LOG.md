@@ -437,3 +437,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Six ordered configuration tabs are now mandatory in AGENTS and docs/sessions/ui.md. Rolling controls use catalogue tab ownership; empty Order Flow/Position sizing tabs stay visible.
 - Verification: 59 targeted model/GUI/results/runner tests passed. Includes all three ratio stops in actual synthetic next-print runner ledgers with unchanged POC target, both directions, buffers, quota/caps, monthly/archive and GUI/CLI parity, and an 80-job mixed-stop sweep. Local Streamlit API verified six tabs and selecting both methods/all options; temporary server stopped.
 - Source baseline local/GitHub 6df6c25. No market replay or production change. Next: compare POC-target stop choices on the same development sample.
+
+
+### 2026-12-06 WIB - Codex - model-dev - rolling profile CHECKPOINT-001 - selesai
+
+- User selected the 1.5:1/Off candidate as a frozen checkpoint before exploring another premise. CHECKPOINT-001 in model RULES and BRIEF selects BTCUSDC touch, POC target, reward/risk stop 1.5, 1x setup-anchored 24h quota, max distance Off, 200h/50 bins/70% VA; no time exit.
+- Verified saved batch gui_20261206_095559_876747_46c0fc89 with read_batch verify=True; selected configuration aa985131e56a36f084c89f7fdf20871c73d785ed227526b9b566c093b17521df matches embedded frozen JSON. 14 trades, gross +3.5012508411R, net +2.7165569533R, no open position. Historical source hash matches current strategy at face08c.
+- Recorded source commit/hash, receipt/ledger hashes, historical monthly part pins, fees/risk/window and development-selection limitations. Original receipts retain their original checkpoint metadata. No new model iteration or market replay.
+- Other-session GUI/results/test edits and earlier local SESSION_LOG notes were excluded from this checkpoint commit. Next: discuss the user's new premise with CHECKPOINT-001 retained as the comparison baseline.

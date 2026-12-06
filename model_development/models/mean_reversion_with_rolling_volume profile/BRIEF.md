@@ -1,8 +1,7 @@
 # BRIEF — Mean Reversion with Rolling Volume Profile
 
-- **ITER-001** memakai 200 bar 1H selesai dan memperbarui profil tiap jam. Transisi dari dalam Value Area ke VAL membuka peluang long, ke VAH membuka peluang short. Target POC, stop 0,1% di luar low/high seluruh profil.
-- **ITER-002** menambah profil pendek 24/48 jam, entry touch atau reentry dengan batas 1/2 jam, satu episode per horizon 24/48 jam dan diagnosis POC/stop/pemulihan pascastop. Tersedia melalui GUI Observe dan runner bersama; config lama memilih legacy.
-- **ITER-003** menawarkan TP POC/1R, maksimum jarak POC 3%/5% atau Off, dan 1×/2×/4×/Unlimited per 24 jam dari setup valid pertama. Mode 4× berhenti membuka trade setelah dua rugi net berturut-turut. Horizon diagnosis terpisah.
-- **ITER-004 aktif** mengoreksi TP selalu POC. Stop memilih ekstrem profil tanpa buffer/0,1% atau Reward:Risk 1:1/1.5:1/1:1.5. Lima varian stop dapat disweep bersamaan. GUI memakai enam tab standar.
-- **Status** aturan di [RULES.md](RULES.md). Observe LTCUSDC dan BTCUSDC sebelumnya adalah bukti development. Konfigurasi baru belum dijalankan pada pasar. Checkpoint belum dipilih.
-- **Berikutnya** bandingkan metode stop dengan TP POC, kuota dan periode yang sama; uji filter jarak dan kuota secara terpisah.
+- **Checkpoint aktif: CHECKPOINT-001**, dipilih pengguna 2026-12-06. Konfigurasi lengkap dan pin bukti ada di [RULES.md](RULES.md#checkpoint-yang-dipilih-pengguna).
+- **Kandidat beku** BTCUSDC Binance USD-M Futures, profil 200h / 50 bin / VA 70%; entry langsung; TP POC; stop Reward:Risk 1.5:1; filter jarak Off; maksimal 1 fill per 24h dari setup valid pertama. Profil pendek 24h dan horizon 24h untuk diagnosis, tanpa time exit.
+- **Implementasi terakhir ITER-004**, source face08c. Pilihan keluarga tetap mencakup stop ekstrem profil atau rasio; checkpoint hanya memilih satu konfigurasi. Riwayat ITER-001 s.d. ITER-004 dipertahankan di RULES.
+- **Bukti development** run `gui_20261206_095559_876747_46c0fc89`, job `aa985131e56a36f084c89f7fdf20871c73d785ed227526b9b566c093b17521df`, periode 1–29 Nov 2026 UTC. 14 trade, 7 menang / 7 kalah, gross +3.5013R, net +2.7166R, risiko tetap 1 dan fee 4 bps per sisi. Nol posisi terbuka. Seleksi setelah inspeksi hasil; belum FINAL OOS.
+- **Berikutnya** pengguna ingin mencoba premis lain. CHECKPOINT-001 disimpan sebagai pembanding, tanpa run baru pada sesi pembekuan ini.

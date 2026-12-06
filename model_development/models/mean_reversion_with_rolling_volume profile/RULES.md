@@ -43,9 +43,50 @@ Harga yang bergerak dari dalam Value Area ke salah satu sisinya dapat kembali ke
 - Pada config historis dengan `episode_policy=legacy`, setiap transisi dievaluasi untuk entry touch dengan profil panjang saja. Config lama tanpa pemilihan episode memakai legacy. Pada mode harian, pilihan konfirmasi tidak menambah job untuk entry touch.
 - Diagnosis tersimpan pada `jobs[].diagnostics.episodes` dalam checkpoint receipt bersama. GUI menampilkan jumlah hasil, pemulihan setelah stop, hubungan fitur kontinu dengan hasil dan tabel episode. Kategori perpindahan keseimbangan tetap hipotesis yang dinilai dari hubungan fitur dan outcome.
 
-Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py` yang dikutip, `observe_grid.json`, file aggTrade Parquet, direktori cache dan output fisik, `--start`, `--end`, `--venue`, `--risk`, `--iteration ITER-003`, dan `--inspection-status` yang sesuai. Risk tetap dan default fee 4 bps per sisi. Tentukan instrumen, venue, periode development, dan batas OOS sebelum run pertama.
+Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py` yang dikutip, `observe_grid.json`, file aggTrade Parquet, direktori cache dan output fisik, `--start`, `--end`, `--venue`, `--risk`, `--iteration ITER-004`, dan `--inspection-status` yang sesuai. Risk tetap dan default fee 4 bps per sisi. Tentukan instrumen, venue, periode development, dan batas OOS sebelum run pertama.
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
+
+## Checkpoint yang dipilih pengguna
+
+### CHECKPOINT-001 — 2026-12-06 — BTCUSDC POC / Reward:Risk 1.5:1
+
+- Parent implementasi: ITER-004. Dipilih eksplisit pengguna setelah melihat hasil sweep, sebagai acuan beku sebelum mencoba premis lain. Status bukti: development/selection, 14 trade satu bulan; belum FINAL OOS. Konfigurasi checkpoint tetap menjadi acuan meski keluarga ini kemudian dikembangkan.
+- Market: Binance USD-M Futures BTCUSDC, kedua arah. Entry langsung (`touch`) dari dalam VA ke VAL/VAH, TP POC beku, jarak SL = jarak harga fill ke POC / 1.5. Rasio sebelum biaya. Satu posisi; maksimal satu fill per 24 jam dari setup valid pertama. Filter jarak POC Off. Profil pendek dan horizon hanya diagnosis. Tidak ada time exit.
+- Run sumber: [run.json](runs/gui_20261206_095559_876747_46c0fc89/run.json). Job/configuration_id: `aa985131e56a36f084c89f7fdf20871c73d785ed227526b9b566c093b17521df`. Run historis tetap memakai identitas yang dicatat saat dibuat; pemilihan checkpoint dicatat di sini setelah hasil diperiksa.
+- Periode Observe UTC: `[2026-11-01T00:00:00Z, 2026-11-30T00:00:00Z)`, warm-up mulai `2026-10-23T16:00:00Z`. Fixed quote risk 1, fee 4 bps per sisi, fractional quantity tanpa compounding.
+- Bukti tersimpan: 14 trade ditutup, 7 target / 7 stop, 0 posisi terbuka. Gross +3.5012508411R, fee 0.7846938878R, net +2.7165569533R. Long 12 trade total -0.1937R net; short 2 trade +2.9103R net. Median durasi 14.325 jam, maksimum 89.875 jam. Ini belum membuktikan edge yang bertahan atau pantulan singkat pada setiap trade.
+- Source commit: `face08c0a2c26e1a74c967173bd5e77724be07a8`. SHA-256 `strategy.py`: `37a6119b45eb22206303341226cea797813bb5db7066574d3117f4b81964bb59`.
+- SHA-256 receipt run: `0476cd17561ad11575335da3ce02a0c06dc5bc32854493eff88568389b4a2d25`. SHA-256 ledger master: `a21e2d14316ac2dbc5ffcff7cc5c77f4324bcad9104889d4053201cd45a2b5d6`.
+
+Konfigurasi input beku (timeframes tetap 1m base / 1h calculation / trade evaluation):
+
+```json
+{
+  "lookback_bars": 200,
+  "profile_bins": 50,
+  "value_area_fraction": 0.7,
+  "stop_buffer_fraction": 0.0,
+  "episode_policy": "legacy",
+  "recent_bars": 24,
+  "entry_mode": "touch",
+  "confirmation_hours": 1,
+  "horizon_hours": 24,
+  "daily_entry_profile": "1x",
+  "target_mode": "poc",
+  "stop_mode": "reward_risk",
+  "reward_risk": 1.5,
+  "max_poc_distance": 0.0
+}
+```
+
+Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segment `oct-nov-2026-sequence`:
+
+- 2026-09 / `assets/BTCUSDC/binance-usd-m/oct-nov-2026-sequence/2026-09--9868fe0124384c56aacc389c9916cdd8.parquet` / SHA-256 `f558e6180dcbb3af32617db77a30cd2236248fba8981d9293c29c55c4f1b8128`.
+- 2026-10 / `assets/BTCUSDC/binance-usd-m/oct-nov-2026-sequence/2026-10--5c7b8ab3148245a2a5a40bf85921a0da.parquet` / SHA-256 `baaa6be11a0147df65d1b15fff7c2ca7707eb783a43aeb4022da3912db288d36`.
+- 2026-11 / `assets/BTCUSDC/binance-usd-m/oct-nov-2026-sequence/2026-11--b3a856dfe05e4c30a4e6f44c819b08b0.parquet` / SHA-256 `02de355d6492d4ef1697bfe89f85c631630c484a43ec3baa3b24ea72fc31ffba`.
+
+Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
 
