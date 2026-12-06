@@ -53,6 +53,17 @@ USD-M Futures. AINUSDT and EVAAUSDT are the correct symbols for the two
 misnamed folders. Continue in monthly batches after checking disk capacity;
 the BTCUSDC long archive resets ID at 2025-07-01T00:00:00Z and needs two
 declared segments when imported.
+BTCUSDC audit correction (2026-12-06): the earlier July-2025 ID-reset explanation
+was incorrect. Full scan of 35 active parts / 335,723,990 rows found a forward
+ID jump at Jan-2025 and 328,831 missing IDs on 2026-10-28. Official checksummed
+USD-M daily files disagree with local first ID/time for every Jan-Jun 2025 month;
+the local Jan-1 first print matches official Spot. Jul-1 matches USD-M. Replace
+Jan-Jun 2025 with verified USD-M sources before using that period as Futures.
+The official Oct-28 CSV/ZIP is verified in storage/BTCUSDC, but NOT imported yet.
+It has exactly IDs 313989773..314318603; import into oct-nov-2026-sequence after
+other imports release the writer lock. November has no internal ID discontinuity.
+Other months passed internal sequence/hash/value checks, not a full upstream
+row-by-row certification. Preserve existing snapshots and failed run evidence.
 The nine active monthly partitions are now linked under
 storage/datasets/assets/<symbol>/binance-usd-m/<segment>/<YYYY-MM>--<id>.parquet.
 The catalog points to these names; former UUID paths remain present for pinned

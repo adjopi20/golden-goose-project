@@ -388,3 +388,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Owner requested the existing Burst monthly-asset picker for Mean Reversion with Rolling Volume Profile. Observe now offers monthly catalog or archive; PostgreSQL remains Burst-only and Rolling Backtest remains unavailable.
 - Existing monthly snapshot worker is reused. The rolling window includes the longest selected 1H lookback; the worker now accepts the existing list-shaped Observe grid after snapshot creation. Strategy and raw data are unchanged.
 - Synthetic AppTest selected an asset, pinned January/February parts for 200h cross-month warm-up, completed Observe, and matched archive-run trade timing, prices, quantity, fees and PnL. Full rolling-GUI/research-run suite: 27 passed. No real market run or production change.
+
+### 2026-12-06 WIB - Codex - Data - full BTCUSDC audit and source correction
+
+- Full read-only audit: 35 active parts, 335,723,990 rows. All part hashes/counts/ranges matched; no invalid numeric values, nulls, reversed times or repeated IDs inside declared segments.
+- Two ID discontinuities: year boundary into Jan-2025 (79579626 -> 116597704) and Oct-28-2026 missing 328,831 IDs (313989773..314318603).
+- Official checksummed USD-M daily first prints disagree with local first ID/time in every Jan-Jun 2025 month; Jul-1 matches USD-M. Local Jan-1 matches official Spot ID/price/time. Earlier claimed July reset was a source-mixing misdiagnosis.
+- Repair months: Jan-Jun 2025 need verified USD-M replacement; October 2026 needs Oct-28 backfill. November passed internal continuity; its rolling run needs October warm-up.
+- Official Oct-28 ZIP downloaded and SHA verified: 675d25e4f1900ee42dce58c9acca6b88c2c844157439942c8fdbeaa1d39cf10e. CSV has exactly 328,831 contiguous missing IDs. Import blocked earlier by INJ; no BTC catalog mutation performed.
+- Snapshot error now identifies IDs, UTC timestamps, partition and warm-up context. Dataset tests: 8 passed, 2 PostgreSQL skips. No market strategy run or deployment.

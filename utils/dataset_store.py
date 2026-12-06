@@ -874,7 +874,12 @@ def local_snapshot(root, parts, start, end, output):
                     values=table.to_pydict()
                     for ident,stamp in zip(values["agg_trade_id"],values["timestamp"]):
                         if previous_id is not None and (ident != previous_id+1 or stamp < previous_time):
-                            raise ValueError("Gap or conflicting order in selected monthly data")
+                            before=datetime.fromtimestamp(previous_time/1000,timezone.utc).isoformat()
+                            after=datetime.fromtimestamp(stamp/1000,timezone.utc).isoformat()
+                            raise ValueError(
+                                f"Gap or conflicting order in selected monthly data: "
+                                f"ID {previous_id} at {before} -> ID {ident} at {after}; "
+                                f"partition {part['month']}. The selected input includes model warm-up.")
                         previous_id,previous_time=ident,stamp
                     table=table.cast(SCHEMA)
                     for field in ("price","qty"):

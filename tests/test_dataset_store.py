@@ -263,7 +263,7 @@ class MonthlyCatalog(unittest.TestCase):
             local_import(root,original,identity,"seg",Selection("ms"))
             parts=local_parts(root,source)
             self.assertEqual(pq.read_table(root/parts[0]["path"])["price"][0].as_py(),"1.000000000000000001")
-            with self.assertRaisesRegex(ValueError,"Gap"):
+            with self.assertRaisesRegex(ValueError,r"ID 1 at .* -> ID 3 at .*partition 2026-11.*warm-up"):
                 local_snapshot(root,parts,T,T+3,base/"gap.parquet")
             patch=csv_source(base,"repair.csv",[row(2,T+1)])
             local_import(root,patch,identity,"seg",Selection("ms"))
