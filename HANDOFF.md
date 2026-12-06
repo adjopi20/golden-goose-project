@@ -64,6 +64,14 @@ It has exactly IDs 313989773..314318603; import into oct-nov-2026-sequence after
 other imports release the writer lock. November has no internal ID discontinuity.
 Other months passed internal sequence/hash/value checks, not a full upstream
 row-by-row certification. Preserve existing snapshots and failed run evidence.
+Post-repair BTCUSDC audit (2026-12-06) supersedes the pending status above:
+all 35 active monthly parts / 332,351,885 rows passed hashes, row/time metadata,
+finite-positive price/quantity, null checks and chronological consecutive IDs,
+including across the two catalog segments. Jan-Jun 2025 first IDs/timestamps
+match the previously verified official USD-M daily files. October now has
+11,175,949 rows and no gap; the Oct-28 backfill is active. No faulty month was
+detected. This is internal full-data validation plus selected upstream boundary
+checks, not full row-by-row upstream certification or a rerun of the strategy.
 The nine active monthly partitions are now linked under
 storage/datasets/assets/<symbol>/binance-usd-m/<segment>/<YYYY-MM>--<id>.parquet.
 The catalog points to these names; former UUID paths remain present for pinned

@@ -403,3 +403,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Owner deleted the six Jan-Jun 2025 BTCUSDC monthly part files before CSV replacement. Verified all six catalog paths absent and no RUNNING import receipt.
 - Used existing local-remove to retire only these six stale catalog pointers in pre-2025-07-01. No source or remaining partition file was deleted. No importer code change needed.
 - Jan-Jun 2025 are now absent from active BTC data until the new Downloads CSVs are imported. Owner can rerun the monthly loop; old files are no longer required.
+
+### 2026-12-06 WIB - Codex - Data - BTCUSDC post-repair full audit
+
+- Read-only full scan: 35 active months (Jan-2024 through Nov-2026), 332,351,885 rows. No missing files, hash/count/time-range mismatch, nulls, nonfinite/nonpositive price or quantity, invalid ID ranges, duplicate/reversed IDs, time reversal or ID gaps. Catalog mapping unchanged throughout audit.
+- ID continuity also passed across the two catalog segments. Jan-Jun 2025 first IDs/timestamps match the previously verified official USD-M daily source boundaries.
+- October 2026 now has 11,175,949 rows; all 328,831 Oct-28 missing trades are present in the active sequence. November has 16,521,104 rows and no ID gap.
+- No month requires repair based on these checks. Full upstream row-by-row certification and a strategy rerun were not performed. Existing failed research attempts remain historical evidence.
