@@ -397,3 +397,9 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Repair months: Jan-Jun 2025 need verified USD-M replacement; October 2026 needs Oct-28 backfill. November passed internal continuity; its rolling run needs October warm-up.
 - Official Oct-28 ZIP downloaded and SHA verified: 675d25e4f1900ee42dce58c9acca6b88c2c844157439942c8fdbeaa1d39cf10e. CSV has exactly 328,831 contiguous missing IDs. Import blocked earlier by INJ; no BTC catalog mutation performed.
 - Snapshot error now identifies IDs, UTC timestamps, partition and warm-up context. Dataset tests: 8 passed, 2 PostgreSQL skips. No market strategy run or deployment.
+
+### 2026-12-06 WIB - Codex - Data - BTC missing partition references
+
+- Owner deleted the six Jan-Jun 2025 BTCUSDC monthly part files before CSV replacement. Verified all six catalog paths absent and no RUNNING import receipt.
+- Used existing local-remove to retire only these six stale catalog pointers in pre-2025-07-01. No source or remaining partition file was deleted. No importer code change needed.
+- Jan-Jun 2025 are now absent from active BTC data until the new Downloads CSVs are imported. Owner can rerun the monthly loop; old files are no longer required.
