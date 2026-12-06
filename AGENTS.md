@@ -1,3 +1,11 @@
+## Research GUI configuration standard — 2026-12-06
+
+Every strategy configuration uses six ordered sections: Setup, Order Flow,
+Filter entry, Risk management, Position sizing, Dataset dan periode.
+Keep all six visible, including empty sections when a strategy has no feature
+there. Contents and supported alternatives come from its catalogue. Conditional
+parameters expand only the selected methods that use them.
+
 ## Research data migration scope — 2026-12-05
 
 The owner approved replacing the default research pilot with SQLite catalog and

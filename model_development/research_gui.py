@@ -72,6 +72,7 @@ VARIATION_LABELS = {
     "daily_entry_profile": "Batas trade harian",
     "max_poc_distance": "Maksimum jarak POC ke entry",
     "target_mode": "Target profit",
+    "stop_mode": "Stop loss",
     "lookback_days": "Lookback (hari)",
     "start_date": "Tanggal mulai UTC",
     "end_date": "Tanggal akhir UTC",
@@ -174,6 +175,8 @@ def variation_label(column):
 
 
 def variation_value(name, value):
+    if name == "stop_mode":
+        return {"profile": "Batas atas/bawah volume profile", "reward_risk": "Berdasarkan Reward:Risk"}.get(value, value)
     if name == "max_poc_distance" and value is not None:
         try:
             distance = float(value)
@@ -292,7 +295,7 @@ def format_variation(field, value):
         return PARTIAL_LABELS.get(value, str(value))
     if field == "config:daily_entry_profile":
         return DAILY_ENTRY_LABELS.get(value, str(value))
-    if field in ("config:max_poc_distance", "config:target_mode"):
+    if field in ("config:max_poc_distance", "config:target_mode", "config:stop_mode"):
         return variation_value(field.removeprefix("config:"), value)
     if field == "config:direction":
         return {"long": "Long", "short": "Short", "both": "Both"}.get(value, str(value))
@@ -1111,7 +1114,7 @@ def show_run_status(strategy, mode):
 
 
 
-SWEEP_TABS = ["Setup", "Order flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]
+SWEEP_TABS = ["Setup", "Order Flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]
 
 
 def sweep_pills(scope, name, label, options, default, *, format_func=str, disabled=False, help=None):
@@ -1648,15 +1651,23 @@ def rolling_profile_plan(mode):
         return
     scope = f"plan-{ROLLING_PROFILE}-{mode}"
     choices, required = {}, {}
+    tabs = dict(zip(SWEEP_TABS, st.tabs(SWEEP_TABS)))
     for field in ROLLING_CATALOGUE["fields"]:
+        if field["id"] == "stop_buffer_fraction" and "profile" not in choices.get("stop_mode", []):
+            choices[field["id"]] = [0.0]
+            continue
+        if field["id"] == "reward_risk" and "reward_risk" not in choices.get("stop_mode", []):
+            choices[field["id"]] = [1.0]
+            continue
         labels = {option["value"]: option["label"] for option in field["alternatives"]}
-        choices[field["id"]] = sweep_pills(scope, field["id"], field["gui_title"],
-            list(labels), [field["default"]], format_func=labels.get, help=field.get("help"))
+        with tabs[field["tab"]]:
+            choices[field["id"]] = sweep_pills(scope, field["id"], field["gui_title"],
+                list(labels), [field["default"]], format_func=labels.get, help=field.get("help"))
         required[field["id"]] = field["gui_title"]
-    st.caption("Bar 1H UTC selesai · refresh profil tiap jam · long ke VAL / short ke VAH dari dalam VA · "
-               "Stop dari ekstrem profil panjang. Profil pendek mencatat konteks volume. "
-               "Horizon diagnosis terpisah dari jendela batas trade 24 jam.")
-    settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
+    with tabs["Risk management"]:
+        st.caption("Target profit selalu POC profil panjang saat setup. Reward:Risk menentukan jarak stop dari harga entry.")
+    with tabs["Dataset dan periode"]:
+        settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
     finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
 
 

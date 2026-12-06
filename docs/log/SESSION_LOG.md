@@ -423,3 +423,17 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Quota counts fills and 4x halts after two consecutive net losses closed in the entry window. Diagnostic horizon is independent. Reentry and caps use frozen POC/VA, TP 1R uses actual fill and frozen stop. Historical configuration support retained.
 - Verification: 50 targeted tests passed across strategy, GUI, results and shared dispatch, including actual synthetic 1R next-print exit, quota/reset/net-streak, cap equality, both directions, cross-hour confirmation, GUI/CLI and monthly/archive parity, and a 16-case synthetic GUI sweep. Local Streamlit API confirmed 4x + 1R + >5% selection, then the temporary server was stopped.
 - No market replay or production change. Next: compare POC/1R at the same quota and use the requested distance alternatives on development data.
+
+
+### 2026-12-06 WIB - Codex - model-dev/UI - POC-first stop correction - berjalan
+
+- Owner corrected mean reversion: target fixed at POC, profile extreme stop with 0/0.1% buffer or Reward:Risk-derived stop at 1:1/1.5:1/1:1.5. Both methods may be swept together.
+- Six-section GUI rule added to AGENTS and UI contract. Catalogue and model/planner updated. Strategy tests pass; full GUI/runner regression in progress. Source baseline local/GitHub 6df6c25.
+
+### 2026-12-06 WIB - Codex - model-dev/UI - POC-first stop correction - selesai
+
+- Owner correction implemented: new target is frozen POC, then stop comes from profile extreme with 0/0.1% buffer or fill-to-POC distance divided by Reward:Risk (1, 1.5, 2/3). New GUI/grid emit no 1R target variant. Explicit historical target configurations retain their recorded behavior.
+- Both stop methods selected together yield five effective stop cases. Inactive buffer/ratio alternatives are normalized, keeping preview/download/Run equivalent. POC distance gates and setup-anchored quotas continue to apply. Reward/risk diagnostic stop starts at candidate fill; profile extremes do not invalidate reward/risk confirmation.
+- Six ordered configuration tabs are now mandatory in AGENTS and docs/sessions/ui.md. Rolling controls use catalogue tab ownership; empty Order Flow/Position sizing tabs stay visible.
+- Verification: 59 targeted model/GUI/results/runner tests passed. Includes all three ratio stops in actual synthetic next-print runner ledgers with unchanged POC target, both directions, buffers, quota/caps, monthly/archive and GUI/CLI parity, and an 80-job mixed-stop sweep. Local Streamlit API verified six tabs and selecting both methods/all options; temporary server stopped.
+- Source baseline local/GitHub 6df6c25. No market replay or production change. Next: compare POC-target stop choices on the same development sample.

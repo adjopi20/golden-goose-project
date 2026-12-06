@@ -84,6 +84,23 @@ def test_rolling_profile_observe_uses_closed_hours_and_next_millisecond(tmp_path
     assert trade["exit_price"] == 110.9
     assert trade["exit_reason"] == "fixed_target_next_print"
 
+    grid.write_text(json.dumps({"daily_entry_profile": ["1x"], "stop_mode": ["reward_risk"],
+                                "reward_risk": [1., 1.5, 2/3]}))
+    reward_output = tmp_path / "runs" / "poc-reward-risk"
+    main(["--batch", "--model", str(MODEL / "strategy.py"), "--input", str(alternate),
+          "--grid-file", str(grid), "--cache-dir", str(tmp_path / "cache"),
+          "--start", start.isoformat(), "--end", (start + pd.Timedelta(hours=2)).isoformat(),
+          "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-004",
+          "--inspection-status", "development", "--output", str(reward_output)])
+    reward_receipt = read_batch(reward_output / "run.json", include_plan=True, verify=True)
+    ledger = pq.read_table(reward_output / "trades.parquet").to_pandas()
+    for job in reward_receipt["jobs"]:
+        closed = ledger[(ledger.record_type == "closed_trade") & (ledger.configuration_id == job["configuration_id"])]
+        assert len(closed) == 1
+        row = closed.iloc[0]
+        assert row.target == pytest.approx(100.2)
+        assert row.stop == pytest.approx(row.entry_price - abs(row.target-row.entry_price)/job["configuration"]["reward_risk"])
+
 
 def episode_model(**config):
     from model_development.phase_1.observe import load_model
@@ -228,3 +245,36 @@ def test_daily_reentry_across_hour_keeps_frozen_levels_and_next_print(tmp_path, 
         signal = model.signals[HOUR]
         assert signal["decision_timestamp_ms"] == HOUR-1
         assert signal["target"] == 100. and signal["stop"] == 89.91
+
+
+@pytest.mark.parametrize("direction,poc,ratio,expected", [
+    ("long", 103., 1., 97.), ("long", 103., 1.5, 98.), ("long", 103., 2/3, 95.5),
+    ("short", 97., 1., 103.), ("short", 97., 1.5, 102.), ("short", 97., 2/3, 104.5),
+])
+def test_reward_risk_computes_stop_from_fill_and_fixed_poc(direction, poc, ratio, expected):
+    model = episode_model(stop_mode="reward_risk", reward_risk=ratio)
+    key = model.submodels[0]
+    model.pending[key] = dict(setup_id="rr", direction=direction, target=poc, stop=101. if direction=="long" else 99.)
+    position = model.accept_fill(key, price=100., timestamp_ms=3)
+    assert position["target"] == poc
+    assert position["stop"] == pytest.approx(expected)
+    assert abs(poc-100.)/abs(position["stop"]-100.) == pytest.approx(ratio)
+
+
+@pytest.mark.parametrize("buffer,expected", [(0., 90.), (.001, 89.91)])
+def test_profile_stop_with_and_without_buffer(tmp_path, buffer, expected):
+    model = episode_model(daily_entry_profile="1x", stop_buffer_fraction=buffer)
+    schedule_daily(model, tmp_path, [0, 1, 2], [95., 94., 97.])
+    signal, = model.signals.values()
+    assert signal["stop"] == pytest.approx(expected)
+
+
+def test_reward_stop_diagnostics_use_fill_and_skip_prefill_extreme(tmp_path):
+    model = episode_model(daily_entry_profile="2x", stop_mode="reward_risk", reward_risk=1.5)
+    observe_hour(model, [0, 1, 2, 3], [95., 94., 89., 100.])
+    model._finish_episode(24 * HOUR)
+    episode, = model.observation_diagnostics["episodes"]
+    assert episode["stop"] == pytest.approx(90.)
+    assert episode["stop_touch_ms"] == 2
+    assert episode["poc_touch_ms"] == 3
+    assert episode["entry_price"] == 94.

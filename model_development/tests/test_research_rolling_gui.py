@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-003",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-004",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -60,7 +60,7 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
     _, dataset, _ = environment
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
     cases, blocked, _ = plan.rolling_profile_cases(choices)
-    assert len(cases)==23328 and blocked==0
+    assert len(cases)==19440 and blocked==0
     info=run.dataset_info(dataset.name)
     run.validate_launch(settings(dataset),cases,info)
     with pytest.raises(ValueError, match="300 bar 1H"):
@@ -88,7 +88,11 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
     app=open_app(environment)
     assert not app.text_input  # Research metadata is resolved behind the scenes.
     for field in plan.ROLLING_CATALOGUE["fields"]:
+        if field["id"] == "reward_risk":
+            continue
         assert input_by_label(app.button_group,field["gui_title"]).value == [field["default"]]
+    assert [tab.label for tab in app.tabs[:6]] == ["Setup", "Order Flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]
+    assert not any(e.label == "Target profit" for e in app.button_group)
     input_by_label(app.selectbox,"Dataset dari storage").select(dataset.name).run()
     for label in ["Tanggal mulai UTC", "Tanggal terakhir UTC (inklusif)"]:
         input_by_label(app.date_input,label).set_value(date(2025,1,20))
@@ -198,7 +202,9 @@ def test_apptest_multiple_values_preview_and_worker_jobs(environment):
     app=open_app(environment)
     input_by_label(app.button_group,"Jendela rolling (bar 1H)").set_value([100,300])
     input_by_label(app.button_group,"Batas trade harian").set_value(["1x", "2x"])
-    input_by_label(app.button_group,"Target profit").set_value(["1r"])
+    input_by_label(app.button_group,"Stop loss").set_value(["profile", "reward_risk"]).run()
+    input_by_label(app.button_group,"Buffer stop").set_value([0., .001])
+    input_by_label(app.button_group,"Reward:Risk").set_value([1., 1.5, 2/3])
     input_by_label(app.button_group,"Maksimum jarak POC ke entry").set_value([0., .03])
     input_by_label(app.button_group,"Cara entry").set_value(["touch", "reentry"])
     input_by_label(app.selectbox,"Dataset dari storage").select(dataset.name)
@@ -207,19 +213,20 @@ def test_apptest_multiple_values_preview_and_worker_jobs(environment):
     input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
     input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True).run()
     assert not app.exception
-    assert any("16 siap" in e.value for e in app.subheader)
+    assert any("80 siap" in e.value for e in app.subheader)
     input_by_label(app.button,"Run").click().run()
     request=next(run.JOBS.glob("*/job.json"))
     grid = json.loads(request.with_name("grid.json").read_text())
-    assert len(grid)==16
-    assert {case["target_mode"] for case in grid} == {"1r"}
+    assert len(grid)==80
+    assert all("target_mode" not in case for case in grid)
+    assert {case["stop_mode"] for case in grid} == {"profile", "reward_risk"}
     assert {case["daily_entry_profile"] for case in grid} == {"1x", "2x"}
     assert {case["max_poc_distance"] for case in grid} == {0., .03}
     run.worker(request.parent.name)
     saved=run.read_json(request)
     assert saved["status"]=="complete"
     receipt=read_batch(run.job_output(saved)/"run.json",include_plan=True,verify=True)
-    assert len(receipt["jobs"])==16
+    assert len(receipt["jobs"])==80
     assert all(job["status"]=="complete" for job in receipt["jobs"])
 
 

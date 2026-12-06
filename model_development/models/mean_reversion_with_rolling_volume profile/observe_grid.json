@@ -18,11 +18,20 @@
   "daily_entry_profile": [
     "1x"
   ],
-  "target_mode": [
-    "poc",
-    "1r"
-  ],
   "max_poc_distance": [
     0.0
+  ],
+  "stop_mode": [
+    "profile",
+    "reward_risk"
+  ],
+  "stop_buffer_fraction": [
+    0.0,
+    0.001
+  ],
+  "reward_risk": [
+    1.0,
+    1.5,
+    0.6666666666666666
   ]
 }

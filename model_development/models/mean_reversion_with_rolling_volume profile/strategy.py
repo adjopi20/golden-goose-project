@@ -31,6 +31,8 @@ class Config:
     horizon_hours: int = 24
     daily_entry_profile: str | None = None
     target_mode: str = "poc"
+    stop_mode: str = "profile"
+    reward_risk: float = 1.0
     max_poc_distance: float | None = None
     base_timeframe: str = field(default="1m", init=False)
     calculation_timeframe: str = field(default="1h", init=False)
@@ -49,6 +51,12 @@ class Config:
             raise ValueError("Daily trade limit must be 1x, 2x, 4x or unlimited")
         if self.target_mode not in ("poc", "1r"):
             raise ValueError("Target mode must be poc or 1r")
+        if self.stop_mode not in ("profile", "reward_risk"):
+            raise ValueError("Stop mode must be profile or reward_risk")
+        if type(self.reward_risk) not in (int, float) or not isfinite(self.reward_risk) or self.reward_risk <= 0:
+            raise ValueError("Reward/risk must be positive and finite")
+        if self.stop_mode == "reward_risk" and self.target_mode != "poc":
+            raise ValueError("Reward/risk stop requires a POC target")
         if self.max_poc_distance is not None and (type(self.max_poc_distance) not in (int, float)
                                                   or not 0 <= self.max_poc_distance < 1):
             raise ValueError("Maximum POC distance must be zero (off) or a fraction below one")
@@ -59,7 +67,7 @@ class Config:
             raise ValueError("Reentry requires episode observation")
         if (type(self.value_area_fraction) not in (int, float)
                 or type(self.stop_buffer_fraction) not in (int, float)
-                or not 0 < self.value_area_fraction <= 1 or not 0 < self.stop_buffer_fraction < 1):
+                or not 0 < self.value_area_fraction <= 1 or not 0 <= self.stop_buffer_fraction < 1):
             raise ValueError("Invalid value area or stop buffer fraction")
 
 
@@ -208,7 +216,7 @@ class RollingVolumeProfile:
                 cursor = int(choices[0])
                 long = prices[cursor] <= val
                 stop = profile["session_low"] * (1 - self.config.stop_buffer_fraction) if long else profile["session_high"] * (1 + self.config.stop_buffer_fraction)
-                if not (stop < prices[cursor] < poc if long else poc < prices[cursor] < stop):
+                if not self._valid_entry(prices[cursor], stop, poc, 1 if long else -1):
                     cursor += 1
                     continue
                 decision = int(ticks[cursor])
@@ -232,6 +240,8 @@ class RollingVolumeProfile:
             segment_ticks, segment_prices = ticks[cursor:end], prices[cursor:end]
             self._measure_episode(episode, segment_ticks, segment_prices)
             self._schedule_episode_entry(episode, ticks, prices, cursor, end)
+            if self.config.stop_mode == "reward_risk" and episode["entry_price"] is not None:
+                self._measure_episode(episode, segment_ticks, segment_prices)
             # Entry reference becomes available only after the candidate fill was scheduled.
             self._measure_after_stop(episode, segment_ticks, segment_prices)
             cursor = end
@@ -242,7 +252,10 @@ class RollingVolumeProfile:
         episode["observed_low"] = min(episode["observed_low"], float(prices.min()))
         episode["observed_high"] = max(episode["observed_high"], float(prices.max()))
         sign = 1 if episode["direction"] == "long" else -1
-        for field, mask in (("stop_touch_ms", sign * (prices - episode["stop"]) <= 0),
+        stop_mask = sign * (prices - episode["stop"]) <= 0
+        if self.config.stop_mode == "reward_risk":
+            stop_mask &= ticks >= episode["entry_timestamp_ms"] if episode["entry_timestamp_ms"] is not None else False
+        for field, mask in (("stop_touch_ms", stop_mask),
                             ("poc_touch_ms", sign * (prices - episode["target"]) >= 0),
                             ("reentry_ms", (ticks > episode["touch_ms"]) & (prices > episode["val"]) & (prices < episode["vah"]))):
             matches = np.flatnonzero(mask)
@@ -273,9 +286,11 @@ class RollingVolumeProfile:
             episode["entry_status"] = "level_reached_before_entry"
             return
         sign = 1 if episode["direction"] == "long" else -1
-        if sign * (fill_price - episode["stop"]) <= 0 or sign * (episode["target"] - fill_price) <= 0:
+        if not self._valid_entry(fill_price, episode["stop"], episode["target"], sign):
             episode["entry_status"] = "invalid_fill"
             return
+        if self.config.stop_mode == "reward_risk":
+            episode["stop"] = self._stop_from_poc(fill_price, episode["target"], sign)
         eligible = fill_time
         if self.config.daily_entry_profile is not None:
             # Diagnostic events retain their hypothetical fill; the daily scheduler owns actual entries.
@@ -325,8 +340,7 @@ class RollingVolumeProfile:
             long = prices[index] <= val
             buffer = self.config.stop_buffer_fraction
             stop = profile["session_low"] * (1 - buffer) if long else profile["session_high"] * (1 + buffer)
-            lower, upper = (stop, target) if long else (target, stop)
-            if not lower < prices[index] < upper:
+            if not self._valid_entry(prices[index], stop, target, 1 if long else -1):
                 continue
             yield index, dict(setup_id=f"rolling-vp:{int(ids[index])}",
                 direction="long" if long else "short", feature_as_of_ms=opening,
@@ -359,8 +373,7 @@ class RollingVolumeProfile:
                 signal.update(expires_at_ms=deadline, daily_start_ms=self.daily_start)
                 self.signals.setdefault(fill_ms, signal)
 
-    @staticmethod
-    def _reentry_time(reader, signal, touch_id, boundary, deadline):
+    def _reentry_time(self, reader, signal, touch_id, boundary, deadline):
         touch = signal["decision_timestamp_ms"]
         if touch + 1 >= deadline:
             return None
@@ -370,6 +383,8 @@ class RollingVolumeProfile:
             ref = reader.next(ref)
         sign = 1 if signal["direction"] == "long" else -1
         stop, poc = signal["stop"], signal["target"]
+        if self.config.stop_mode == "reward_risk":
+            stop = 0. if sign == 1 else np.inf
         if reader.crossing(reader.next(ref), valid_start, stop, poc, sign) is not None:
             return None
         inside = np.nextafter(boundary, np.inf if sign == 1 else -np.inf)
@@ -399,8 +414,9 @@ class RollingVolumeProfile:
     def accept_fill(self, key, *, price, timestamp_ms):
         signal = self.pending.pop(key)
         sign = 1 if signal["direction"] == "long" else -1
-        if (not isfinite(price) or price <= 0 or sign * (price - signal["stop"]) <= 0
-                or sign * (signal["target"] - price) <= 0):
+        stop = self._stop_from_poc(price, signal["target"], sign) if self.config.stop_mode == "reward_risk" else signal["stop"]
+        if (not isfinite(price) or price <= 0 or not isfinite(stop) or stop <= 0
+                or sign * (price - stop) <= 0 or sign * (signal["target"] - price) <= 0):
             return None
         window = self.daily_windows.get(signal.get("daily_start_ms"))
         if window is not None:
@@ -422,10 +438,16 @@ class RollingVolumeProfile:
         if window is not None:
             window["filled"] += 1
             self.open_trade_window = window
-        position = dict(signal, entry_timestamp_ms=timestamp_ms, target=target)
+        position = dict(signal, entry_timestamp_ms=timestamp_ms, target=target, stop=stop)
         self.positions[key] = position
         self._entry_status(signal, "filled")
         return position
+
+    def _stop_from_poc(self, price, poc, sign):
+        return price - sign * abs(poc - price) / self.config.reward_risk
+
+    def _valid_entry(self, price, stop, poc, sign):
+        return sign * (poc - price) > 0 and (self.config.stop_mode == "reward_risk" or sign * (price - stop) > 0)
 
     def _entry_status(self, signal, status):
         episode = self.episodes_by_id.get(signal["setup_id"])

@@ -27,7 +27,8 @@
           "value": 300,
           "label": "300"
         }
-      ]
+      ],
+      "tab": "Setup"
     },
     {
       "id": "profile_bins",
@@ -48,7 +49,8 @@
           "value": 70,
           "label": "70"
         }
-      ]
+      ],
+      "tab": "Setup"
     },
     {
       "id": "value_area_fraction",
@@ -69,28 +71,69 @@
           "value": 0.75,
           "label": "75%"
         }
-      ]
+      ],
+      "tab": "Setup"
+    },
+    {
+      "id": "stop_mode",
+      "runner_key": "stop_mode",
+      "gui_title": "Stop loss",
+      "default": "profile",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "profile",
+          "label": "Batas atas/bawah volume profile"
+        },
+        {
+          "value": "reward_risk",
+          "label": "Berdasarkan Reward:Risk"
+        }
+      ],
+      "help": "TP selalu POC beku. Pilih satu atau kedua metode stop untuk sweep.",
+      "tab": "Risk management"
     },
     {
       "id": "stop_buffer_fraction",
       "runner_key": "stop_buffer_fraction",
-      "gui_title": "Buffer stop dari ekstrem seluruh profil",
+      "gui_title": "Buffer stop",
       "default": 0.001,
       "supported": true,
       "alternatives": [
         {
-          "value": 0.0005,
-          "label": "0,05%"
+          "value": 0.0,
+          "label": "Tanpa buffer stop"
         },
         {
           "value": 0.001,
-          "label": "0,10%"
+          "label": "Buffer 0,1%"
+        }
+      ],
+      "help": "Berlaku untuk stop pada low/high seluruh profil panjang saat setup.",
+      "tab": "Risk management"
+    },
+    {
+      "id": "reward_risk",
+      "runner_key": "reward_risk",
+      "gui_title": "Reward:Risk",
+      "default": 1.0,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": 1.0,
+          "label": "1:1"
         },
         {
-          "value": 0.002,
-          "label": "0,20%"
+          "value": 1.5,
+          "label": "1.5:1"
+        },
+        {
+          "value": 0.6666666666666666,
+          "label": "1:1.5"
         }
-      ]
+      ],
+      "help": "TP = POC. Jarak stop = jarak calon entry ke POC dibagi Reward/Risk. 1:1.5 berarti risk 1,5 kali jarak ke POC.",
+      "tab": "Risk management"
     },
     {
       "id": "daily_entry_profile",
@@ -116,25 +159,8 @@
           "label": "Unlimited"
         }
       ],
-      "help": "Setiap jendela 24 jam dimulai dari setup valid pertama dan menghitung entry yang terisi. Mode 4× berhenti menerima entry setelah dua rugi net berturut-turut dalam jendela tersebut."
-    },
-    {
-      "id": "target_mode",
-      "runner_key": "target_mode",
-      "gui_title": "Target profit",
-      "default": "poc",
-      "supported": true,
-      "alternatives": [
-        {
-          "value": "poc",
-          "label": "POC"
-        },
-        {
-          "value": "1r",
-          "label": "1:1 (1R)"
-        }
-      ],
-      "help": "POC memakai level beku. 1:1 menetapkan jarak TP sama dengan jarak harga fill ke stop awal. Rasio ini sebelum biaya dan perbedaan harga fill exit."
+      "help": "Setiap jendela 24 jam dimulai dari setup valid pertama dan menghitung entry yang terisi. Mode 4× berhenti menerima entry setelah dua rugi net berturut-turut dalam jendela tersebut.",
+      "tab": "Setup"
     },
     {
       "id": "max_poc_distance",
@@ -156,7 +182,8 @@
           "label": "Tolak >5%"
         }
       ],
-      "help": "Jarak absolut POC beku dari harga calon fill, dibagi harga calon fill. Menolak entry ketika melewati ambang; berlaku juga untuk target 1:1."
+      "help": "Jarak absolut POC beku dari harga calon fill, dibagi harga calon fill. Menolak entry ketika melewati ambang; berlaku juga untuk target 1:1.",
+      "tab": "Filter entry"
     },
     {
       "id": "recent_bars",
@@ -174,7 +201,8 @@
           "label": "48"
         }
       ],
-      "help": "Profil pendek memakai jam selesai. Volume di luar batas lama dan overlap VA dicatat saat sentuhan, tanpa gate."
+      "help": "Profil pendek memakai jam selesai. Volume di luar batas lama dan overlap VA dicatat saat sentuhan, tanpa gate.",
+      "tab": "Setup"
     },
     {
       "id": "entry_mode",
@@ -192,7 +220,8 @@
           "label": "Setelah kembali masuk VA"
         }
       ],
-      "help": "Long kembali di atas VAL dan short di bawah VAH, tetap di dalam VA beku. Fill pada print dengan timestamp lebih besar."
+      "help": "Long kembali di atas VAL dan short di bawah VAH, tetap di dalam VA beku. Fill pada print dengan timestamp lebih besar.",
+      "tab": "Setup"
     },
     {
       "id": "confirmation_hours",
@@ -210,7 +239,8 @@
           "label": "2"
         }
       ],
-      "help": "Berlaku untuk entry kembali masuk VA. Stop/POC tersentuh sebelum entry menggugurkan setup."
+      "help": "Berlaku untuk entry kembali masuk VA. Stop/POC tersentuh sebelum entry menggugurkan setup.",
+      "tab": "Setup"
     },
     {
       "id": "horizon_hours",
@@ -228,7 +258,8 @@
           "label": "48"
         }
       ],
-      "help": "Mengukur POC/stop dan pemulihan setelah stop dari sentuhan awal. Posisi memakai exit stop/POC, horizon hanya mengakhiri diagnosis episode."
+      "help": "Mengukur POC/stop dan pemulihan setelah stop dari sentuhan awal. Posisi memakai exit stop/POC, horizon hanya mengakhiri diagnosis episode.",
+      "tab": "Setup"
     }
   ],
   "ui_status": {
@@ -236,9 +267,10 @@
       "lookback_bars",
       "profile_bins",
       "value_area_fraction",
+      "stop_mode",
       "stop_buffer_fraction",
+      "reward_risk",
       "daily_entry_profile",
-      "target_mode",
       "max_poc_distance",
       "recent_bars",
       "entry_mode",
@@ -247,7 +279,7 @@
     ],
     "pending": [],
     "last_sync": "2026-12-06",
-    "verification": "Covered by the rolling strategy, GUI/CLI and catalog/Parquet synthetic regression tests."
+    "verification": "Target-POC stop modes, conditional independent sweep, six-tab GUI and synthetic runner tests."
   },
-  "iteration": "ITER-003"
+  "iteration": "ITER-004"
 }

@@ -14,7 +14,16 @@ Harga yang bergerak dari dalam Value Area ke salah satu sisinya dapat kembali ke
 
 ## Observe
 
-### Target dan batas trade per 24 jam (ITER-003)
+### TP POC dan metode stop (ITER-004, aturan aktif)
+
+- TP selalu POC profil panjang yang dibekukan saat setup. Pada harga fill, tentukan jarak reward dari entry ke POC, lalu tentukan SL.
+- `stop_mode=profile` memilih low seluruh profil untuk long atau high seluruh profil untuk short. `stop_buffer_fraction=0` tepat pada ekstrem, `0.001` di luar ekstrem sejauh 0,1%. Entry harus berada di sisi yang valid dari SL dan POC, dengan jarak risk positif.
+- `stop_mode=reward_risk` memakai `abs(POC-entry)/reward_risk` sebagai jarak SL. Long: SL = entry - jarak SL. Short: SL = entry + jarak SL. Pilihan `1`, `1.5`, `2/3` berlabel Reward:Risk `1:1`, `1.5:1`, `1:1.5`. Rasio dihitung sebelum biaya dan perbedaan fill exit. Ekstrem profil tidak membatalkan konfirmasi pada metode ini; sebelum entry hanya POC dan batas waktu yang mengakhiri konfirmasi.
+- Kedua metode dapat dipilih bersama. Dua buffer hanya berlaku untuk profile; tiga rasio hanya berlaku untuk reward_risk. Semua pilihan menghasilkan lima metode efektif, bukan perkalian buffer dan rasio. Filter jarak POC tetap memakai POC/harga calon fill.
+- Diagnosis stop metode reward_risk dimulai setelah harga calon fill diketahui, dengan SL diturunkan dari POC dan harga tersebut. Config historis eksplisit `target_mode=1r` masih bisa dibaca dan direplay sesuai aturan lamanya, sedangkan konfigurasi baru GUI/grid memakai TP POC.
+- GUI memiliki enam tab standar. Setup menampung profil, pemicu, konfirmasi, kuota dan horizon diagnosis; Filter entry menampung filter jarak; Risk management menampung Stop loss beserta buffer/rasio. Order Flow dan Position sizing saat ini kosong. Dataset dan periode memuat sumber, tanggal dan parameter run.
+
+### Target dan batas trade per 24 jam (ITER-003, target 1R historis digantikan ITER-004)
 
 - Setup tetap transisi dari dalam VA ke VAL/VAH profil panjang. `daily_entry_profile` memilih `1x`, `2x`, `4x` atau `unlimited`. Per instrumen dan konfigurasi, jendela dimulai pada sentuhan pertama yang memenuhi struktur setup, termasuk jika calon entry akhirnya gagal atau diblokir. Setelah jendela 24 jam berakhir, sentuhan valid berikutnya memulai jendela baru. Batas akhir eksklusif dan kuota dihitung dari fill. Kandidat konfirmasi/fill yang melewati akhir jendela kedaluwarsa.
 - `4x` menolak entry berikutnya setelah empat fill atau dua posisi berturut-turut ditutup dengan P&L negatif setelah biaya. P&L net nol atau positif memutus streak. Untuk streak, exit harus terjadi dalam jendela tempat posisi dibuka. Akhir jendela, tercapainya kuota dan loss streak tidak menutup posisi. Maksimal satu posisi tetap berlaku pada semua pilihan, termasuk `unlimited`.
@@ -39,6 +48,12 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
 ## Riwayat iterasi
+
+### ITER-004 — 2026-12-06
+
+- Parent: ITER-003. Koreksi pengguna: TP mean reversion selalu POC. Tambahkan dua metode stop, dua buffer dan tiga rasio Reward:Risk, serta enam bagian GUI standar.
+- Hipotesis: rasio stop berbasis jarak POC menjaga target equilibrium dan memungkinkan perbandingan budget risiko yang berbeda. Kontrol: stop ekstrem profil 0,1%; hanya metode stop berubah pada perbandingan yang sama.
+- Bukti: verifikasi sintetis model, runner dan GUI. Konfigurasi baru belum dijalankan pada data pasar. Checkpoint belum dipilih.
 
 ### ITER-003 — 2026-12-06
 

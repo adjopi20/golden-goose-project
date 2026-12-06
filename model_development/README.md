@@ -95,7 +95,7 @@ Setiap field menerima beberapa nilai; pratinjau menampilkan perkalian kombinasi
 sebelum Run. Dataset harus mencakup warm-up sebanyak jendela terpanjang yang
 dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe memakai
 raw prints tanpa prepared atau segmentasi. ID harus kontinu. Metadata riset
-ITER-003, development dan venue Binance diisi otomatis untuk eksperimen ini.
+ITER-004, development dan venue Binance diisi otomatis untuk eksperimen ini.
 Profil diperbarui tiap jam. POC referensi dan stop dari ekstrem seluruh profil
 dibekukan saat setup. Backtest belum tersedia. Grid unduhan dan command CLI memakai
 kasus serta pengaturan yang sama dengan Run. Progress, histori dan detail membaca
@@ -105,10 +105,13 @@ memerlukan receipt complete dan ledger final trades.parquet.
 **Batas trade harian** menawarkan 1× (default), 2×, 4× atau Unlimited. Jendela
 24 jam mulai dari setup valid pertama, dan hanya fill yang memakai kuota.
 Pada 4×, dua exit rugi net berturut-turut dalam jendela yang sama menghentikan
-entry baru. **Target profit** menawarkan POC (default) atau 1:1 dari harga fill
-dan stop awal. **Maksimum jarak POC ke entry** menawarkan Off (default), Tolak
+entry baru. TP selalu POC beku. Di **Risk management**, **Stop loss** menawarkan
+ekstrem profil (tanpa buffer atau 0,1%) dan Berdasarkan Reward:Risk (1:1, 1.5:1,
+1:1.5). Rasio ditulis reward:risk; jarak SL = jarak entry ke POC dibagi rasio.
+Kedua metode bisa dipilih bersama. Memilih semuanya menghasilkan lima varian stop.
+**Maksimum jarak POC ke entry** menawarkan Off (default), Tolak
 >3% dan Tolak >5%. Filter memakai jarak dari harga calon fill ke POC beku,
-termasuk saat target profit memakai 1:1.
+sebelum menentukan stop dari metode terpilih.
 
 Profil pendek 24/48 jam mencatat fraksi volume di luar VA lama, overlap VA, dan
 perbedaan POC. Pilih entry sentuhan atau reentry, batas konfirmasi 1/2 jam, dan

@@ -362,6 +362,10 @@ def rolling_profile_cases(choices, *, observe=True):
         case = dict(zip(keys, values))
         if case["entry_mode"] == "touch":
             case["confirmation_hours"] = 1
+        if case["stop_mode"] == "profile":
+            case["reward_risk"] = 1.0
+        else:
+            case["stop_buffer_fraction"] = 0.0
         key = tuple(case.values())
         if key not in cases:
             config_type(**case)

@@ -18,6 +18,8 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
 
 ## Batasan
 
+- Setiap konfigurasi strategi GUI memakai enam bagian tetap, berurutan: **Setup**, **Order Flow**, **Filter entry**, **Risk management**, **Position sizing**, **Dataset dan periode**. Isi mengikuti strategi dan katalog. Bagian tanpa fitur tetap ditampilkan sebagai tab kosong. Pilihan turunan metode hanya menambah job pada metode yang menggunakannya; pemilihan beberapa metode menghasilkan gabungan variasi sah.
+
 - **UI tidak boleh mendefinisikan field/variabel baru sendiri.** Semua kontrol,
   label, alternatif, dan sweep diturunkan dari katalog. Mismatch = tandai
   `supported:false` + catat di `ui_status`, atau minta sesi model-dev
