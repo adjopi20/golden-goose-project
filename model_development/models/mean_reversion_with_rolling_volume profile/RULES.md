@@ -14,6 +14,14 @@ Harga yang bergerak dari dalam Value Area ke salah satu sisinya dapat kembali ke
 
 ## Observe
 
+### Target dan batas trade per 24 jam (ITER-003)
+
+- Setup tetap transisi dari dalam VA ke VAL/VAH profil panjang. `daily_entry_profile` memilih `1x`, `2x`, `4x` atau `unlimited`. Per instrumen dan konfigurasi, jendela dimulai pada sentuhan pertama yang memenuhi struktur setup, termasuk jika calon entry akhirnya gagal atau diblokir. Setelah jendela 24 jam berakhir, sentuhan valid berikutnya memulai jendela baru. Batas akhir eksklusif dan kuota dihitung dari fill. Kandidat konfirmasi/fill yang melewati akhir jendela kedaluwarsa.
+- `4x` menolak entry berikutnya setelah empat fill atau dua posisi berturut-turut ditutup dengan P&L negatif setelah biaya. P&L net nol atau positif memutus streak. Untuk streak, exit harus terjadi dalam jendela tempat posisi dibuka. Akhir jendela, tercapainya kuota dan loss streak tidak menutup posisi. Maksimal satu posisi tetap berlaku pada semua pilihan, termasuk `unlimited`.
+- `target_mode=poc` memakai POC beku. `target_mode=1r` menetapkan TP dari harga fill ditambah jarak entry-stop untuk long, dikurangi jarak itu untuk short. Ini rasio harga 1:1 sebelum fee dan perbedaan harga eksekusi. Stop menggunakan ekstrem profil panjang seperti sebelumnya. Sumber POC dan stop tetap profil pada sentuhan, termasuk saat konfirmasi melewati jam.
+- `max_poc_distance=0` mematikan filter. Nilai `0.03`/`0.05` menolak calon fill dengan `abs(POC beku - harga calon fill) / harga calon fill` di atas 3%/5%. Tepat di ambang lolos. Filter tetap mengukur POC saat TP memakai 1R; calon entry ditolak tanpa mengubah TP atau memakai kuota.
+- `horizon_hours` tetap horizon statistik episode representatif. Jadwal calon entry pada mode batas harian tidak ditahan oleh episode diagnosis. Profil pendek tetap fitur diagnosis. Ledger menyimpan target aktual; receipt menyimpan level dan sentuhan POC serta kuota, loss streak dan penolakan per jendela. Konfigurasi lama tanpa `daily_entry_profile` masih memakai `episode_policy` yang sudah tercatat.
+
 ### Observasi dua profil dan episode
 
 - Profil panjang tetap menjadi sumber VAL/VAH, POC dan stop. Profil pendek default 24 jam (alternatif 48 jam), dengan metode, bin dan VA yang sama, hanya memakai jam selesai sebelum awal jam berjalan.
@@ -23,14 +31,20 @@ Harga yang bergerak dari dalam Value Area ke salah satu sisinya dapat kembali ke
 - Horizon pengukuran dihitung dari sentuhan dan eksklusif. Urutan `poc_first`, `stop_first`, `neither` memakai sentuhan harga pada level beku. Terus catat sentuhan POC setelah stop dan pemulihan ke harga calon entry setelah stop, meski trade sudah tutup atau entry diblokir posisi. Waktu pemulihan harus lebih besar daripada timestamp sentuhan stop. Harga entry pada diagnosis adalah calon fill, dengan status aktual `filled` atau `position_blocked` tercatat terpisah.
 - Episode yang terpotong akhir data ditandai `complete_horizon=false`. `neither` hanya untuk horizon lengkap; tanpa sentuhan pada horizon terpotong memakai `censored`. Agregat GUI memakai horizon lengkap. Observasi memakai sentuhan level; P&L tetap menggunakan eksekusi next-print bersama.
 - Horizon tidak menutup trade. Trade tetap keluar lewat stop/POC dan posisi terbuka pada akhir data disensor oleh runner. Episode berikutnya dapat menghasilkan calon entry yang diblokir posisi terdahulu.
-- `episode_policy=legacy` mempertahankan setiap transisi dan entry touch dengan profil panjang saja. Config lama tanpa field baru memilih legacy. GUI menyediakan mode episode sebagai default, entry touch, profil 24 jam, konfirmasi 1 jam dan horizon 24 jam. Pilih kedua cara entry untuk perbandingan yang sama episode. Parameter konfirmasi nonaktif pada touch dan parameter episode nonaktif pada legacy tidak menambah job.
+- Pada config historis dengan `episode_policy=legacy`, setiap transisi dievaluasi untuk entry touch dengan profil panjang saja. Config lama tanpa pemilihan episode memakai legacy. Pada mode harian, pilihan konfirmasi tidak menambah job untuk entry touch.
 - Diagnosis tersimpan pada `jobs[].diagnostics.episodes` dalam checkpoint receipt bersama. GUI menampilkan jumlah hasil, pemulihan setelah stop, hubungan fitur kontinu dengan hasil dan tabel episode. Kategori perpindahan keseimbangan tetap hipotesis yang dinilai dari hubungan fitur dan outcome.
 
-Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py` yang dikutip, `observe_grid.json`, file aggTrade Parquet, direktori cache dan output fisik, `--start`, `--end`, `--venue`, `--risk`, `--iteration ITER-001`, dan `--inspection-status` yang sesuai. Risk tetap dan default fee 4 bps per sisi. Tentukan instrumen, venue, periode development, dan batas OOS sebelum run pertama.
+Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py` yang dikutip, `observe_grid.json`, file aggTrade Parquet, direktori cache dan output fisik, `--start`, `--end`, `--venue`, `--risk`, `--iteration ITER-003`, dan `--inspection-status` yang sesuai. Risk tetap dan default fee 4 bps per sisi. Tentukan instrumen, venue, periode development, dan batas OOS sebelum run pertama.
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
 ## Riwayat iterasi
+
+### ITER-003 — 2026-12-06
+
+- Parent: ITER-002. Pengguna meminta target 1:1, batas trade harian seperti preset Burst dengan jam mulai dari setup pertama, dan filter jarak maksimum POC 3%/5% pada strategi dan GUI.
+- Hipotesis: TP yang lebih dekat dapat menangkap pantulan pendek; pembatasan entry dapat mengurangi fade berulang saat pasar bergeser. Kontrol: POC, filter jarak Off, kemudian bandingkan pada kuota dan sampel yang sama.
+- Default GUI: 1×, TP POC, filter jarak Off. Grid CLI contoh membandingkan POC dan 1R. Bukti konfigurasi baru: tes sintetis; market Observe belum dijalankan. Checkpoint belum dipilih.
 
 ### ITER-002 — 2026-12-05
 

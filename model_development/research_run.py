@@ -207,9 +207,10 @@ def validate_launch(settings, cases, info):
         if info["first"] > warmup or info["last"] < end_ms:
             raise ValueError(f"Dataset harus mencakup warm-up {longest} bar 1H sebelum mulai "
                              "dan seluruh periode UTC sampai akhir eksklusif.")
+        model = load_model(ROLLING_MODEL, max(cases, key=lambda case: case["lookback_bars"]))
         for case in cases:
-            model = load_model(ROLLING_MODEL, case)
-            model.prepare_observation_window(first, last + timedelta(days=1), info["first"], info["last"])
+            type(model.config)(**case)
+        model.prepare_observation_window(first, last + timedelta(days=1), info["first"], info["last"])
     elif strategy == VWAP:
         from model_development.models.mean_reversion_by_vwap.monthly_sd_reversion import create_observer
 

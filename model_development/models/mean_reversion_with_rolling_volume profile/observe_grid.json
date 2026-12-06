@@ -2,9 +2,6 @@
   "lookback_bars": [
     200
   ],
-  "episode_policy": [
-    "episodes"
-  ],
   "recent_bars": [
     24
   ],
@@ -17,5 +14,15 @@
   ],
   "horizon_hours": [
     24
+  ],
+  "daily_entry_profile": [
+    "1x"
+  ],
+  "target_mode": [
+    "poc",
+    "1r"
+  ],
+  "max_poc_distance": [
+    0.0
   ]
 }

@@ -70,6 +70,8 @@ VARIATION_LABELS = {
     "require_volume_p75": "Volume P75",
     "one_entry_per_utc_day": "Batas satu entry per hari UTC",
     "daily_entry_profile": "Batas trade harian",
+    "max_poc_distance": "Maksimum jarak POC ke entry",
+    "target_mode": "Target profit",
     "lookback_days": "Lookback (hari)",
     "start_date": "Tanggal mulai UTC",
     "end_date": "Tanggal akhir UTC",
@@ -172,6 +174,14 @@ def variation_label(column):
 
 
 def variation_value(name, value):
+    if name == "max_poc_distance" and value is not None:
+        try:
+            distance = float(value)
+        except (TypeError, ValueError):
+            return value
+        return f"Tolak >{distance:.0%}" if distance else "Off"
+    if name == "target_mode":
+        return {"poc": "POC", "1r": "1:1 (1R)"}.get(value, value)
     if value is None:
         return "Off" if name in {"max_risk_distance_percentile", "max_fee_r", "entry_filter", "min_path_efficiency",
                                  "flow_timeframes", "daily_er_max", "min_target_distance_pct"} else "null"
@@ -282,6 +292,8 @@ def format_variation(field, value):
         return PARTIAL_LABELS.get(value, str(value))
     if field == "config:daily_entry_profile":
         return DAILY_ENTRY_LABELS.get(value, str(value))
+    if field in ("config:max_poc_distance", "config:target_mode"):
+        return variation_value(field.removeprefix("config:"), value)
     if field == "config:direction":
         return {"long": "Long", "short": "Short", "both": "Both"}.get(value, str(value))
     if field == "config:setup_variant" and isinstance(value, str) and len(value) == 1:
@@ -760,9 +772,20 @@ def show_detail(row, mode):
                 st.code(json.dumps(run["command"], ensure_ascii=False, indent=2), language="json")
     with trades:
         show_trade_details(row, mode)
-        episodes = job.get("diagnostics", {}).get("episodes")
+        diagnostics = job.get("diagnostics", {})
+        episodes = diagnostics.get("episodes")
         if episodes is not None:
             show_profile_episodes(episodes)
+        windows = diagnostics.get("trade_windows")
+        if windows:
+            with st.expander("Batas trade per jendela 24 jam"):
+                frame = pd.DataFrame(windows)
+                for name in ("start_ms", "end_exclusive_ms"):
+                    frame[name] = pd.to_datetime(frame[name], unit="ms", utc=True)
+                st.dataframe(frame.rename(columns={"start_ms": "Mulai UTC", "end_exclusive_ms": "Akhir UTC (eksklusif)",
+                    "filled": "Entry terisi", "net_loss_streak": "Rugi net berturut-turut", "loss_streak_halt": "Henti karena loss streak",
+                    "blocked_by_limit": "Diblokir kuota / loss streak", "blocked_by_poc_distance": "Diblokir jarak POC"}),
+                    hide_index=True, width="stretch")
     if add:
         with add[0]:
             show_capital_add(receipt)
@@ -1174,7 +1197,7 @@ def sweep_dataset(strategy, mode, cutoff):
                        for name in ("first", "last"))
         st.caption(f"Sesi NY {first} sampai {last}. Sesi parsial dan sesi dengan data terputus dikecualikan.")
     if strategy == ROLLING_PROFILE:
-        iteration, inspection, venue = "ITER-002", "development", "binance"
+        iteration, inspection, venue = ROLLING_CATALOGUE["iteration"], "development", "binance"
     else:
         identity, evidence, venue_column = st.columns(3)
         iteration = identity.text_input("ID iterasi riset", key=f"{cutoff}-iteration")
@@ -1631,8 +1654,8 @@ def rolling_profile_plan(mode):
             list(labels), [field["default"]], format_func=labels.get, help=field.get("help"))
         required[field["id"]] = field["gui_title"]
     st.caption("Bar 1H UTC selesai · refresh profil tiap jam · long ke VAL / short ke VAH dari dalam VA · "
-               "target POC dan stop dari ekstrem seluruh profil dibekukan per episode. "
-               "Profil pendek mencatat konteks volume. Horizon mengakhiri observasi episode; trade keluar lewat stop/POC.")
+               "Stop dari ekstrem profil panjang. Profil pendek mencatat konteks volume. "
+               "Horizon diagnosis terpisah dari jendela batas trade 24 jam.")
     settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
     finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
 

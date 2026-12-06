@@ -65,6 +65,25 @@ def test_rolling_profile_observe_uses_closed_hours_and_next_millisecond(tmp_path
     assert block["blocking_setup_id"] == trades[0]["setup_id"]
     assert block["net_R"] is None
 
+    # The same runner must exit at the selected 1R level, not the diagnostic POC.
+    raw.loc[raw.timestamp.isin([boundary+7, boundary+8]), "price"] = [111., 110.9]
+    alternate = tmp_path / "TESTUSDT-aggTrades-1r.parquet"
+    raw.to_parquet(alternate, index=False, row_group_size=97)
+    grid.write_text(json.dumps({"daily_entry_profile": ["1x"], "target_mode": ["1r"]}))
+    selected = tmp_path / "runs" / "rolling-1r"
+    main(["--batch", "--model", str(MODEL / "strategy.py"), "--input", str(alternate),
+          "--grid-file", str(grid), "--cache-dir", str(tmp_path / "cache"),
+          "--start", start.isoformat(), "--end", (start + pd.Timedelta(hours=2)).isoformat(),
+          "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-003",
+          "--inspection-status", "development", "--output", str(selected)])
+    trade, = [record for record in pq.read_table(selected / "trades.parquet").to_pylist()
+              if record["record_type"] == "closed_trade"]
+    assert trade["entry_timestamp_ms"] == boundary + 1
+    assert trade["target"] == pytest.approx(2 * trade["entry_price"] - trade["stop"])
+    assert trade["exit_timestamp_ms"] == boundary + 8
+    assert trade["exit_price"] == 110.9
+    assert trade["exit_reason"] == "fixed_target_next_print"
+
 
 def episode_model(**config):
     from model_development.phase_1.observe import load_model
@@ -138,3 +157,74 @@ def test_short_and_confirmation_deadline():
     late = episode_model(entry_mode="reentry")
     observe_hour(late, [0, HOUR, HOUR+1], [95., 96., 97.])
     assert not late.signals
+
+
+def schedule_daily(model, tmp_path, ticks, prices):
+    from model_development.observation_cache import RawPrints
+
+    raw = pd.DataFrame({"timestamp": ticks, "price": prices, "agg_trade_id": range(1, len(ticks)+1)})
+    path = tmp_path / "daily.parquet"
+    raw.to_parquet(path, index=False, row_group_size=3)
+    profile = dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.)
+    model.observation_diagnostics["trade_windows"] = []
+    reader = RawPrints([path])
+    try:
+        previous = 100.
+        for hour, rows in raw.groupby(raw.timestamp // HOUR):
+            model._schedule_daily_crossings(hour * HOUR, profile, previous, rows.timestamp.to_numpy(),
+                rows.price.to_numpy(), rows.agg_trade_id.to_numpy(), reader, max(ticks) + HOUR)
+            previous = rows.price.iloc[-1]
+    finally:
+        reader.close()
+
+
+@pytest.mark.parametrize("mode,net,count", [
+    ("1x", [-1] * 5, 1), ("2x", [-1] * 5, 2), ("4x", [-1] * 5, 2),
+    ("4x", [-1, 0, -1, 1, -1], 4), ("unlimited", [-1] * 5, 5),
+])
+def test_daily_windows_count_fills_and_reset_at_setup_plus_24h(tmp_path, mode, net, count):
+    model = episode_model(daily_entry_profile=mode, horizon_hours=48)
+    start = 6 * HOUR + 10
+    boundary = start + 24 * HOUR
+    ticks = [start+i for i in range(15)] + [boundary, boundary+1]
+    schedule_daily(model, tmp_path, ticks, [95., 94., 97.] * 5 + [95., 94.])
+    for eligible in sorted(model.signals):
+        model.evaluate_prepared(eligible, decision_timestamp_ms=eligible)
+        if model.submodels[0] not in model.pending:
+            continue
+        key = model.submodels[0]
+        position = model.accept_fill(key, price=94., timestamp_ms=eligible)
+        if position is not None:
+            model.record_exit(key, price=96., timestamp_ms=eligible+1, reason="synthetic")
+            i = (eligible-start)//3 if eligible<boundary else 0
+            model.record_trade_outcome(key, timestamp_ms=eligible+1, net_pnl=net[i])
+    first, second = model.observation_diagnostics["trade_windows"]
+    assert (first["start_ms"], first["end_exclusive_ms"], second["start_ms"]) == (start, boundary, boundary)
+    assert (first["filled"], second["filled"]) == (count, 1)
+    assert first["blocked_by_limit"] == 5-count
+    assert first["loss_streak_halt"] == (mode == "4x" and count == 2)
+
+
+@pytest.mark.parametrize("side,poc,stop,expected", [("long",103.,96.,104.),("short",97.,104.,96.)])
+def test_one_r_uses_fill_and_poc_gate_keeps_exact_boundary(side, poc, stop, expected):
+    model = episode_model(target_mode="1r", max_poc_distance=.03)
+    key = model.submodels[0]
+    signal = dict(setup_id="fixture", direction=side, target=poc, stop=stop)
+    model.pending[key] = dict(signal, target=poc+(.01 if side=="long" else -.01))
+    assert model.accept_fill(key, price=100., timestamp_ms=1) is None
+    model.pending[key] = signal
+    position = model.accept_fill(key, price=100., timestamp_ms=2)
+    assert position["target"] == expected and position["stop"] == stop
+
+
+@pytest.mark.parametrize("between,expected", [(96., True), (100., False), (89., False)])
+def test_daily_reentry_across_hour_keeps_frozen_levels_and_next_print(tmp_path, between, expected):
+    model = episode_model(daily_entry_profile="2x", entry_mode="reentry")
+    schedule_daily(model, tmp_path, [HOUR-2, HOUR-2, HOUR-1, HOUR-1, HOUR, HOUR+1],
+                   [95., 94., 96., between, 97., 98.])
+    if not expected:
+        assert not model.signals
+    else:
+        signal = model.signals[HOUR]
+        assert signal["decision_timestamp_ms"] == HOUR-1
+        assert signal["target"] == 100. and signal["stop"] == 89.91

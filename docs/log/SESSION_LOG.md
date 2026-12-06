@@ -410,3 +410,16 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - ID continuity also passed across the two catalog segments. Jan-Jun 2025 first IDs/timestamps match the previously verified official USD-M daily source boundaries.
 - October 2026 now has 11,175,949 rows; all 328,831 Oct-28 missing trades are present in the active sequence. November has 16,521,104 rows and no ID gap.
 - No month requires repair based on these checks. Full upstream row-by-row certification and a strategy rerun were not performed. Existing failed research attempts remain historical evidence.
+
+
+### 2026-12-06 WIB - Codex - model-dev/UI - rolling profile target and setup-anchored quota - berjalan
+
+- Approved scope: rolling-profile Observe strategy and GUI, 1R target, 1x/2x/4x/Unlimited per 24h from first valid setup, max POC distance Off/3%/5%. Local and GitHub main 373dace matched before edits.
+- Strategy, catalogue and shared GUI route wired; 19 strategy tests pass including a synthetic 1R next-print exit. GUI/artifact parity and adjacent tests are in progress. No market replay.
+
+### 2026-12-06 WIB - Codex - model-dev/UI - rolling profile target and setup-anchored quota - selesai
+
+- User approved rolling profile strategy and GUI: POC/1R target, 1x/2x/4x/Unlimited per 24h from valid touch, max POC distance Off/3%/5%. Local and GitHub main 373dace matched at start.
+- Quota counts fills and 4x halts after two consecutive net losses closed in the entry window. Diagnostic horizon is independent. Reentry and caps use frozen POC/VA, TP 1R uses actual fill and frozen stop. Historical configuration support retained.
+- Verification: 50 targeted tests passed across strategy, GUI, results and shared dispatch, including actual synthetic 1R next-print exit, quota/reset/net-streak, cap equality, both directions, cross-hour confirmation, GUI/CLI and monthly/archive parity, and a 16-case synthetic GUI sweep. Local Streamlit API confirmed 4x + 1R + >5% selection, then the temporary server was stopped.
+- No market replay or production change. Next: compare POC/1R at the same quota and use the requested distance alternatives on development data.

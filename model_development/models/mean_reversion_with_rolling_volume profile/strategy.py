@@ -2,7 +2,7 @@
 
 from collections import deque
 from dataclasses import dataclass, field, replace
-from math import isfinite
+from math import isclose, isfinite
 
 import numpy as np
 import pandas as pd
@@ -13,7 +13,9 @@ from utils.closed_candle_context import CandleContext, timeframe_ms
 
 
 HOUR = timeframe_ms("1h")
+DAY = 24 * HOUR
 LANE = "rolling_volume_profile"
+DAILY_ENTRY_LIMITS = {"1x": 1, "2x": 2, "4x": 4, "unlimited": None}
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,9 @@ class Config:
     entry_mode: str = "touch"
     confirmation_hours: int = 1
     horizon_hours: int = 24
+    daily_entry_profile: str | None = None
+    target_mode: str = "poc"
+    max_poc_distance: float | None = None
     base_timeframe: str = field(default="1m", init=False)
     calculation_timeframe: str = field(default="1h", init=False)
     evaluation_timeframe: str = field(default="trade", init=False)
@@ -40,10 +45,17 @@ class Config:
             raise ValueError("Invalid episode policy or entry mode")
         if any(type(n) is not int or n < 1 for n in (self.recent_bars, self.confirmation_hours, self.horizon_hours)):
             raise ValueError("Observation windows must be positive integer hours")
-        if self.episode_policy == "episodes" and (self.recent_bars >= self.lookback_bars
+        if self.daily_entry_profile is not None and self.daily_entry_profile not in DAILY_ENTRY_LIMITS:
+            raise ValueError("Daily trade limit must be 1x, 2x, 4x or unlimited")
+        if self.target_mode not in ("poc", "1r"):
+            raise ValueError("Target mode must be poc or 1r")
+        if self.max_poc_distance is not None and (type(self.max_poc_distance) not in (int, float)
+                                                  or not 0 <= self.max_poc_distance < 1):
+            raise ValueError("Maximum POC distance must be zero (off) or a fraction below one")
+        if (self.episode_policy == "episodes" or self.daily_entry_profile is not None) and (self.recent_bars >= self.lookback_bars
                                                   or self.confirmation_hours > self.horizon_hours):
             raise ValueError("Recent profile must be shorter and confirmation cannot exceed horizon")
-        if self.episode_policy == "legacy" and self.entry_mode != "touch":
+        if self.daily_entry_profile is None and self.episode_policy == "legacy" and self.entry_mode != "touch":
             raise ValueError("Reentry requires episode observation")
         if (type(self.value_area_fraction) not in (int, float)
                 or type(self.stop_buffer_fraction) not in (int, float)
@@ -64,6 +76,10 @@ class RollingVolumeProfile:
         self.signals = {}
         self.episode = None
         self.observation_diagnostics = {"episodes": []}
+        self.episodes_by_id = {}
+        self.daily_windows = {}
+        self.daily_start = None
+        self.open_trade_window = None
 
     def evaluate(self, *args, **kwargs):
         raise ValueError("Rolling Volume Profile requires cached raw-print Observe --batch")
@@ -98,6 +114,12 @@ class RollingVolumeProfile:
         self.signals.clear()
         self.episode = None
         self.observation_diagnostics = {"episodes": []}
+        self.episodes_by_id.clear()
+        self.daily_windows.clear()
+        self.daily_start = self.open_trade_window = None
+        daily = self.config.daily_entry_profile is not None
+        if daily:
+            self.observation_diagnostics["trade_windows"] = []
         group, _ = prints.first(warmup)
         group_loaded = None
 
@@ -131,7 +153,7 @@ class RollingVolumeProfile:
                     "price": np.concatenate([hour[0] for hour in prices_by_hour]),
                     "qty": np.concatenate([hour[1] for hour in prices_by_hour]),
                 }), n_bins=self.config.profile_bins, value_area_pct=self.config.value_area_fraction)
-                if self.config.episode_policy == "episodes":
+                if self.config.episode_policy == "episodes" or daily:
                     recent = list(prices_by_hour)[-self.config.recent_bars:]
                     recent_prices = np.concatenate([hour[0] for hour in recent])
                     recent_qty = np.concatenate([hour[1] for hour in recent])
@@ -141,13 +163,16 @@ class RollingVolumeProfile:
                                        previous_price, ticks, prices, ids)
                 else:
                     self._schedule_crossings(bar.timestamp_ms, profile, previous_price, ticks, prices, ids)
+                if daily:
+                    self._schedule_daily_crossings(bar.timestamp_ms, profile, previous_price,
+                                                   ticks, prices, ids, prints, as_of_ms)
             levels, inverse = np.unique(prices, return_inverse=True)
             prices_by_hour.append((levels, np.bincount(inverse, weights=qty)))
             previous_price = float(prices[-1])
             previous_id = int(ids[-1])
         if self.episode is not None:
             self._finish_episode(as_of_ms)
-        return [(eligible, eligible) for eligible in self.signals]
+        return [(eligible, eligible) for eligible in sorted(self.signals)]
 
     def _finish_episode(self, observed_end):
         episode = self.episode
@@ -163,6 +188,7 @@ class RollingVolumeProfile:
         else:
             episode["first_outcome"] = "neither" if episode["complete_horizon"] else "censored"
         self.observation_diagnostics["episodes"].append(episode)
+        self.episodes_by_id[episode["setup_id"]] = episode
         self.episode = None
 
     def _observe_hour(self, opening, profile, recent, recent_prices, recent_qty,
@@ -251,6 +277,11 @@ class RollingVolumeProfile:
             episode["entry_status"] = "invalid_fill"
             return
         eligible = fill_time
+        if self.config.daily_entry_profile is not None:
+            # Diagnostic events retain their hypothetical fill; the daily scheduler owns actual entries.
+            episode.update(signal_scheduled=True, entry_status="candidate", entry_price=fill_price,
+                           entry_timestamp_ms=fill_time)
+            return
         if eligible in self.signals:
             episode["entry_status"] = "timestamp_collision"
             return
@@ -276,6 +307,12 @@ class RollingVolumeProfile:
                 episode[field] = int(ticks[matches[0]])
 
     def _schedule_crossings(self, opening, profile, previous_price, ticks, prices, ids):
+        for _, signal in self._crossing_signals(opening, profile, previous_price, ticks, prices, ids):
+            eligible = signal["entry_eligible_timestamp_ms"]
+            if eligible < signal["expires_at_ms"]:
+                self.signals.setdefault(eligible, signal)
+
+    def _crossing_signals(self, opening, profile, previous_price, ticks, prices, ids):
         val, target, vah = (profile[name] for name in ("val", "poc_price", "vah"))
         if not val < target < vah:
             return
@@ -285,19 +322,67 @@ class RollingVolumeProfile:
             decision = int(ticks[index])
             eligible = decision + 1
             expires = opening + HOUR
-            if eligible >= expires or eligible in self.signals:
-                continue
             long = prices[index] <= val
             buffer = self.config.stop_buffer_fraction
             stop = profile["session_low"] * (1 - buffer) if long else profile["session_high"] * (1 + buffer)
             lower, upper = (stop, target) if long else (target, stop)
             if not lower < prices[index] < upper:
                 continue
-            self.signals[eligible] = dict(setup_id=f"rolling-vp:{int(ids[index])}",
+            yield index, dict(setup_id=f"rolling-vp:{int(ids[index])}",
                 direction="long" if long else "short", feature_as_of_ms=opening,
                 feature_available_at_ms=opening, decision_timestamp_ms=decision,
                 entry_eligible_timestamp_ms=eligible, expires_at_ms=expires,
                 target=target, stop=stop)
+
+    def _schedule_daily_crossings(self, opening, profile, previous_price, ticks, prices, ids, reader, end):
+        for index, signal in self._crossing_signals(opening, profile, previous_price, ticks, prices, ids):
+            touch = signal["decision_timestamp_ms"]
+            if self.daily_start is None or touch >= self.daily_start + DAY:
+                self.daily_start = touch
+                window = dict(start_ms=touch, end_exclusive_ms=touch + DAY, filled=0, net_loss_streak=0,
+                              loss_streak_halt=False, blocked_by_limit=0, blocked_by_poc_distance=0)
+                self.daily_windows[touch] = window
+                self.observation_diagnostics["trade_windows"].append(window)
+            deadline = min(end, self.daily_start + DAY)
+            if self.config.entry_mode == "reentry":
+                deadline = min(deadline, touch + self.config.confirmation_hours * HOUR)
+                boundary = profile["val"] if signal["direction"] == "long" else profile["vah"]
+                confirmed = self._reentry_time(reader, signal, int(ids[index]), boundary, deadline)
+                if confirmed is None:
+                    continue
+                signal.update(decision_timestamp_ms=confirmed, entry_eligible_timestamp_ms=confirmed + 1)
+            eligible = signal["entry_eligible_timestamp_ms"]
+            if eligible >= deadline:
+                continue
+            fill = reader.first(eligible)
+            if fill[0] < len(reader.groups) and (fill_ms := reader.tick(fill)["timestamp_ms"]) < deadline:
+                signal.update(expires_at_ms=deadline, daily_start_ms=self.daily_start)
+                self.signals.setdefault(fill_ms, signal)
+
+    @staticmethod
+    def _reentry_time(reader, signal, touch_id, boundary, deadline):
+        touch = signal["decision_timestamp_ms"]
+        if touch + 1 >= deadline:
+            return None
+        valid_start = reader.first(touch + 1)
+        ref = reader.first(touch)
+        while reader.tick(ref)["agg_trade_id"] < touch_id:
+            ref = reader.next(ref)
+        sign = 1 if signal["direction"] == "long" else -1
+        stop, poc = signal["stop"], signal["target"]
+        if reader.crossing(reader.next(ref), valid_start, stop, poc, sign) is not None:
+            return None
+        inside = np.nextafter(boundary, np.inf if sign == 1 else -np.inf)
+        hit = reader.crossing(valid_start, reader.first(deadline), stop, inside, sign)
+        if hit is None:
+            return None
+        tick = reader.tick(hit)
+        price, confirmed = tick["price"], tick["timestamp_ms"]
+        if sign * (price - stop) <= 0 or sign * (poc - price) <= 0:
+            return None
+        if reader.crossing(reader.next(hit), reader.first(confirmed + 1), stop, poc, sign) is not None:
+            return None
+        return confirmed
 
     def evaluate_prepared(self, opening_ms, *, decision_timestamp_ms):
         signal = self.signals[opening_ms]
@@ -317,16 +402,43 @@ class RollingVolumeProfile:
         if (not isfinite(price) or price <= 0 or sign * (price - signal["stop"]) <= 0
                 or sign * (signal["target"] - price) <= 0):
             return None
-        position = dict(signal, entry_timestamp_ms=timestamp_ms)
+        window = self.daily_windows.get(signal.get("daily_start_ms"))
+        if window is not None:
+            limit = DAILY_ENTRY_LIMITS[self.config.daily_entry_profile]
+            if window["loss_streak_halt"] or (limit is not None and window["filled"] >= limit):
+                window["blocked_by_limit"] += 1
+                self._entry_status(signal, "daily_limit_blocked")
+                return None
+        cap = self.config.max_poc_distance
+        distance = abs(signal["target"] - price) / price
+        if cap and distance > cap and not isclose(distance, cap, rel_tol=1e-12):
+            if window is not None:
+                window["blocked_by_poc_distance"] += 1
+            self._entry_status(signal, "poc_distance_blocked")
+            return None
+        target = price + sign * abs(price - signal["stop"]) if self.config.target_mode == "1r" else signal["target"]
+        if not isfinite(target) or target <= 0:
+            return None
+        if window is not None:
+            window["filled"] += 1
+            self.open_trade_window = window
+        position = dict(signal, entry_timestamp_ms=timestamp_ms, target=target)
         self.positions[key] = position
         self._entry_status(signal, "filled")
         return position
 
     def _entry_status(self, signal, status):
-        for episode in self.observation_diagnostics["episodes"]:
-            if episode["setup_id"] == signal["setup_id"]:
-                episode["entry_status"] = status
-                break
+        episode = self.episodes_by_id.get(signal["setup_id"])
+        if episode is not None:
+            episode["entry_status"] = status
+
+    def record_trade_outcome(self, key, *, timestamp_ms, net_pnl):
+        window = self.open_trade_window
+        self.open_trade_window = None
+        if (self.config.daily_entry_profile == "4x" and window is not None
+                and timestamp_ms < window["end_exclusive_ms"]):
+            window["net_loss_streak"] = window["net_loss_streak"] + 1 if net_pnl < 0 else 0
+            window["loss_streak_halt"] = window["net_loss_streak"] >= 2
 
     def record_exit(self, key, *, price, timestamp_ms, reason):
         del self.positions[key]

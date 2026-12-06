@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -93,22 +93,70 @@
       ]
     },
     {
-      "id": "episode_policy",
-      "runner_key": "episode_policy",
-      "gui_title": "Penghitungan setup",
-      "default": "episodes",
+      "id": "daily_entry_profile",
+      "runner_key": "daily_entry_profile",
+      "gui_title": "Batas trade harian",
+      "default": "1x",
       "supported": true,
       "alternatives": [
         {
-          "value": "legacy",
-          "label": "Setiap transisi (baseline lama)"
+          "value": "1x",
+          "label": "1×"
         },
         {
-          "value": "episodes",
-          "label": "Satu episode per horizon"
+          "value": "2x",
+          "label": "2×"
+        },
+        {
+          "value": "4x",
+          "label": "4×"
+        },
+        {
+          "value": "unlimited",
+          "label": "Unlimited"
         }
       ],
-      "help": "Episode dimulai dari dalam VA panjang ke VAL/VAH. Sentuhan berulang dalam horizon yang sama digabung."
+      "help": "Setiap jendela 24 jam dimulai dari setup valid pertama dan menghitung entry yang terisi. Mode 4× berhenti menerima entry setelah dua rugi net berturut-turut dalam jendela tersebut."
+    },
+    {
+      "id": "target_mode",
+      "runner_key": "target_mode",
+      "gui_title": "Target profit",
+      "default": "poc",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "poc",
+          "label": "POC"
+        },
+        {
+          "value": "1r",
+          "label": "1:1 (1R)"
+        }
+      ],
+      "help": "POC memakai level beku. 1:1 menetapkan jarak TP sama dengan jarak harga fill ke stop awal. Rasio ini sebelum biaya dan perbedaan harga fill exit."
+    },
+    {
+      "id": "max_poc_distance",
+      "runner_key": "max_poc_distance",
+      "gui_title": "Maksimum jarak POC ke entry",
+      "default": 0.0,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": 0.0,
+          "label": "Off"
+        },
+        {
+          "value": 0.03,
+          "label": "Tolak >3%"
+        },
+        {
+          "value": 0.05,
+          "label": "Tolak >5%"
+        }
+      ],
+      "help": "Jarak absolut POC beku dari harga calon fill, dibagi harga calon fill. Menolak entry ketika melewati ambang; berlaku juga untuk target 1:1."
     },
     {
       "id": "recent_bars",
@@ -189,7 +237,9 @@
       "profile_bins",
       "value_area_fraction",
       "stop_buffer_fraction",
-      "episode_policy",
+      "daily_entry_profile",
+      "target_mode",
+      "max_poc_distance",
       "recent_bars",
       "entry_mode",
       "confirmation_hours",
@@ -197,6 +247,7 @@
     ],
     "pending": [],
     "last_sync": "2026-12-06",
-    "verification": "Synthetic dual-profile episode outcomes, next-print causality and legacy parity; AppTest preview/dispatch/CLI/history/detail; monthly catalog Observe with cross-month warm-up and trade-field parity against archive; localhost Streamlit agent API controls."
-  }
+    "verification": "Covered by the rolling strategy, GUI/CLI and catalog/Parquet synthetic regression tests."
+  },
+  "iteration": "ITER-003"
 }

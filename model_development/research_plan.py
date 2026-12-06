@@ -354,20 +354,16 @@ def rolling_profile_cases(choices, *, observe=True):
         allowed = [option["value"] for option in field["alternatives"]]
         if any(value not in allowed for value in choices[field["id"]]):
             raise ValueError(f"Alternatif tidak terdaftar: {field['gui_title']}")
-    cases = [dict(zip([field["runner_key"] for field in fields], values))
-             for values in product(*(choices[field["id"]] for field in fields))]
     model = Path(__file__).resolve().parent / "models" / ROLLING_PROFILE / "strategy.py"
-    supported, reasons = [], {}
-    for case in cases:
-        if case["episode_policy"] == "legacy":
-            if case["entry_mode"] != "touch":
-                reason = "Entry kembali masuk VA memerlukan penghitungan episode."
-                reasons[reason] = reasons.get(reason, 0) + 1
-                continue
-            case.update(recent_bars=24, confirmation_hours=1, horizon_hours=24)
-        elif case["entry_mode"] == "touch":
+    config_type = type(load_model(model, {}).config)
+    cases = {}
+    keys = [field["runner_key"] for field in fields]
+    for values in product(*(choices[field["id"]] for field in fields)):
+        case = dict(zip(keys, values))
+        if case["entry_mode"] == "touch":
             case["confirmation_hours"] = 1
-        load_model(model, case)
-        if case not in supported:
-            supported.append(case)
-    return supported, sum(reasons.values()), reasons
+        key = tuple(case.values())
+        if key not in cases:
+            config_type(**case)
+            cases[key] = case
+    return list(cases.values()), 0, {}
