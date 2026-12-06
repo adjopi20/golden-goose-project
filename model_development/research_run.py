@@ -98,7 +98,7 @@ def pilot_window(settings, cases, info):
     end = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
     hour = 3_600_000
     if settings.get("strategy") == ROLLING_PROFILE:
-        return [start - max(case["lookback_bars"] for case in cases) * hour, end]
+        return [start - max(case["lookback_bars"] * (900_000 if case.get("calculation_timeframe", "1h") == "15m" else hour) for case in cases), end]
     lower = start - burst_warmup_hours(start, cases) * hour
     for case in cases:
         if case.get("slope_filter") == "ema200":
@@ -202,12 +202,12 @@ def validate_launch(settings, cases, info):
             raise ValueError("Backtest belum tersedia untuk strategi ini.")
         if settings["id_policy"] != "error":
             raise ValueError("Rolling Volume Profile memerlukan ID kontinu tanpa segmentasi.")
-        longest = max(case["lookback_bars"] for case in cases)
-        warmup = start_ms - longest * 3_600_000
+        longest = max(cases, key=lambda case: case["lookback_bars"] * (900_000 if case.get("calculation_timeframe", "1h") == "15m" else 3_600_000))
+        warmup = start_ms - longest["lookback_bars"] * (900_000 if longest.get("calculation_timeframe", "1h") == "15m" else 3_600_000)
         if info["first"] > warmup or info["last"] < end_ms:
-            raise ValueError(f"Dataset harus mencakup warm-up {longest} bar 1H sebelum mulai "
+            raise ValueError(f"Dataset harus mencakup warm-up {longest['lookback_bars']} bar {longest.get('calculation_timeframe', '1h').upper()} sebelum mulai "
                              "dan seluruh periode UTC sampai akhir eksklusif.")
-        model = load_model(ROLLING_MODEL, max(cases, key=lambda case: case["lookback_bars"]))
+        model = load_model(ROLLING_MODEL, longest)
         for case in cases:
             type(model.config)(**case)
         model.prepare_observation_window(first, last + timedelta(days=1), info["first"], info["last"])

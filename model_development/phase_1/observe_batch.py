@@ -255,6 +255,13 @@ class Lane:
 
     def decision(self,opening_ms,end_ms):
         ref=self.reader.first(end_ms)
+        resolve = getattr(self.model, "prepared_print_id", None)
+        print_id = resolve(opening_ms) if resolve is not None else None
+        if print_id is not None:
+            while ref[0] < len(self.reader.groups) and self.reader.tick(ref)["agg_trade_id"] < print_id:
+                ref = self.reader.next(ref)
+            if ref[0] >= len(self.reader.groups) or self.reader.tick(ref)["agg_trade_id"] != print_id:
+                raise ValueError("Prepared entry aggTrade is missing")
         tick=self.reader.tick(ref)
         self.advance(ref)
         self.model.evaluate_prepared(opening_ms,decision_timestamp_ms=tick['timestamp_ms'])

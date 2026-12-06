@@ -47,6 +47,17 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Mekanisme Extreme dan interval bar (ITER-005)
+
+- `entry_mode=extreme` menguji low/high seluruh profil dari N bar selesai. Interval `calculation_timeframe` adalah `1h` atau `15m`; profil diperbarui setiap bar. N=24 berarti 24 jam pada 1H dan 6 jam pada 15m. Warm-up dan pin snapshot memakai durasi terpanjang dari seluruh kombinasi.
+- Satu kandidat per instrumen/config. Sentuhan low memulai long, high memulai short. Catat minimum/maksimum sejak print pemicu. Pengujian ulang sisi yang sama memperbarui ekstrem tanpa mengubah bar pemicu. Pengujian sisi lawan mengganti kandidat. Kandidat kedaluwarsa tepat saat bar pemicu keluar dari jendela N bar, sebelum sinyal/fill baru di batas itu.
+- Jalur pertama: close bar pemicu berada di VA profil yang berlaku selama bar tersebut. Long `VAL <= close < VAH`; short `VAL < close <= VAH`. Fill memakai print pertama bar berikutnya dan profil yang sudah diperbarui.
+- Jalur kedua: pada bar sesudah pemicu, long melintas dari bawah VAL ke dalam VA, short dari atas VAH ke dalam VA. Kedua harga dibandingkan dengan batas profil terbaru yang sama, sehingga perpindahan batas saja tidak mengonfirmasi. Fill memakai aggTrade berikutnya menurut ID, termasuk timestamp yang sama. Konfirmasi pada print terakhir bar memakai print pertama bar berikutnya dan profil terbaru.
+- `target_mode=poc` memilih POC; `opposite_va` memilih VAH long/VAL short. Untuk Extreme sumbernya profil yang berlaku saat fill. Mekanisme touch/reentry tetap memakai profil setup. Default GUI Extreme adalah opposite_va, mekanisme lama poc. TP/SL tetap setelah entry. Fill yang sudah melewati target atau kembali ke ekstrem percobaan dilewati.
+- `stop_mode=attempt_extreme` memakai minimum long/maksimum short sejak print pemicu hingga sebelum fill, tanpa buffer. Hanya tersedia untuk Extreme. `reward_risk` memakai jarak fill ke TP dibagi rasio `1`, `1.5`, `2/3`; rasio sebelum fee dan slippage. Stop `profile` hanya untuk mekanisme lama. Target 1R historis tetap terbaca pada konfigurasi historis.
+- Enam tab GUI tetap. Setup dimulai dengan Mekanisme Harga, Interval bar, lalu Jendela rolling (24/100/200). Take profit dan Stop loss di Risk management. Pilihan bisa disweep secara independen pada kombinasi sah. Saat hanya Extreme, profil diagnostik pendek, batas konfirmasi lama, horizon diagnosis dan filter jarak POC disembunyikan dan tidak menambah job. Mekanisme campuran menampilkan kontrol terkait dan melaporkan kombinasi tidak sah di preview.
+- Kuota 24 jam, net-loss streak dan maksimum satu posisi mengikuti mekanisme keluarga yang ada. Jendela kuota dimulai saat pemicu ekstrem pertama, fill yang melampaui akhir jendela dilewati. Kandidat yang diblokir posisi dikonsumsi. Posisi terbuka pada akhir data dicatat sebagai tidak selesai, tanpa time exit.
+
 ## Checkpoint yang dipilih pengguna
 
 ### CHECKPOINT-001 — 2026-12-06 — BTCUSDC POC / Reward:Risk 1.5:1
@@ -89,6 +100,13 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-005 — 2026-12-06
+
+- Parent ITER-004, CHECKPOINT-001 tetap pembanding beku.
+- Hipotesis: penolakan ekstrem profil rolling dan kembalinya harga ke VA memberi peluang pantulan menuju POC atau batas VA seberang. Interval dan panjang profil dapat disweep bersama metode stop.
+- Implementasi: Extreme dua jalur, TP independen, stop ekstrem percobaan, interval 1H/15m dan conditional sweep. Identitas print opsional pada runner bersama menjaga urutan fill dalam milidetik yang sama.
+- Verifikasi: fixture sintetis dan GUI; belum ada hasil market-data atau seleksi checkpoint baru. Bukti pantulan yang jarang mencapai target atau membutuhkan berhari-hari akan melemahkan tujuan pantulan pendek.
 
 ### ITER-004 — 2026-12-06
 

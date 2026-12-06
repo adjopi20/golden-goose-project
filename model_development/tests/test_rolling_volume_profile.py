@@ -15,6 +15,117 @@ MODEL = Path(__file__).resolve().parents[1] / "models" / "mean_reversion_with_ro
 HOUR = 3_600_000
 
 
+def extreme_model(**settings):
+    from model_development.phase_1.observe import load_model
+    return load_model(MODEL / "strategy.py", dict(entry_mode="extreme", lookback_bars=24,
+        stop_mode="attempt_extreme", target_mode="opposite_va", **settings))
+
+
+def extreme_bar(model, opening, prices, *, previous=100., profile=None, stamps=None, first_id=1):
+    profile = profile or dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.)
+    stamps = np.array(stamps if stamps is not None else np.arange(len(prices))+opening)
+    model._schedule_extreme(opening, profile, previous, stamps, np.array(prices),
+                            np.arange(first_id, first_id+len(prices)))
+
+
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_extreme_close_route_uses_entry_profile_and_attempt_extreme(direction):
+    model = extreme_model()
+    prices = [89., 88., 96.] if direction == "long" else [111., 112., 104.]
+    extreme_bar(model, 0, prices)
+    assert not model.signals
+    updated = dict(val=94., vah=106., poc_price=101., session_low=88., session_high=112.)
+    extreme_bar(model, HOUR, [97., 98.] if direction == "long" else [103., 102.],
+                previous=prices[-1], profile=updated, first_id=4)
+    signal = model.signals[(HOUR, 4)]
+    assert signal["target"] == (106. if direction == "long" else 94.)
+    assert signal["stop"] == (88. if direction == "long" else 112.)
+    assert signal["feature_as_of_ms"] == HOUR
+
+
+def test_extreme_later_route_next_id_same_millisecond_and_moving_boundary():
+    model = extreme_model()
+    extreme_bar(model, 0, [89., 92.])
+    # Moving VAL below stationary price cannot confirm a crossing.
+    updated = dict(val=91., vah=105., poc_price=100., session_low=89., session_high=110.)
+    extreme_bar(model, HOUR, [92., 93.], previous=92., profile=updated, first_id=3)
+    assert not model.signals
+    extreme_bar(model, 2*HOUR, [90., 92., 93.], previous=93., profile=updated,
+                stamps=[2*HOUR, 2*HOUR+1, 2*HOUR+1], first_id=5)
+    signal = model.signals[(2*HOUR+1, 7)]
+    assert signal["decision_timestamp_ms"] == 2*HOUR+1
+    assert signal["entry_agg_trade_id"] == 7
+    assert signal["stop"] == 89.
+
+
+def test_extreme_expiry_follows_trigger_bar_without_refresh_on_repeat():
+    model = extreme_model(calculation_timeframe="15m")
+    extreme_bar(model, 0, [89., 92.])
+    expiry = model.extreme_candidate["expires_at_ms"]
+    assert expiry == 25*900000
+    extreme_bar(model, 900000, [88., 92.], first_id=3)
+    assert model.extreme_candidate["expires_at_ms"] == expiry
+    extreme_bar(model, expiry, [96., 97.], previous=92., first_id=5)
+    assert not model.signals and model.extreme_candidate is None
+
+
+def test_extreme_opposite_test_replaces_candidate_and_poc_can_be_rejected():
+    model = extreme_model()
+    extreme_bar(model, 0, [89., 111., 104.])
+    assert model.extreme_candidate["direction"] == "short"
+    assert model.extreme_candidate["low"] == 104.
+    extreme_bar(model, HOUR, [103.], previous=104., first_id=4)
+    key = (HOUR, 4)
+    model.evaluate_prepared(key, decision_timestamp_ms=HOUR)
+    assert model.accept_fill("rolling_volume_profile", price=103., timestamp_ms=HOUR)["target"] == 95.
+    from dataclasses import replace
+    model = extreme_model()
+    model.config = replace(model.config, target_mode="poc", stop_mode="reward_risk", reward_risk=1.5)
+    extreme_bar(model, 0, [89., 96.])
+    extreme_bar(model, HOUR, [101.], previous=96., first_id=3)
+    model.evaluate_prepared((HOUR, 3), decision_timestamp_ms=HOUR)
+    assert model.accept_fill("rolling_volume_profile", price=101., timestamp_ms=HOUR) is None
+
+
+@pytest.mark.parametrize("interval", ["1h", "15m"])
+def test_extreme_raw_runner_fills_exact_next_trade(interval, tmp_path, monkeypatch):
+    from indicator import volume_profile
+    duration = HOUR if interval == "1h" else HOUR//4
+    start = pd.Timestamp("2025-01-10T00:00:00Z")
+    boundary = int(start.timestamp()*1000)
+    rows = []
+    for offset in range(-24, 0):
+        rows.extend([(boundary+offset*duration, 90., 1.),
+                     (boundary+offset*duration+1, 110., 1.)])
+    rows.extend([(boundary, 89., 1.), (boundary+1, 92., 1.),
+                 (boundary+duration, 92., 1.), (boundary+duration+1, 96., 1.),
+                 (boundary+duration+1, 97., 1.), (boundary+duration+2, 106., 1.),
+                 (boundary+duration+3, 107., 1.), (boundary+2*duration, 100., 1.)])
+    raw = pd.DataFrame(rows, columns=["timestamp", "price", "qty"])
+    raw["agg_trade_id"] = range(1, len(raw)+1)
+    source = tmp_path/"TESTUSDT-aggTrades-synthetic.parquet"
+    raw.to_parquet(source, index=False, row_group_size=7)
+    monkeypatch.setattr(volume_profile, "build_basic_volume_profile", lambda *a, **kw:
+        dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.))
+    grid = tmp_path/"grid.json"
+    grid.write_text(json.dumps([dict(entry_mode="extreme", lookback_bars=24,
+        calculation_timeframe=interval, target_mode="opposite_va", stop_mode="reward_risk",
+        reward_risk=1.5, daily_entry_profile="unlimited")]))
+    output = tmp_path/"runs"/"extreme"
+    main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
+          "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
+          "--start", start.isoformat(), "--end", (start+pd.Timedelta(milliseconds=2*duration)).isoformat(),
+          "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-005",
+          "--inspection-status", "development", "--output", str(output)])
+    ledger = pd.read_parquet(output/"trades.parquet")
+    trade, = ledger[ledger.record_type == "closed_trade"].to_dict("records")
+    assert trade["entry_price"] == 97.
+    assert trade["entry_agg_trade_id"] == 53
+    assert trade["target"] == 105.
+    assert trade["stop"] == pytest.approx(97.-8./1.5)
+    assert trade["exit_price"] == 107.
+
+
 def test_rolling_profile_observe_uses_closed_hours_and_next_millisecond(tmp_path):
     start = pd.Timestamp("2025-01-10T00:00:00Z")
     boundary = int(start.timestamp() * 1000)

@@ -464,3 +464,18 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Final gate: 70 tests and 6 subtests passed across test_research_storage, test_research_rolling_gui, test_phase2_batch and test_research_run. Includes 18-job WinError32 injection and real Windows held handles through completion, pre-publication retry, lost ACK, conflicting receipts/payloads, dropped final columns, and primary/status-failure traceback tests.
 - Cleanup may leave locked committed staging files with logged paths; retry only tracked safe staging under the writer lock. Original duplicate guard and writer ownership remain. No dependencies, strategy/data-quality changes, market replay, historical recovery or deployment.
 - Next: use the patch for a new attempt; historical run recovery requires separately authorized source/config/code/ledger verification.
+
+
+### 2026-12-06 WIB - Codex - model-dev/UI - Extreme rolling profile - berjalan
+
+- Scope approved: extend existing strategy and six-tab GUI with Extreme mechanism, 1H/15m interval, 24/100/200 windows, independent POC/opposite-VA TP and attempt-extreme stop. Local/GitHub main matched 668e16b. Earlier user log edits and untracked skills preserved.
+- Implemented catalogue-driven controls and conditional sweep, interval-aware snapshot warm-up and optional exact aggTrade identity in shared Observe. Synthetic strategy checks and localhost Streamlit agent API confirmed both entry routes and Extreme defaults.
+- Final synthetic regression suite is running across rolling strategy/GUI, Observe batch/resume and GUI dispatch. No market-data study or historical run recovery. Next: record final results and publish verified source.
+
+### 2026-12-06 WIB - Codex - model-dev/UI - Extreme rolling profile - selesai
+
+- Implemented ITER-005 in the maintained strategy/catalogue/GUI. Setup now starts with Mekanisme Harga, Interval bar (1H/15m), and Jendela rolling (24/100/200). Extreme contains both close/reentry routes with rolling profiles and trigger-bar expiry; TP POC/opposite VA is independent of attempt-extreme/Reward:Risk stops. TP/SL freeze at fill.
+- Conditional sweep removes inactive Extreme diagnostics/filter choices, preserves legacy selections, and reports invalid combinations. Warm-up/snapshot windows use the longest duration across mixed intervals. Shared Observe optionally resolves a prepared aggTrade ID so same-millisecond entry fills use exact source order.
+- Verification: 76 tests and 4 subtests passed across rolling model/GUI, Observe batch/resume and research dispatch. Fixtures exercise both directions/routes, updated entry profiles, moving-boundary false crossings, expiry, opposing tests, POC already crossed, same-millisecond fills, 1H/15m raw replay, independent TP/SL sweep and 80-job legacy GUI replay. Localhost Streamlit agent API confirmed ready status, controls/defaults and hidden inactive setup controls; temporary server stopped. git diff --check passed. No installed ty/mypy checker available.
+- Limits: synthetic verification only; no market-data study, backtest enablement, deployment or historical receipt changes. CHECKPOINT-001 remains the selected historical comparison. Existing user log edits and untracked local skills remain outside this source commit.
+- Next: choose Extreme / 24 / 1H and desired TP/SL in Observe for a separately requested development study.

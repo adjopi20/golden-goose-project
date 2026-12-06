@@ -9,12 +9,58 @@
   ],
   "fields": [
     {
+      "id": "entry_mode",
+      "runner_key": "entry_mode",
+      "gui_title": "Mekanisme Harga",
+      "default": "touch",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "touch",
+          "label": "Langsung setelah sentuhan"
+        },
+        {
+          "value": "reentry",
+          "label": "Setelah kembali masuk VA"
+        },
+        {
+          "value": "extreme",
+          "label": "Mean Revert from Extreme"
+        }
+      ],
+      "help": "Extreme menguji ekstrem profil lalu kembali ke VA melalui close candle pemicu atau crossing pada bar berikutnya. Profil tetap rolling.",
+      "tab": "Setup"
+    },
+    {
+      "id": "calculation_timeframe",
+      "runner_key": "calculation_timeframe",
+      "gui_title": "Interval bar",
+      "default": "1h",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "1h",
+          "label": "1H"
+        },
+        {
+          "value": "15m",
+          "label": "15m"
+        }
+      ],
+      "help": "Durasi profil = jendela rolling × interval. Profil diperbarui setiap bar selesai.",
+      "tab": "Setup"
+    },
+    {
       "id": "lookback_bars",
       "runner_key": "lookback_bars",
-      "gui_title": "Jendela rolling (bar 1H)",
+      "gui_title": "Jendela rolling",
       "default": 200,
       "supported": true,
       "alternatives": [
+        {
+          "value": 24,
+          "label": "24"
+        },
         {
           "value": 100,
           "label": "100"
@@ -22,10 +68,6 @@
         {
           "value": 200,
           "label": "200"
-        },
-        {
-          "value": 300,
-          "label": "300"
         }
       ],
       "tab": "Setup"
@@ -75,6 +117,25 @@
       "tab": "Setup"
     },
     {
+      "id": "target_mode",
+      "runner_key": "target_mode",
+      "gui_title": "Take profit",
+      "default": "poc",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "poc",
+          "label": "POC"
+        },
+        {
+          "value": "opposite_va",
+          "label": "Batas seberang Value Area"
+        }
+      ],
+      "help": "Extreme memakai profil saat fill. Target dan stop tetap setelah entry.",
+      "tab": "Risk management"
+    },
+    {
       "id": "stop_mode",
       "runner_key": "stop_mode",
       "gui_title": "Stop loss",
@@ -88,9 +149,13 @@
         {
           "value": "reward_risk",
           "label": "Berdasarkan Reward:Risk"
+        },
+        {
+          "value": "attempt_extreme",
+          "label": "Ekstrem percobaan"
         }
       ],
-      "help": "TP selalu POC beku. Pilih satu atau kedua metode stop untuk sweep.",
+      "help": "Pilih metode stop. Reward:Risk menghitung jarak stop dari harga entry ke TP terpilih. Ekstrem percobaan hanya untuk Extreme.",
       "tab": "Risk management"
     },
     {
@@ -132,7 +197,7 @@
           "label": "1:1.5"
         }
       ],
-      "help": "TP = POC. Jarak stop = jarak calon entry ke POC dibagi Reward/Risk. 1:1.5 berarti risk 1,5 kali jarak ke POC.",
+      "help": "Reward:Risk sebelum fee dan slippage. Jarak SL = jarak entry ke TP terpilih dibagi rasio.",
       "tab": "Risk management"
     },
     {
@@ -188,7 +253,7 @@
     {
       "id": "recent_bars",
       "runner_key": "recent_bars",
-      "gui_title": "Profil volume terbaru (bar 1H)",
+      "gui_title": "Profil volume terbaru (bar)",
       "default": 24,
       "supported": true,
       "alternatives": [
@@ -201,26 +266,7 @@
           "label": "48"
         }
       ],
-      "help": "Profil pendek memakai jam selesai. Volume di luar batas lama dan overlap VA dicatat saat sentuhan, tanpa gate.",
-      "tab": "Setup"
-    },
-    {
-      "id": "entry_mode",
-      "runner_key": "entry_mode",
-      "gui_title": "Cara entry",
-      "default": "touch",
-      "supported": true,
-      "alternatives": [
-        {
-          "value": "touch",
-          "label": "Langsung setelah sentuhan"
-        },
-        {
-          "value": "reentry",
-          "label": "Setelah kembali masuk VA"
-        }
-      ],
-      "help": "Long kembali di atas VAL dan short di bawah VAH, tetap di dalam VA beku. Fill pada print dengan timestamp lebih besar.",
+      "help": "Profil diagnostik pendek dalam interval bar terpilih. Hanya untuk mekanisme lama.",
       "tab": "Setup"
     },
     {
@@ -258,28 +304,30 @@
           "label": "48"
         }
       ],
-      "help": "Mengukur POC/stop dan pemulihan setelah stop dari sentuhan awal. Posisi memakai exit stop/POC, horizon hanya mengakhiri diagnosis episode.",
+      "help": "Horizon diagnosis POC/stop untuk mekanisme lama. Tidak membatasi durasi posisi.",
       "tab": "Setup"
     }
   ],
   "ui_status": {
     "implemented": [
+      "entry_mode",
+      "calculation_timeframe",
       "lookback_bars",
       "profile_bins",
       "value_area_fraction",
+      "target_mode",
       "stop_mode",
       "stop_buffer_fraction",
       "reward_risk",
       "daily_entry_profile",
       "max_poc_distance",
       "recent_bars",
-      "entry_mode",
       "confirmation_hours",
       "horizon_hours"
     ],
     "pending": [],
     "last_sync": "2026-12-06",
-    "verification": "Target-POC stop modes, conditional independent sweep, six-tab GUI and synthetic runner tests."
+    "verification": "Synthetic exact-aggTrade replay at 1H/15m, conditional sweep and Streamlit AppTest; localhost agent API confirmed controls and defaults."
   },
-  "iteration": "ITER-004"
+  "iteration": "ITER-005"
 }

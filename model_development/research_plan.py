@@ -357,17 +357,33 @@ def rolling_profile_cases(choices, *, observe=True):
     model = Path(__file__).resolve().parent / "models" / ROLLING_PROFILE / "strategy.py"
     config_type = type(load_model(model, {}).config)
     cases = {}
+    blocked = {}
     keys = [field["runner_key"] for field in fields]
-    for values in product(*(choices[field["id"]] for field in fields)):
-        case = dict(zip(keys, values))
-        if case["entry_mode"] == "touch":
-            case["confirmation_hours"] = 1
-        if case["stop_mode"] == "profile":
-            case["reward_risk"] = 1.0
-        else:
-            case["stop_buffer_fraction"] = 0.0
-        key = tuple(case.values())
-        if key not in cases:
-            config_type(**case)
+    for mode in choices["entry_mode"]:
+        selected = {field["id"]: choices[field["id"]] for field in fields}
+        selected["entry_mode"] = [mode]
+        if mode == "extreme":
+            selected.update(recent_bars=[1], confirmation_hours=[1], max_poc_distance=[0.0], horizon_hours=[24])
+        elif mode == "touch":
+            selected["confirmation_hours"] = [1]
+        for values in product(*(selected[field["id"]] for field in fields)):
+            case = dict(zip(keys, values))
+            if case["stop_mode"] == "profile":
+                case["reward_risk"] = 1.0
+            else:
+                case["stop_buffer_fraction"] = 0.0
+                if case["stop_mode"] == "attempt_extreme":
+                    case["reward_risk"] = 1.0
+            key = tuple(case.values())
+            if key in cases or key in blocked:
+                continue
+            try:
+                config_type(**case)
+            except ValueError as error:
+                blocked[key] = str(error)
+                continue
             cases[key] = case
-    return list(cases.values()), 0, {}
+    reasons = {}
+    for reason in blocked.values():
+        reasons[reason] = reasons.get(reason, 0)+1
+    return list(cases.values()), len(blocked), reasons

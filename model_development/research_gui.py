@@ -176,7 +176,7 @@ def variation_label(column):
 
 def variation_value(name, value):
     if name == "stop_mode":
-        return {"profile": "Batas atas/bawah volume profile", "reward_risk": "Berdasarkan Reward:Risk"}.get(value, value)
+        return {"profile": "Batas atas/bawah volume profile", "reward_risk": "Berdasarkan Reward:Risk", "attempt_extreme": "Ekstrem percobaan"}.get(value, value)
     if name == "max_poc_distance" and value is not None:
         try:
             distance = float(value)
@@ -184,7 +184,7 @@ def variation_value(name, value):
             return value
         return f"Tolak >{distance:.0%}" if distance else "Off"
     if name == "target_mode":
-        return {"poc": "POC", "1r": "1:1 (1R)"}.get(value, value)
+        return {"poc": "POC", "1r": "1:1 (1R)", "opposite_va": "Batas seberang Value Area"}.get(value, value)
     if value is None:
         return "Off" if name in {"max_risk_distance_percentile", "max_fee_r", "entry_filter", "min_path_efficiency",
                                  "flow_timeframes", "daily_er_max", "min_target_distance_pct"} else "null"
@@ -1788,6 +1788,11 @@ def rolling_profile_plan(mode):
     choices, required = {}, {}
     tabs = dict(zip(SWEEP_TABS, st.tabs(SWEEP_TABS)))
     for field in ROLLING_CATALOGUE["fields"]:
+        modes = choices.get("entry_mode", ["touch"])
+        extreme_only = modes == ["extreme"]
+        if extreme_only and field["id"] in ("recent_bars", "confirmation_hours", "max_poc_distance", "horizon_hours"):
+            choices[field["id"]] = [field["default"]]
+            continue
         if field["id"] == "stop_buffer_fraction" and "profile" not in choices.get("stop_mode", []):
             choices[field["id"]] = [0.0]
             continue
@@ -1795,12 +1800,27 @@ def rolling_profile_plan(mode):
             choices[field["id"]] = [1.0]
             continue
         labels = {option["value"]: option["label"] for option in field["alternatives"]}
+        default = field["default"]
+        if field["id"] == "stop_mode":
+            allowed = {"profile", "reward_risk"}
+            if "extreme" in modes:
+                allowed.add("attempt_extreme")
+            if extreme_only:
+                allowed.remove("profile")
+            labels = {key: label for key, label in labels.items() if key in allowed}
+            if extreme_only:
+                default = "attempt_extreme"
+        if field["id"] == "target_mode" and extreme_only:
+            default = "opposite_va"
         with tabs[field["tab"]]:
-            choices[field["id"]] = sweep_pills(scope, field["id"], field["gui_title"],
-                list(labels), [field["default"]], format_func=labels.get, help=field.get("help"))
+            widget_scope = scope
+            if field["id"] in ("target_mode", "stop_mode", "stop_buffer_fraction", "reward_risk"):
+                widget_scope += "-extreme" if extreme_only else "-legacy"
+            choices[field["id"]] = sweep_pills(widget_scope, field["id"], field["gui_title"],
+                list(labels), [default], format_func=labels.get, help=field.get("help"))
         required[field["id"]] = field["gui_title"]
     with tabs["Risk management"]:
-        st.caption("Target profit selalu POC profil panjang saat setup. Reward:Risk menentukan jarak stop dari harga entry.")
+        st.caption("Reward:Risk menghitung jarak stop dari entry ke target yang dipilih. TP dan SL tetap setelah entry.")
     with tabs["Dataset dan periode"]:
         settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
     finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
