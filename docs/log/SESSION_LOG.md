@@ -479,3 +479,17 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verification: 76 tests and 4 subtests passed across rolling model/GUI, Observe batch/resume and research dispatch. Fixtures exercise both directions/routes, updated entry profiles, moving-boundary false crossings, expiry, opposing tests, POC already crossed, same-millisecond fills, 1H/15m raw replay, independent TP/SL sweep and 80-job legacy GUI replay. Localhost Streamlit agent API confirmed ready status, controls/defaults and hidden inactive setup controls; temporary server stopped. git diff --check passed. No installed ty/mypy checker available.
 - Limits: synthetic verification only; no market-data study, backtest enablement, deployment or historical receipt changes. CHECKPOINT-001 remains the selected historical comparison. Existing user log edits and untracked local skills remain outside this source commit.
 - Next: choose Extreme / 24 / 1H and desired TP/SL in Observe for a separately requested development study.
+
+
+### 2026-12-06 WIB - Codex - model-dev/UI - Extreme close confirmation - berjalan
+
+- Scope: owner requested Extreme to require a completed candle crossing VAL/VAH and closing inside VA with a mean-reverting body, then fill on the next candle. Local/GitHub main matched 2e02beb. Existing user log edits and untracked skills preserved.
+- Strategy now shares one close-confirmation rule for trigger/later candles. Intrabar fills removed from Extreme; rolling profiles and entry-time TP/SL kept. Catalogue/GUI explain the confirmation, ITER-006 records it.
+- Verification: 43 strategy tests passed, including wrong-body/doji/outside-VA rejection and next-bar first-print fills at 1H/15m. GUI verification pending. No market replay. Next: finish GUI checks and publish verified source.
+
+### 2026-12-06 WIB - Codex - model-dev/UI - Extreme close confirmation - selesai
+
+- ITER-006 now requires an extreme test followed by an actual directional VAL/VAH crossing, a close inside VA and a mean-reverting candle body (long close > open, short close < open). Both trigger/later candles share this rule. Entry is the first print of the following candle. Profiles keep rolling and exit levels are resolved at fill.
+- Catalogue help and Setup caption match the strategy. Existing mechanism/interval/TP/SL widgets and conditional sweep remain available. No fee/risk filters or market runs added in this change.
+- Verification: 43 model tests and 9 GUI tests passed. Fixtures cover both directions, wrong body/doji/close outside VA, crossing without extreme, shifting boundaries, expiry before fill, updated entry profiles, POC already crossed, and first-print entry on 1H/15m. GUI suite includes independent sweep and 80-job legacy regression. Localhost agent API returned ready with the updated tooltip/caption; temporary server stopped. git diff --check passed. Installed ty/mypy unavailable from prior environment check.
+- Historical runs/checkpoint preserved. Existing user SESSION_LOG edits and untracked skills are excluded from the source commit. Next: a separately requested Observe run can measure the revised mechanism.

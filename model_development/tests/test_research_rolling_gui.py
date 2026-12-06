@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-005",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-006",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -65,6 +65,7 @@ def test_extreme_controls_and_independent_sweep(environment):
                    "Maksimum jarak POC ke entry"]:
         assert hidden not in labels
     assert labels[:3] == ["Mekanisme Harga", "Interval bar", "Jendela rolling"]
+    assert any("Long close > open, short close < open" in caption.value for caption in app.caption)
     assert input_by_label(app.button_group, "Take profit").value == ["opposite_va"]
     assert input_by_label(app.button_group, "Stop loss").value == ["attempt_extreme"]
     choices = defaults()

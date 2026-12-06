@@ -47,6 +47,14 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Konfirmasi Extreme (ITER-006, aturan aktif)
+
+- Setelah kandidat dipicu oleh sentuhan ekstrem, setiap candle berikutnya atau candle pemicu sendiri boleh menjadi candle konfirmasi. Semua keputusan konfirmasi menunggu candle selesai.
+- Long memerlukan crossing aktual dari bawah VAL ke dalam VA setelah pemicu, `close > open` dan `VAL <= close < VAH`. Short memerlukan crossing dari atas VAH, `close < open` dan `VAL < close <= VAH`. Semua harga dalam pemeriksaan crossing menggunakan profil yang berlaku selama candle tersebut. Pergeseran batas profil tanpa crossing harga tidak mengonfirmasi. Doji gagal konfirmasi.
+- Fill hanya pada print pertama candle berikutnya. Keputusan tersedia pada batas akhir candle konfirmasi. Profil tetap diperbarui setiap bar dan TP memakai profil saat fill. Stop ekstrem percobaan mencakup harga hingga sebelum fill. TP/SL tetap setelah fill.
+- Candle yang gagal mengonfirmasi mempertahankan kandidat dan memperbarui ekstrem percobaan. Pergantian arah kandidat, expiry bar pemicu, kuota dan pemblokiran posisi mengikuti aturan keluarga. Kandidat yang kedaluwarsa pada batas candle berikutnya tidak boleh fill.
+- GUI tetap menggunakan pilihan Mean Revert from Extreme yang sama, dengan tooltip dan caption tentang konfirmasi close searah mean reversion. Ketentuan ini menggantikan dua jalur entry ITER-005. Pilihan fee, risk, target dan interval tetap mengikuti konfigurasi yang tersedia.
+
 ## Mekanisme Extreme dan interval bar (ITER-005)
 
 - `entry_mode=extreme` menguji low/high seluruh profil dari N bar selesai. Interval `calculation_timeframe` adalah `1h` atau `15m`; profil diperbarui setiap bar. N=24 berarti 24 jam pada 1H dan 6 jam pada 15m. Warm-up dan pin snapshot memakai durasi terpanjang dari seluruh kombinasi.
@@ -100,6 +108,12 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-006 — 2026-12-06
+
+- Parent ITER-005. Pengguna meminta Extreme selalu menunggu candle konfirmasi dengan crossing VAL/VAH dan body searah mean reversion, lalu entry candle berikutnya.
+- Perubahan: entry intrabar dihapus dari Extreme. Candle pemicu dan candle sesudahnya memakai satu aturan konfirmasi close. Profil tetap rolling, exit tetap ditetapkan saat fill.
+- Hipotesis: konfirmasi close menekan entry dari crossing sesaat saat dorongan menuju ekstrem masih berlanjut. Verifikasi sintetis mencakup candle salah arah/doji, close di luar VA, perpindahan batas, expiry dan first-print fill 1H/15m. Belum ada market replay iterasi ini.
 
 ### ITER-005 — 2026-12-06
 

@@ -28,7 +28,7 @@
           "label": "Mean Revert from Extreme"
         }
       ],
-      "help": "Extreme menguji ekstrem profil lalu kembali ke VA melalui close candle pemicu atau crossing pada bar berikutnya. Profil tetap rolling.",
+      "help": "Extreme menunggu uji ekstrem, lalu candle melintasi VAL/VAH dan tutup di dalam VA dengan body searah mean reversion (long hijau, short merah). Entry pada print pertama candle berikutnya. Profil tetap rolling.",
       "tab": "Setup"
     },
     {
@@ -327,7 +327,7 @@
     ],
     "pending": [],
     "last_sync": "2026-12-06",
-    "verification": "Synthetic exact-aggTrade replay at 1H/15m, conditional sweep and Streamlit AppTest; localhost agent API confirmed controls and defaults."
+    "verification": "43 strategy tests and 9 GUI tests passed. Localhost Streamlit agent API verified the candle-close tooltip and caption with ready status."
   },
-  "iteration": "ITER-005"
+  "iteration": "ITER-006"
 }

@@ -43,7 +43,7 @@ def test_extreme_close_route_uses_entry_profile_and_attempt_extreme(direction):
     assert signal["feature_as_of_ms"] == HOUR
 
 
-def test_extreme_later_route_next_id_same_millisecond_and_moving_boundary():
+def test_extreme_later_crossing_waits_for_close_and_next_bar():
     model = extreme_model()
     extreme_bar(model, 0, [89., 92.])
     # Moving VAL below stationary price cannot confirm a crossing.
@@ -52,9 +52,12 @@ def test_extreme_later_route_next_id_same_millisecond_and_moving_boundary():
     assert not model.signals
     extreme_bar(model, 2*HOUR, [90., 92., 93.], previous=93., profile=updated,
                 stamps=[2*HOUR, 2*HOUR+1, 2*HOUR+1], first_id=5)
-    signal = model.signals[(2*HOUR+1, 7)]
-    assert signal["decision_timestamp_ms"] == 2*HOUR+1
-    assert signal["entry_agg_trade_id"] == 7
+    assert not model.signals
+    extreme_bar(model, 3*HOUR, [94., 95.], previous=93., profile=updated,
+                stamps=[3*HOUR, 3*HOUR], first_id=8)
+    signal = model.signals[(3*HOUR, 8)]
+    assert signal["decision_timestamp_ms"] == 3*HOUR
+    assert signal["entry_agg_trade_id"] == 8
     assert signal["stop"] == 89.
 
 
@@ -69,13 +72,41 @@ def test_extreme_expiry_follows_trigger_bar_without_refresh_on_repeat():
     assert not model.signals and model.extreme_candidate is None
 
 
+@pytest.mark.parametrize("direction", ["long", "short"])
+@pytest.mark.parametrize("confirmation", [[97., 94., 96.], [96., 94., 96.], [90., 96., 94.]])
+def test_extreme_rejects_wrong_body_doji_and_close_outside_va(direction, confirmation):
+    model = extreme_model()
+    mirror = lambda values: [200.-v for v in values] if direction == "short" else values
+    extreme_bar(model, 0, mirror([89., 92.]))
+    extreme_bar(model, HOUR, mirror(confirmation), previous=mirror([92.])[0], first_id=3)
+    extreme_bar(model, 2*HOUR, mirror([97.]), previous=mirror([confirmation[-1]])[0], first_id=6)
+    assert not model.signals
+
+
+def test_extreme_qualifying_candle_needs_prior_extreme_and_real_crossing():
+    model = extreme_model()
+    extreme_bar(model, 0, [94., 96.])
+    extreme_bar(model, HOUR, [97.], previous=96., first_id=3)
+    assert not model.signals and model.extreme_candidate is None
+
+
+def test_extreme_confirmation_at_expiry_cannot_fill():
+    model = extreme_model()
+    extreme_bar(model, 0, [89., 92.])
+    expiry = model.extreme_candidate["expires_at_ms"]
+    extreme_bar(model, expiry-HOUR, [92., 96.], previous=92., first_id=3)
+    assert model.extreme_candidate["close_confirmed"]
+    extreme_bar(model, expiry, [97.], previous=96., first_id=5)
+    assert not model.signals and model.extreme_candidate is None
+
+
 def test_extreme_opposite_test_replaces_candidate_and_poc_can_be_rejected():
     model = extreme_model()
-    extreme_bar(model, 0, [89., 111., 104.])
+    extreme_bar(model, 0, [109., 89., 111., 104.])
     assert model.extreme_candidate["direction"] == "short"
     assert model.extreme_candidate["low"] == 104.
-    extreme_bar(model, HOUR, [103.], previous=104., first_id=4)
-    key = (HOUR, 4)
+    extreme_bar(model, HOUR, [103.], previous=104., first_id=5)
+    key = (HOUR, 5)
     model.evaluate_prepared(key, decision_timestamp_ms=HOUR)
     assert model.accept_fill("rolling_volume_profile", price=103., timestamp_ms=HOUR)["target"] == 95.
     from dataclasses import replace
@@ -88,7 +119,7 @@ def test_extreme_opposite_test_replaces_candidate_and_poc_can_be_rejected():
 
 
 @pytest.mark.parametrize("interval", ["1h", "15m"])
-def test_extreme_raw_runner_fills_exact_next_trade(interval, tmp_path, monkeypatch):
+def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval, tmp_path, monkeypatch):
     from indicator import volume_profile
     duration = HOUR if interval == "1h" else HOUR//4
     start = pd.Timestamp("2025-01-10T00:00:00Z")
@@ -99,8 +130,9 @@ def test_extreme_raw_runner_fills_exact_next_trade(interval, tmp_path, monkeypat
                      (boundary+offset*duration+1, 110., 1.)])
     rows.extend([(boundary, 89., 1.), (boundary+1, 92., 1.),
                  (boundary+duration, 92., 1.), (boundary+duration+1, 96., 1.),
-                 (boundary+duration+1, 97., 1.), (boundary+duration+2, 106., 1.),
-                 (boundary+duration+3, 107., 1.), (boundary+2*duration, 100., 1.)])
+                 (boundary+duration+1, 97., 1.), (boundary+2*duration, 98., 1.),
+                 (boundary+2*duration, 99., 1.), (boundary+2*duration+1, 106., 1.),
+                 (boundary+2*duration+2, 107., 1.), (boundary+3*duration, 100., 1.)])
     raw = pd.DataFrame(rows, columns=["timestamp", "price", "qty"])
     raw["agg_trade_id"] = range(1, len(raw)+1)
     source = tmp_path/"TESTUSDT-aggTrades-synthetic.parquet"
@@ -114,15 +146,17 @@ def test_extreme_raw_runner_fills_exact_next_trade(interval, tmp_path, monkeypat
     output = tmp_path/"runs"/"extreme"
     main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
           "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
-          "--start", start.isoformat(), "--end", (start+pd.Timedelta(milliseconds=2*duration)).isoformat(),
-          "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-005",
+          "--start", start.isoformat(), "--end", (start+pd.Timedelta(milliseconds=3*duration)).isoformat(),
+          "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-006",
           "--inspection-status", "development", "--output", str(output)])
     ledger = pd.read_parquet(output/"trades.parquet")
     trade, = ledger[ledger.record_type == "closed_trade"].to_dict("records")
-    assert trade["entry_price"] == 97.
-    assert trade["entry_agg_trade_id"] == 53
+    assert trade["entry_price"] == 98.
+    assert trade["entry_agg_trade_id"] == 54
+    assert trade["decision_timestamp_ms"] == boundary+2*duration
+    assert trade["entry_timestamp_ms"] == boundary+2*duration
     assert trade["target"] == 105.
-    assert trade["stop"] == pytest.approx(97.-8./1.5)
+    assert trade["stop"] == pytest.approx(98.-7./1.5)
     assert trade["exit_price"] == 107.
 
 

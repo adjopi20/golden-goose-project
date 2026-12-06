@@ -404,16 +404,11 @@ class RollingVolumeProfile:
                      | (preceding > vah) & (prices <= vah) & (prices > val))
         events = np.flatnonzero(crossings | (prices <= profile["session_low"])
                                 | (prices >= profile["session_high"]))
-        # First print can fill a prior-bar confirmation. Last print decides candle close.
+        # Only a completed confirmation candle can schedule the next bar's first print.
         events = np.unique(np.r_[0, events, len(prices)-1])
         cursor = 0
-        pending_index = None
+        crossed_into_va = False
         for index in events:
-            # An intrabar confirmation always fills on the immediately following aggTrade.
-            if pending_index is not None and pending_index <= index:
-                self._extreme_signal(candidate, profile, opening, ticks, prices, ids, pending_index)
-                candidate = None
-                pending_index = None
             if candidate is not None:
                 segment = prices[cursor:index]
                 if len(segment):
@@ -438,20 +433,16 @@ class RollingVolumeProfile:
                                  trigger_bar_ms=opening, touch_ms=touch, low=price, high=price,
                                  expires_at_ms=opening+(self.config.lookback_bars+1)*duration,
                                  daily_start_ms=self.daily_start)
+                crossed_into_va = False
             if candidate is not None:
                 candidate["low"] = min(candidate["low"], price)
                 candidate["high"] = max(candidate["high"], price)
                 long = candidate["direction"] == "long"
                 inside = val <= price < vah if long else val < price <= vah
-                later_bar = opening > candidate["trigger_bar_ms"]
                 crossed = preceding[index] < val if long else preceding[index] > vah
-                if later_bar and inside and crossed:
-                    candidate["decision_timestamp_ms"] = int(ticks[index])
-                    if index+1 < len(prices):
-                        pending_index = int(index+1)
-                    else:
-                        candidate["close_confirmed"] = True
-                elif index == len(prices)-1 and opening == candidate["trigger_bar_ms"] and inside:
+                crossed_into_va |= inside and crossed
+                mean_revert_body = price > prices[0] if long else price < prices[0]
+                if index == len(prices)-1 and inside and crossed_into_va and mean_revert_body:
                     candidate["decision_timestamp_ms"] = opening+duration
                     candidate["close_confirmed"] = True
             cursor = int(index)
