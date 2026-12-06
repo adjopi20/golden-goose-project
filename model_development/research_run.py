@@ -21,7 +21,7 @@ from model_development.research_plan import ROLLING_PROFILE
 from model_development.observation_cache import source_identity
 from model_development.phase_1.observe import infer_instrument
 from utils.engine.adapters.paper_execution import Config, validate_config
-from model_development.research_storage import BatchStore, RunBusy, exclusive_lock, write_json_atomic, physical_path, read_json_file
+from model_development.research_storage import BatchStore, RunBusy, exclusive_lock, write_json_atomic, physical_path, read_json_file, record_failure, report_secondary
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -450,7 +450,7 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
         finally:
             archive.close()
     except BaseException as error:
-        store.fail(error)
+        record_failure(store,error)
         raise
 
 
@@ -744,7 +744,12 @@ def worker(run_id, *, resume=False):
             finally:
                 job.pop("preparing_data", None)
                 job["finished_at"] = datetime.now(timezone.utc).isoformat()
-                save_job(directory, job)
+                try:
+                    save_job(directory, job)
+                except BaseException as secondary:
+                    if job["status"] != "failed":
+                        raise
+                    report_secondary(secondary,"GUI failure status")
     except RunBusy:
         # Never overwrite a receipt if the same worker was invoked again.
         latest = read_json(directory / "job.json")

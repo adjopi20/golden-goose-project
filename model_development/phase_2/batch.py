@@ -16,7 +16,7 @@ from model_development.phase_2.backtest import Config, validate_config
 from model_development.phase_2.lifecycle_output import result_schema, plot_accounts, write_result
 from model_development.phase_1.observe import infer_instrument
 from model_development.observation_cache import source_identity
-from model_development.research_storage import BatchStore, checkpoint_records, exclusive_lock, physical_path
+from model_development.research_storage import BatchStore, checkpoint_records, exclusive_lock, physical_path, record_failure
 
 EXECUTION = ('initial_equity','risk_fraction','fee_bps','max_leverage')
 MARKET = ('venue','product','quantity_unit','pnl_unit')
@@ -259,7 +259,7 @@ def _run_batch(args):
         owner.metadata.update(status='failed', finished_at=finished_at, error=description)
         if owner.current is not None and owner.current['status']!='complete':
             owner.current.update(status='failed', finished_at=finished_at, error=description)
-        owner.store.fail(error)
+        record_failure(owner.store,error)
         raise
     finally:
         owner.close()

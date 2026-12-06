@@ -652,6 +652,17 @@ The maintained Observe/Backtest runners and Volume Profile sweep share
 contains closed Parquet payloads and their JSON commit records, at most 32 jobs
 per chunk, flushed at a job boundary after two seconds or on orderly failure.
 Only a JSON-committed payload with a matching hash counts as completed.
+After receipt verification, BatchStore removes that chunk from its buffer and
+advances its committed count/sequence before staging cleanup or progress writes.
+If publication loses its acknowledgement, the same sequence is accepted only
+after matching jobs, metadata, ledger name, rows and checksum; conflicting
+evidence stops the batch. Final completion also compares master content with
+verified checkpoint rows and requires exactly the planned unique jobs.
+Locked committed `.pending-*` files are logged with their paths and retried
+under the owning writer lock; cleanup failure never republishes a job. Only
+staging paths tracked from acknowledged commits are eligible for cleanup.
+Buffered jobs are not committed progress. Failure-status publication is best
+effort and logs secondary errors while preserving the original traceback.
 The GUI request `tmp/research_gui/<run_id>/job.json` owns process state
 (queued/running/failed); it is not evidence that a ledger is complete.
 `progress.json` is a small atomic display snapshot; the GUI polls it instead of

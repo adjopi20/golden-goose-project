@@ -1,5 +1,22 @@
 # Keputusan — Project System session, 2026-11-26
 
+## Checkpoint publication correction — 2026-12-06
+
+The atomic verified checkpoint JSON is the commit boundary. BatchStore must
+acknowledge its jobs and advance once before cleanup/progress. Pre-commit retry
+uses the same sequence; a lost ACK requires matching metadata and ledger evidence.
+Cleanup of committed staging is best effort under the runner writer lock.
+Final completion requires all unique planned jobs and a master matching verified
+checkpoint content. Failure reporting must retain the primary traceback.
+
+This fixes the raw Observe incident gui_20261206_103737_737982_66cc1e19: a staging
+WinError 32 occurred after receipt publication, leaving a buffered job that the
+error path published again. Error handling then masked the original exception.
+Reject treating staging deletion or progress as commit evidence, weakening the
+duplicate guard, or repairing the historical run in place. Historical attempt
+and source snapshots stay intact; recovery requires a separately verified new
+attempt. Applies to existing Observe, Phase 2 batch and GUI sweep callers.
+
 Status 26 November: **diterapkan** (saat itu committed lokal, belum di-push).
 Status Git terkini diatur oleh pembaruan 30 November di bawah.
 Jenis sesi: `system`.

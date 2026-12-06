@@ -1,3 +1,14 @@
+## Research checkpoint commit boundary — 2026-12-06
+
+The verified atomic checkpoint receipt is the BatchStore commit point. Acknowledge
+and dequeue jobs before cleanup or progress. Retry uncommitted work at the same
+sequence; verify jobs, metadata, ledger identity, rows and checksum after a lost
+ACK. Staging cleanup is best effort under the runner writer lock and may retry
+only known committed temporary paths. Keep the primary traceback when failure
+reporting also fails. Complete requires all unique planned jobs and a master
+matching verified checkpoints. Never recover a damaged historical attempt in
+place; use a separately verified new attempt when authorized.
+
 ## Research GUI configuration standard — 2026-12-06
 
 Every strategy configuration uses six ordered sections: Setup, Order Flow,

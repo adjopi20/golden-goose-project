@@ -96,6 +96,12 @@ receipt/master. See model_development/README.md for recovery and setup. The old
 499,968-case VP batch is preserved as failed evidence, with no final trade ledger;
 it was not resumed or rerun. New checkpoint recovery does not upgrade legacy
 partial receipts or waive their source/hash requirements.
+Checkpoint fix (2026-12-06): verified receipt publication now precedes queue
+removal and counter advancement, then best-effort staging cleanup/progress.
+Lost checkpoint ACKs are verified at the same sequence; final master content
+and unique jobs are checked against committed shards. Original failure
+tracebacks survive secondary status errors. The historical 18-configuration
+BTCUSDC run gui_20261206_103737_737982_66cc1e19 remains unmodified and unrecovered.
 
 The old OneDrive checkout retains its dirty research/context changes and old
 branches. The research-gui-main worktree retains the original audit notes.

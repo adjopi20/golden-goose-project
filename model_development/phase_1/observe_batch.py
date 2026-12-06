@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import hashlib
 from itertools import product
 import json
-from model_development.research_storage import BatchStore, read_batch, checkpoint_records, exclusive_lock, write_json_atomic, physical_path
+from model_development.research_storage import BatchStore, read_batch, checkpoint_records, exclusive_lock, write_json_atomic, physical_path, record_failure, report_secondary
 import math
 from copy import deepcopy
 from pathlib import Path
@@ -483,16 +483,16 @@ def _run_batch(args):
             reader.close()
         store.assemble(schema); store.finish()
     except BaseException as error:
-        if 'reader' in locals():
-            reader.close()
+        for resource in (writer, locals().get('reader')):
+            if resource is not None:
+                try:
+                    resource.close()
+                except BaseException as secondary:
+                    report_secondary(secondary,'Observe handle close')
         metadata.update(status='failed',error=f'{type(error).__name__}: {error}')
         if 'job' in locals() and job.get('status')=='running':
             job['status']='failed'
+        record_failure(store,error)
         raise
-    finally:
-        if writer is not None:
-            writer.close()
-        if metadata['status'] != 'complete':
-            store.fail(RuntimeError(metadata.get('error', 'Interrupted observation')))
     print(f'Batch complete: {args.output}',flush=True)
     return metadata

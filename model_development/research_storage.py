@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import errno
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -76,6 +77,19 @@ def physical_path(path):
 
 class RunBusy(RuntimeError):
     pass
+
+
+def report_secondary(error, operation):
+    """Report a secondary failure without replacing the active exception."""
+    logging.getLogger(__name__).error("Secondary failure during %s", operation,
+                                     exc_info=(type(error), error, error.__traceback__))
+
+
+def record_failure(store, error):
+    try:
+        store.fail(error)
+    except BaseException as secondary:
+        report_secondary(secondary,"batch failure recording")
 
 
 @contextmanager
@@ -180,6 +194,8 @@ class BatchStore:
         self.pending = []
         self.tables = []
         self.seen = set()
+        self.committed = set()
+        self.cleanup_pending = set()
         self.completed = self.sequence = 0
         self.last_flush = monotonic()
         self.recent = []
@@ -201,6 +217,7 @@ class BatchStore:
                     self.seen.add(job["job_id"])
                     completed[job["job_id"]] = job
             self.completed = len(self.seen)
+            self.committed = self.seen.copy()
             for job in metadata["jobs"]:
                 if job["job_id"] in completed:
                     job.update(completed[job["job_id"]])
@@ -242,12 +259,8 @@ class BatchStore:
             return
         base = self.output/"checkpoints"/f"{self.sequence:08d}"
         commit = base.with_suffix(".json")
-        if commit.is_file():
-            existing = read_json_file(commit)
-            if existing["jobs"] != [p["job"] for p in self.pending] or digest(base.with_suffix(".parquet")) != existing["sha256"]:
-                raise ValueError("Existing checkpoint conflicts with pending results")
-        else:
-            schemas = [pq.read_schema(t) if isinstance(t, Path) else t.schema for t in self.tables]
+        if not commit.is_file():
+            schemas = [self._schema(t) for t in self.tables]
             schema = pa.unify_schemas(schemas, promote_options="permissive")
             rows = 0
             # An orphan ledger can be replaced on retry; only its JSON commit grants visibility.
@@ -264,19 +277,113 @@ class BatchStore:
                           ledger=base.with_suffix(".parquet").name, rows=rows,
                           context={k: self.metadata[k] for k in ("sources",) if k in self.metadata},
                           sha256=digest(base.with_suffix(".parquet")))
-            write_json_atomic(base.with_suffix(".json"), record, allow_nan=False)
-        self.completed += len(self.pending)
+            try:
+                write_json_atomic(commit, record, allow_nan=False)
+            except BaseException:
+                if not commit.is_file():
+                    raise
+                # Publication may have succeeded before the caller lost its ACK.
+                self._verify_commit(base, record)
+        else:
+            # A retry at the same sequence must prove both the expected metadata
+            # and the payload, not merely accept a self-consistent receipt.
+            record = self._expected_record(base)
+        self._verify_commit(base, record)
+        committed_tables = self.tables
+        self.committed.update(self._key(p["job"]) for p in self.pending)
+        self.completed = len(self.committed)
         self.sequence += 1
-        for table in self.tables:
-            if isinstance(table, Path) and table.parent == self.output/"checkpoints" and table.name.startswith(".pending-"):
-                table.unlink(missing_ok=True)
-        self.pending.clear(); self.tables.clear()
+        self.pending = []
+        self.tables = []
         self.last_flush = monotonic()
+        for table in committed_tables:
+            if isinstance(table, Path) and table.parent == self.output/"checkpoints" and table.name.startswith(".pending-"):
+                self.cleanup_pending.add(table)
+        self.cleanup()
+
+    @staticmethod
+    def _key(job):
+        return job.get("job_id") or (job["instrument"], job["configuration_id"])
+
+    @staticmethod
+    def _schema(table):
+        if isinstance(table,Path):
+            with pq.ParquetFile(table) as source:
+                return source.schema_arrow
+        return table.schema
+
+    def _expected_record(self, base):
+        # Called on an existing receipt: reconstruct the intended payload from
+        # still-buffered tables, checking its content without replacing evidence.
+        ledger = base.with_suffix(".parquet")
+        record = dict(jobs=[p["job"] for p in self.pending], extras=[p["extras"] for p in self.pending],
+                      ledger=ledger.name, rows=sum(pq.read_metadata(t).num_rows if isinstance(t,Path)
+                                                 else len(t) for t in self.tables),
+                      context={k:self.metadata[k] for k in ("sources",) if k in self.metadata},
+                      sha256=digest(ledger))
+        self._verify_tables(ledger, self.tables)
+        return record
+
+    def _verify_commit(self, base, expected):
+        saved = read_json_file(base.with_suffix(".json"))
+        if saved != json.loads(json.dumps(expected, allow_nan=False)):
+            raise ValueError("Checkpoint receipt conflicts with pending results")
+        ledger = base.with_suffix(".parquet")
+        if (saved["ledger"] != ledger.name or pq.read_metadata(ledger).num_rows != saved["rows"]
+                or digest(ledger) != saved["sha256"]):
+            raise ValueError("Checkpoint ledger conflicts with pending results")
+
+    def cleanup(self):
+        # The runner holds its writer lock. Only acknowledged staging paths,
+        # never globbed files or uncommitted buffers, are eligible for retry.
+        for path in tuple(self.cleanup_pending):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as error:
+                logging.getLogger(__name__).warning("Committed staging cleanup deferred: %s: %s",path,error)
+            else:
+                self.cleanup_pending.remove(path)
+
+    @staticmethod
+    def _verify_tables(ledger, tables):
+        """Compare logical rows with bounded memory, regardless of shard boundaries."""
+        with pq.ParquetFile(ledger) as master:
+            schemas = [BatchStore._schema(table) for table in tables]
+            if schemas and not pa.unify_schemas(schemas,promote_options="permissive").equals(
+                    master.schema_arrow,check_metadata=False):
+                raise ValueError("Master/checkpoint schema mismatch")
+            stream = iter(master.iter_batches(batch_size=4096))
+            current = None
+            for table in tables:
+                if isinstance(table,Path):
+                    with pq.ParquetFile(table) as source:
+                        for batch in source.iter_batches(batch_size=4096):
+                            current = BatchStore._compare_batch(pa.Table.from_batches([batch]),master.schema_arrow,stream,current)
+                else:
+                    for batch in table.to_batches(max_chunksize=4096):
+                        current = BatchStore._compare_batch(pa.Table.from_batches([batch]),master.schema_arrow,stream,current)
+            if (current is not None and len(current)) or next(stream,None) is not None:
+                raise ValueError("Master/checkpoint content mismatch")
+
+    @staticmethod
+    def _compare_batch(expected, schema, stream, current):
+        expected = align_table(expected,schema)
+        while len(expected):
+            if current is None or not len(current):
+                batch = next(stream,None)
+                if batch is None:
+                    raise ValueError("Master/checkpoint content mismatch")
+                current = pa.Table.from_batches([batch])
+            size = min(len(expected),len(current))
+            if not expected.slice(0,size).equals(current.slice(0,size),check_metadata=False):
+                raise ValueError("Master/checkpoint content mismatch")
+            expected,current = expected.slice(size),current.slice(size)
+        return current
 
     def assemble(self, empty_schema=None):
         self.flush()
         records = list(checkpoint_records(self.output))
-        schemas = [pq.read_schema(path) for _, path in records]
+        schemas = [self._schema(path) for _, path in records]
         schema = pa.unify_schemas(schemas, promote_options="permissive") if schemas else empty_schema
         if schema is None:
             raise ValueError("No durable ledger schema")
@@ -295,22 +402,43 @@ class BatchStore:
         if not (self.output/"trades.parquet").is_file():
             raise ValueError("No published master ledger")
         records = list(checkpoint_records(self.output))
+        jobs = [job for record,_ in records for job in record["jobs"]]
+        expected = {self._key(job):job for job in self.metadata["jobs"]}
+        actual = {self._key(job):job for job in jobs}
+        if (len(actual) != self.metadata.get("planned_jobs",len(self.metadata["jobs"]))
+                or len(expected) != len(self.metadata["jobs"])
+                or json.loads(json.dumps(list(expected.values()),sort_keys=True)) !=
+                   json.loads(json.dumps([actual[key] for key in expected if key in actual],sort_keys=True))
+                or set(expected) != set(actual)):
+            raise ValueError("Final receipt jobs do not match verified checkpoints")
         if pq.read_metadata(self.output/"trades.parquet").num_rows != sum(r["rows"] for r,_ in records):
             raise ValueError("Master/checkpoint row count mismatch")
+        self._verify_tables(self.output/"trades.parquet",[path for _,path in records])
         self.metadata.update(status="complete", finished_at=datetime.now(timezone.utc).isoformat())
         write_json_atomic(self.output/"run.json", self.metadata, allow_nan=False)
-        self.progress(status="complete")
+        try:
+            self.progress(status="complete")
+        except Exception as error:
+            report_secondary(error,"final progress display")
+        self.cleanup()
 
     def fail(self, error):
-        # Preserve finished work. Publication failures remain visible to the runner/log.
-        self.flush()
-        if self.sequence:
-            self.assemble()
+        # Best effort evidence publication must never replace the runner's cause.
+        for operation, action in (("failure checkpoint flush",self.flush),
+                                  ("failure master assembly",lambda:self.assemble() if self.sequence else None)):
+            try:
+                action()
+            except BaseException as secondary:
+                report_secondary(secondary,operation)
         for job in self.metadata["jobs"]:
             key = job.get("job_id") or (job["instrument"], job["configuration_id"])
-            if job.get("status") == "complete" and key not in self.seen:
+            if job.get("status") == "complete" and key not in self.committed:
                 job["status"] = "pending"
         self.metadata.update(status="failed", finished_at=datetime.now(timezone.utc).isoformat(),
                              error=f"{type(error).__name__}: {error}")
-        write_json_atomic(self.output/"run.json", self.metadata, allow_nan=False)
-        self.progress(status="failed", error=self.metadata["error"])
+        for operation, action in (("failure receipt",lambda:write_json_atomic(self.output/"run.json",self.metadata,allow_nan=False)),
+                                  ("failure progress display",lambda:self.progress(status="failed",error=self.metadata["error"]))):
+            try:
+                action()
+            except BaseException as secondary:
+                report_secondary(secondary,operation)

@@ -243,3 +243,62 @@ def test_worker_requires_final_ledger(environment, monkeypatch):
     saved = run.read_json(run.JOBS / run_id / "job.json")
     assert saved["status"] == "failed"
     assert not (output / "trades.parquet").exists()
+
+
+def test_18_raw_observe_jobs_survive_locked_staging(environment,monkeypatch):
+    from model_development import research_storage as storage
+    _,dataset,_=environment
+    choices=defaults()
+    choices.update(lookback_bars=[100,200,300],profile_bins=[30,50,70],value_area_fraction=[.65,.7])
+    cases,_,_=plan.rolling_profile_cases(choices)
+    assert len(cases)==18
+    monkeypatch.setattr(storage.BatchStore,'chunk_jobs',1)
+    unlink=Path.unlink
+    def denied(path,*args,**kwargs):
+        if path.name.startswith('.pending-'):
+            error=PermissionError(13,'synthetic locked staging');error.winerror=32;raise error
+        return unlink(path,*args,**kwargs)
+    with monkeypatch.context() as held:
+        held.setattr(Path,'unlink',denied)
+        run_id=run.launch_run(settings(dataset),cases)
+        run.worker(run_id)
+        request=run.read_json(run.JOBS/run_id/'job.json')
+        assert request['status']=='complete',request.get('error')
+        output=run.job_output(request)
+        records=list(storage.checkpoint_records(output))
+        assert len(records)==18
+        assert len({j['configuration_id'] for r,_ in records for j in r['jobs']})==18
+        assert pq.read_metadata(output/'trades.parquet').num_rows==sum(r['rows'] for r,_ in records)
+        assert read_batch(output/'run.json',verify=True)['status']=='complete'
+
+
+def test_observe_keeps_primary_error_when_failure_recording_fails(environment,monkeypatch,capsys,caplog):
+    from model_development import research_storage as storage
+    _,dataset,_=environment
+    cases,_,_=plan.rolling_profile_cases(defaults())
+    def primary(*args,**kwargs):raise ValueError('primary Observe checkpoint failure')
+    def secondary(*args,**kwargs):raise OSError('secondary failure recording')
+    monkeypatch.setattr(storage.BatchStore,'add',primary)
+    monkeypatch.setattr(storage.BatchStore,'fail',secondary)
+    run_id=run.launch_run(settings(dataset),cases);run.worker(run_id)
+    request=run.read_json(run.JOBS/run_id/'job.json')
+    assert request['status']=='failed' and 'primary Observe checkpoint failure' in request['error']
+    assert 'primary Observe checkpoint failure' in capsys.readouterr().err
+    assert 'secondary failure recording' in caplog.text
+
+
+def test_gui_status_failure_keeps_primary_traceback(environment,monkeypatch,capsys,caplog):
+    _,dataset,_=environment
+    cases,_,_=plan.rolling_profile_cases(defaults())
+    run_id=run.launch_run(settings(dataset),cases)
+    def primary(*args,**kwargs):raise ValueError('primary runner failure')
+    save=run.save_job
+    def status(directory,job):
+        if job['status']=='failed':raise OSError('secondary GUI status failure')
+        save(directory,job)
+    monkeypatch.setattr('model_development.phase_1.observe.main',primary)
+    monkeypatch.setattr(run,'save_job',status)
+    run.worker(run_id)
+    assert 'primary runner failure' in capsys.readouterr().err
+    assert 'secondary GUI status failure' in caplog.text
+    assert run.read_json(run.JOBS/run_id/'job.json')['status']!='complete'

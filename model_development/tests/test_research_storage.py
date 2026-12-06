@@ -52,13 +52,151 @@ def test_lost_commit_ack_is_recovered_from_durable_record(tmp_path,monkeypatch):
         write(path,value,**kwargs)
         if path.parent.name=="checkpoints": raise RuntimeError("lost commit acknowledgement")
     monkeypatch.setattr(storage,"write_json_atomic",lost_ack)
-    with pytest.raises(RuntimeError,match="lost commit"):
-        complete(store,store.metadata["jobs"][0])
+    complete(store,store.metadata["jobs"][0])
+    assert store.completed==1 and store.sequence==1 and not store.pending and not store.tables
     monkeypatch.setattr(storage,"write_json_atomic",write)
     resumed=storage.BatchStore(tmp_path,deepcopy(original),resume=True)
     assert resumed.completed==1
     complete(resumed,resumed.metadata["jobs"][1]);resumed.assemble();resumed.finish()
     assert pq.read_table(tmp_path/"trades.parquet").num_rows==2
+
+
+@pytest.mark.parametrize("native",[False,True],ids=["injected-winerror32","windows-handle"])
+def test_18_jobs_commit_once_while_staging_cannot_be_deleted(tmp_path,monkeypatch,caplog,native):
+    import os
+    if native and os.name!="nt":pytest.skip("Requires native Windows handles")
+    handles=[]
+    unlink=Path.unlink
+    held=True
+    if native:
+        import ctypes
+        from ctypes import wintypes
+        create=ctypes.WinDLL('kernel32',use_last_error=True).CreateFileW
+        create.argtypes=[wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,
+                         wintypes.DWORD,wintypes.DWORD,wintypes.HANDLE]
+        create.restype=wintypes.HANDLE
+        close=ctypes.WinDLL('kernel32',use_last_error=True).CloseHandle
+        close.argtypes=[wintypes.HANDLE];close.restype=wintypes.BOOL
+    else:
+        def denied(path,*args,**kwargs):
+            if held and path.name.startswith('.pending-'):
+                error=PermissionError(13,'synthetic staging reader');error.winerror=32;raise error
+            return unlink(path,*args,**kwargs)
+        monkeypatch.setattr(Path,'unlink',denied)
+    with storage.exclusive_lock(tmp_path/'writer.lock'):
+        store=storage.BatchStore(tmp_path,plan(18));store.chunk_jobs=1
+        try:
+            for n,item in enumerate(store.metadata['jobs']):
+                item['status']='complete'
+                path=tmp_path/'checkpoints'/f'.pending-{n:08d}.parquet'
+                pq.write_table(pa.table({'portfolio_id':[item['job_id']],'net_pnl':[1.]}),path)
+                if native:
+                    handle=create(str(path),0x80000000,3,None,3,128,None)
+                    assert handle not in (None,ctypes.c_void_p(-1).value)
+                    handles.append(handle)
+                store.add(item,path)
+                assert store.completed==n+1 and store.sequence==n+1 and not store.pending
+            store.assemble();store.finish()
+            records=list(storage.checkpoint_records(tmp_path))
+            assert len(records)==18
+            assert len({j['job_id'] for r,_ in records for j in r['jobs']})==18
+            assert pq.read_table(tmp_path/'trades.parquet')['portfolio_id'].to_pylist()==[f'job-{n}' for n in range(18)]
+            assert storage.read_batch(tmp_path/'run.json',verify=True)['status']=='complete'
+            assert len(store.cleanup_pending)==18 and 'cleanup deferred' in caplog.text
+        finally:
+            if native:
+                for handle in handles:assert close(handle)
+            held=False
+            store.cleanup()
+        assert not store.cleanup_pending
+        assert not list((tmp_path/'checkpoints').glob('.pending-*'))
+
+
+def test_before_commit_failure_retries_same_sequence(tmp_path,monkeypatch):
+    store=storage.BatchStore(tmp_path,plan(2));store.chunk_jobs=1
+    write=storage.write_json_atomic
+    def before(path,value,**kwargs):
+        if path.parent.name=='checkpoints':raise OSError('receipt not published')
+        return write(path,value,**kwargs)
+    monkeypatch.setattr(storage,'write_json_atomic',before)
+    with pytest.raises(OSError,match='not published'):complete(store,store.metadata['jobs'][0])
+    assert store.completed==0 and store.sequence==0 and len(store.pending)==1
+    assert not list(storage.checkpoint_records(tmp_path))
+    monkeypatch.setattr(storage,'write_json_atomic',write)
+    store.flush()
+    complete(store,store.metadata['jobs'][1]);store.assemble();store.finish()
+    assert store.sequence==2 and pq.read_metadata(tmp_path/'trades.parquet').num_rows==2
+
+
+@pytest.mark.parametrize('field',['jobs','extras','ledger','rows','sha256','context'])
+def test_conflicting_receipt_after_lost_ack_is_rejected(tmp_path,monkeypatch,field):
+    store=storage.BatchStore(tmp_path,plan(1));store.chunk_jobs=1
+    write=storage.write_json_atomic
+    def conflict(path,value,**kwargs):
+        if path.parent.name=='checkpoints':
+            value=deepcopy(value)
+            value[field]={'jobs':[], 'extras':[{'different':True}], 'ledger':'other.parquet',
+                          'rows':999,'sha256':'wrong','context':{'sources':'wrong'}}[field]
+            write(path,value,**kwargs)
+            raise OSError('lost acknowledgement')
+        return write(path,value,**kwargs)
+    monkeypatch.setattr(storage,'write_json_atomic',conflict)
+    with pytest.raises(ValueError,match='receipt conflicts'):complete(store,store.metadata['jobs'][0])
+    assert store.completed==0 and store.sequence==0 and len(store.pending)==1
+    with pytest.raises(ValueError):store.flush()
+    assert not (tmp_path/'checkpoints/00000001.json').exists()
+
+
+def test_failure_status_cannot_mask_original_or_commit_buffered_jobs(tmp_path,monkeypatch,caplog):
+    store=storage.BatchStore(tmp_path,plan(2))
+    monkeypatch.setattr(storage,'monotonic',lambda:store.last_flush)
+    complete(store,store.metadata['jobs'][0])
+    assert store.completed==0
+    def denied(*args,**kwargs):raise OSError('secondary status publication failure')
+    monkeypatch.setattr(storage,'write_json_atomic',denied)
+    with pytest.raises(ValueError,match='primary computation failure'):
+        try:raise ValueError('primary computation failure')
+        except ValueError as error:
+            storage.record_failure(store,error)
+            raise
+    assert store.metadata['error']=='ValueError: primary computation failure'
+    assert store.metadata['jobs'][0]['status']=='pending'
+    assert storage.read_json_file(tmp_path/'run.json')['status']!='complete'
+    assert 'secondary status publication failure' in caplog.text
+
+
+def test_same_row_count_but_wrong_final_payload_is_rejected(tmp_path):
+    store=storage.BatchStore(tmp_path,plan(1));complete(store,store.metadata['jobs'][0]);store.assemble()
+    pq.write_table(pa.table({'portfolio_id':['wrong'],'net_pnl':[1.]}),tmp_path/'trades.parquet')
+    with pytest.raises(ValueError,match='content mismatch'):store.finish()
+    assert storage.read_json_file(tmp_path/'run.json')['status']!='complete'
+
+
+def test_final_payload_cannot_silently_drop_columns(tmp_path):
+    store=storage.BatchStore(tmp_path,plan(1));complete(store,store.metadata['jobs'][0]);store.assemble()
+    pq.write_table(pa.table({'net_pnl':[1.]}),tmp_path/'trades.parquet')
+    with pytest.raises(ValueError,match='schema mismatch'):store.finish()
+    assert storage.read_json_file(tmp_path/'run.json')['status']!='complete'
+
+
+@pytest.mark.parametrize('corrupt',[False,True])
+def test_receipt_rechecked_on_same_sequence_retry(tmp_path,monkeypatch,corrupt):
+    store=storage.BatchStore(tmp_path,plan(1));store.chunk_jobs=1
+    verify=store._verify_commit
+    monkeypatch.setattr(store,'_verify_commit',lambda *args: (_ for _ in ()).throw(OSError('verification interrupted')))
+    with pytest.raises(OSError):complete(store,store.metadata['jobs'][0])
+    assert store.sequence==0 and store.completed==0
+    monkeypatch.setattr(store,'_verify_commit',verify)
+    if corrupt:
+        ledger=tmp_path/'checkpoints/00000000.parquet'
+        pq.write_table(pa.table({'portfolio_id':['wrong'],'net_pnl':[99.]}),ledger)
+        record=storage.read_json_file(ledger.with_suffix('.json'));record['sha256']=storage.digest(ledger)
+        storage.write_json_atomic(ledger.with_suffix('.json'),record)
+        with pytest.raises(ValueError,match='content mismatch'):store.flush()
+        assert store.sequence==0
+    else:
+        store.flush();store.assemble();store.finish()
+        assert store.sequence==1 and store.completed==1
 
 
 def test_changed_source_or_ledger_fails_closed(tmp_path):
