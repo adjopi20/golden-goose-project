@@ -71,9 +71,10 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
         run.validate_launch(dict(settings(dataset),id_policy="record"),cases,info)
 
 
-def open_app(environment):
+def open_app(environment, source="Arsip Parquet"):
     app=AppTest.from_file(str(ROOT/"model_development/research_gui.py"), default_timeout=30).run()
     app.selectbox[0].select(plan.ROLLING_PROFILE).run()
+    input_by_label(app.selectbox,"Sumber data").select(source).run()
     assert not app.exception
     return app
 
@@ -136,6 +137,59 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
     app.radio[0].set_value("Backtest").run()
     assert any("Backtest belum tersedia" in e.value for e in app.info)
     assert not any(b.label=="Run" for b in app.button)
+
+
+def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeypatch):
+    import pyarrow as pa
+    from utils.dataset_store import Selection, local_import
+
+    tmp, dataset, calls=environment
+    root=tmp/"datasets"
+    monkeypatch.setenv("GG_DATASET_ROOT",str(root))
+    table=pq.read_table(dataset)
+    shift=int((pd.Timestamp("2025-02-01",tz="UTC")-pd.Timestamp("2025-01-20",tz="UTC")).total_seconds()*1000)
+    table=table.set_column(table.schema.get_field_index("timestamp"),"timestamp",
+                           pa.array([stamp.as_py()+shift for stamp in table["timestamp"]]))
+    pq.write_table(table,dataset)
+    ids=table["agg_trade_id"]
+    source=tmp/"TESTUSDT-source.parquet"
+    pq.write_table(table.append_column("first_trade_id",ids)
+                        .append_column("last_trade_id",ids)
+                        .append_column("is_buyer_maker",pa.array([False]*len(ids))),source)
+    identity=("binance","usd-m","TESTUSDT")
+    local_import(root,source,identity,"main",Selection("ms"))
+
+    app=open_app(environment,"Katalog bulanan")
+    assets=input_by_label(app.selectbox,"Aset")
+    assert assets.options==["TESTUSDT · terakhir 2025-02"]
+    assets.select(assets.options[0]).run()
+    assert any("Data tersedia" in caption.value for caption in app.caption)
+    for label in ["Tanggal mulai UTC","Tanggal terakhir UTC (inklusif)"]:
+        input_by_label(app.date_input,label).set_value(date(2025,2,1))
+    input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
+    input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True)
+    app.run()
+    assert not app.exception
+    input_by_label(app.button,"Run").click().run()
+    assert not app.exception and len(calls)==1
+    request=next(run.JOBS.glob("*/job.json"))
+    monthly=run.read_json(request)
+    assert monthly["settings"]["pilot"]["segment"]=="main"
+    assert {part["month"] for part in monthly["monthly_parts"]}=={"2025-01","2025-02"}
+    assert monthly["snapshot_window_ms"][0]==int(pd.Timestamp("2025-02-01",tz="UTC").timestamp()*1000)-200*3600000
+    run.worker(request.parent.name)
+    assert run.read_json(request)["status"]=="complete"
+    monthly_ledger=pd.read_parquet(run.job_output(monthly)/"trades.parquet").drop(columns="run_id")
+
+    cases,_,_=plan.rolling_profile_cases(defaults())
+    archive_id=run.launch_run({**settings(dataset),"first":"2025-02-01","last":"2025-02-01"},cases)
+    run.worker(archive_id)
+    archive=run.read_json(run.JOBS/archive_id/"job.json")
+    assert archive["status"]=="complete"
+    archive_ledger=pd.read_parquet(run.job_output(archive)/"trades.parquet").drop(columns="run_id")
+    fields=["entry_timestamp_ms","exit_timestamp_ms","entry_price","exit_price",
+            "quantity","fees","net_pnl","record_type"]
+    pd.testing.assert_frame_equal(monthly_ledger[fields],archive_ledger[fields])
 
 
 def test_apptest_multiple_values_preview_and_worker_jobs(environment):

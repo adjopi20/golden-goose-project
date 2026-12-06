@@ -1106,8 +1106,11 @@ def sweep_dataset(strategy, mode, cutoff):
     pilot = None
     dataset = None
     info = None
-    pilot_selected = (strategy == "burst_breakout" and st.selectbox(
-        "Sumber data", ["Katalog bulanan", "PostgreSQL (pilot)", "Arsip Parquet"], key=f"{cutoff}-data-source"
+    catalogue_strategy = strategy in ("burst_breakout", ROLLING_PROFILE)
+    sources = (["Katalog bulanan", "PostgreSQL (pilot)", "Arsip Parquet"]
+               if strategy == "burst_breakout" else ["Katalog bulanan", "Arsip Parquet"])
+    pilot_selected = (catalogue_strategy and st.selectbox(
+        "Sumber data", sources, key=f"{cutoff}-data-source"
     ) != "Arsip Parquet")
     if pilot_selected:
         monthly=st.session_state[f"{cutoff}-data-source"] == "Katalog bulanan"

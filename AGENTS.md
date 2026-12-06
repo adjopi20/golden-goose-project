@@ -8,9 +8,10 @@ Active parts use storage/datasets/assets/<symbol>/<venue>-<product>/<segment>/
 <YYYY-MM>--<immutable-id>.parquet. Use local-list for active months and last_month;
 historical flat UUID parts remain readable for pinned jobs.
 Corrections require explicit UTC replacement bounds. Preserve pinned old parts.
-Burst Breakout 1H GUI can select monthly assets, pin parts and create snapshots for
-existing runners. Archive migration is approved per source with space and data
-quality checks; production integration remains separate.
+Burst Breakout 1H and Rolling Volume Profile Observe GUIs can select monthly
+assets, pin parts and create snapshots for existing runners. Archive migration
+is approved per source with space and data quality checks; production integration
+remains separate.
 Keep source archives read-only. PostgreSQL remains an explicitly selected historical pilot.
 Owner declares every current storage archive Binance USD-M Futures. The folder
 AINUUSDT contains AINUSDT data; EVAUSDT contains EVAAUSDT data. Use source symbols.

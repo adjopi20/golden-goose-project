@@ -382,3 +382,9 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Owner observed duplicate BTCUSDC rows in the research asset dropdown. The catalog contains two nonoverlapping ID segments around the 2025-07-01 UTC aggTrade ID reset; physical parts already share one BTCUSDC asset parent.
 - The Burst monthly selector now shows BTCUSDC once and exposes historical date ranges only after asset selection. The selected segment remains pinned in the existing runner; cross-reset replay is not silently merged.
 - Streamlit UI tests for monthly and pilot paths passed; full research-run suite: 22 passed. No data files, catalog rows, strategy rules, or production services changed.
+
+### 2026-12-06 WIB - Codex - UI - Rolling Profile monthly catalog
+
+- Owner requested the existing Burst monthly-asset picker for Mean Reversion with Rolling Volume Profile. Observe now offers monthly catalog or archive; PostgreSQL remains Burst-only and Rolling Backtest remains unavailable.
+- Existing monthly snapshot worker is reused. The rolling window includes the longest selected 1H lookback; the worker now accepts the existing list-shaped Observe grid after snapshot creation. Strategy and raw data are unchanged.
+- Synthetic AppTest selected an asset, pinned January/February parts for 200h cross-month warm-up, completed Observe, and matched archive-run trade timing, prices, quantity, fees and PnL. Full rolling-GUI/research-run suite: 27 passed. No real market run or production change.

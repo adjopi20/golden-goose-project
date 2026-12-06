@@ -97,6 +97,8 @@ def pilot_window(settings, cases, info):
     start = (first - date(1970, 1, 1)).days * 86_400_000
     end = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
     hour = 3_600_000
+    if settings.get("strategy") == ROLLING_PROFILE:
+        return [start - max(case["lookback_bars"] for case in cases) * hour, end]
     lower = start - burst_warmup_hours(start, cases) * hour
     for case in cases:
         if case.get("slope_filter") == "ema200":
@@ -582,9 +584,11 @@ def launch_run(settings, cases):
     if not python.is_file():
         raise ValueError("Buat .venv checkout ini dan instal requirements.txt sebelum Run.")
     pilot = settings.get("pilot")
-    if pilot and (settings.get("strategy") != "burst_breakout" or
-                  (pilot.get("backend") != "monthly" and pilot != PILOT_SOURCE)):
-        raise ValueError("Sumber PostgreSQL harus memakai konfigurasi pilot Burst Breakout.")
+    if pilot and not ((pilot.get("backend") == "monthly" and
+                      settings.get("strategy") in ("burst_breakout", ROLLING_PROFILE)) or
+                     (settings.get("strategy") == "burst_breakout" and pilot == PILOT_SOURCE)):
+        raise ValueError("Sumber katalog bulanan hanya mendukung Burst dan Rolling Profile; "
+                         "PostgreSQL pilot hanya mendukung Burst.")
     if is_v31_replay(settings):
         from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import scenarios
 
@@ -693,7 +697,9 @@ def worker(run_id, *, resume=False):
                         snapshot = pilot_cli("snapshot", pilot, "--from", first, "--to", last,
                                              "--include-boundaries", "--output", f"/out/{name}", directory=directory)
                     info = dataset_info(path, root=directory)
-                    validate_launch(settings, read_json(grid)["model_cases"], info)
+                    saved_grid = read_json(grid)
+                    validate_launch(settings, saved_grid if isinstance(saved_grid,list)
+                                    else saved_grid["model_cases"], info)
                     job["source"] = source_identity([path])
                     job["research_data"] = {**pilot, "requested_window_ms": job["snapshot_window_ms"],
                                             "first_ms": info["first"], "last_ms": info["last"],

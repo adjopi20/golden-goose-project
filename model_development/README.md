@@ -86,6 +86,11 @@ tetap menjadi rujukan untuk analisis lanjutan.
 
 Untuk **Mean Reversion with Rolling Volume Profile**, pilih **Observe** dan buka
 **Konfigurasi Sweep**. Default: 200 bar 1H, 50 bin, VA 70%, buffer stop 0,10%.
+Pada **Sumber data**, pilih **Katalog bulanan** lalu aset dan rentang ID yang
+tersedia. GUI menampilkan cakupan UTC, mengambil partisi lintas bulan beserta
+warm-up terpanjang, dan menyimpan daftar partisi yang dipakai pada receipt.
+**Arsip Parquet** tetap tersedia untuk sumber lama. PostgreSQL pilot tidak
+dipakai strategi ini.
 Setiap field menerima beberapa nilai; pratinjau menampilkan perkalian kombinasi
 sebelum Run. Dataset harus mencakup warm-up sebanyak jendela terpanjang yang
 dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe memakai

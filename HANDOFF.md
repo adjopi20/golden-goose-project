@@ -61,6 +61,9 @@ and the Burst monthly asset dropdown shows the latest month.
 BTCUSDC appears once in the Burst asset picker; the user chooses one of the
 pre/post-2025-07-01 ranges after selecting it. The catalog retains separate
 ID segments and each run stays within one segment.
+Rolling Volume Profile Observe now uses the same monthly asset picker and
+snapshot reader, with warm-up from its longest selected 1H lookback. It keeps
+one declared ID segment per run; Backtest for that strategy is still unavailable.
 AAVEUSDC has 18,573,544 rows in 17 active monthly parts (2025-06 through
 2026-10). The original long Parquet was removed at the owner's request after
 source and catalog row counts and every active part hash matched. The original

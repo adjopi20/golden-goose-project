@@ -196,7 +196,7 @@
       "horizon_hours"
     ],
     "pending": [],
-    "last_sync": "2026-12-05",
-    "verification": "Synthetic dual-profile episode outcomes, next-print causality and legacy parity; AppTest preview/dispatch/CLI/history/detail; localhost Streamlit agent API controls."
+    "last_sync": "2026-12-06",
+    "verification": "Synthetic dual-profile episode outcomes, next-print causality and legacy parity; AppTest preview/dispatch/CLI/history/detail; monthly catalog Observe with cross-month warm-up and trade-field parity against archive; localhost Streamlit agent API controls."
   }
 }
