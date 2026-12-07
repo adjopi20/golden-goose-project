@@ -507,3 +507,18 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Optional raw Observe execution configuration hook passes actual entry/exit fee rates. Strategy evaluates `(entry_fee_bps+exit_fee_bps)/10000 * E/abs(E-S)` at candidate fill with resolved stop before quota consumption. Same-entry-price exit estimate follows Burst convention. Equality passes with numerical tolerance; missing runtime fees fail explicitly when enabled. Rejections are persisted in diagnostics with setup, price, stop and estimated fee/R.
 - Verification: 77 tests and 4 subtests passed across rolling strategy/GUI and Observe batch/resume. Covers asymmetric/zero rates, all thresholds, boundary equality, both directions, actual reward/risk stop, invalid limits, quota after rejection, historical Off behavior, 1H/15m raw replay with rate wiring and GUI sweep parity. Agent API returned ready with all three thresholds selected; temporary test server stopped. git diff --check passed. Installed ty/mypy unavailable per prior environment check.
 - No market study or historical receipt changes. Existing user SESSION_LOG edits and local untracked skills excluded from source commit. Next: select desired thresholds in Observe for a separately requested development run.
+
+
+### 2026-12-08 WIB - Codex - model-dev/UI - Daily ATR middle band - berjalan
+
+- Scope approved: add Off/P15-P85 ATR filter in strategy and GUI. Owner selected 14 daily candles for Wilder ATR and 14 preceding ATR values for percentiles, replacing the proposed 180-day reference. Local/GitHub main matched b3d8f5d; existing user edits and untracked skills preserved.
+- Implemented shared research ATR, causal UTC daily snapshots with linear quantiles, entry rejection before fill quota, per-entry diagnostics and catalogue field. Warm-up method now accounts for 29 complete daily candles and is reused by selector/snapshot and launch validation.
+- Initial 66 model tests passed, including future-invariance and raw 1H/15m entry paths with ATR/fee sweep. Final regression/GUI checks pending. No market replay. Next: complete verification and publish source.
+
+### 2026-12-08 WIB - Codex - model-dev/UI - Daily ATR middle band - selesai
+
+- Implemented ITER-008 ATR filter Off/P15-P85 for Rolling. Uses shared Wilder ATR(14) from completed UTC daily OHLC and linear P15/P85 of the preceding 14 ATR values, excluding the value evaluated. Current daily candle excluded; update available 00:00 UTC / 07:00 WIB. Threshold equality passes.
+- Entry-only gate rejects low/high/unready ATR before fill quota, preserving active-position exits and allowing independent fee/ATR sweep. Diagnostics persist daily snapshots/reference bounds and rejected setup identities/reasons. GUI catalogue and history labels expose Filter ATR harian.
+- Shared Config warmup method supplies 29 complete prior daily candles for ATR seed, history and latest observation. GUI monthly snapshot and launch validation use the same method; ATR Off retains profile-based warmup.
+- Verification: 108 tests and 4 subtests passed across model/GUI, research dispatch and Observe batch/resume. Includes computed rising/falling rejection, equality/missing snapshot, future-invariance, partial-day cutoff, quota, 1H/15m raw replay with ATR/fee alternatives and GUI sweep count/warmup. Localhost agent API verified both options selected with ready status; temporary server stopped. git diff --check passed. Installed ty/mypy unavailable per prior checks.
+- No market-data replay, historical receipt change or production action. Existing user log edits and untracked local skills excluded from source commit. Next: select Off/P15-P85 in Filter entry for an authorized comparison run.

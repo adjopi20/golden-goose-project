@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from indicator.volume_profile import build_basic_volume_profile
+from indicator.research.atr import average_true_range
 from model_development.observation_cache import aggregate_candles
 from utils.closed_candle_context import CandleContext, timeframe_ms
 
@@ -35,12 +36,15 @@ class Config:
     reward_risk: float = 1.0
     max_poc_distance: float | None = None
     max_fee_r: float | None = None
+    atr_filter: str = "off"
     base_timeframe: str = field(default="1m", init=False)
     calculation_timeframe: str = "1h"
     evaluation_timeframe: str = field(default="trade", init=False)
     observation_window: dict | None = None
 
     def __post_init__(self):
+        if self.atr_filter not in ("off", "p15_p85"):
+            raise ValueError("ATR filter must be off or p15_p85")
         if self.max_fee_r is not None and (type(self.max_fee_r) not in (int, float)
                 or not isfinite(self.max_fee_r) or self.max_fee_r < 0):
             raise ValueError("Maximum fee/R must be nonnegative and finite, or None for Off")
@@ -80,6 +84,13 @@ class Config:
                 or not 0 < self.value_area_fraction <= 1 or not 0 <= self.stop_buffer_fraction < 1):
             raise ValueError("Invalid value area or stop buffer fraction")
 
+    def warmup_start_ms(self, start_ms):
+        profile_start = start_ms-self.lookback_bars*timeframe_ms(self.calculation_timeframe)
+        if self.atr_filter == "off":
+            return profile_start
+        # 15 daily candles seed ATR(14), then 14 more provide the reference and current ATR.
+        return min(profile_start, start_ms//DAY*DAY-29*DAY)
+
 
 class RollingVolumeProfile:
     needs_observation_prints = True
@@ -100,6 +111,7 @@ class RollingVolumeProfile:
         self.open_trade_window = None
         self.extreme_candidate = None
         self.execution_fees = None
+        self.atr_by_day = {}
 
     def configure_execution(self, *, entry_fee_bps, exit_fee_bps):
         rates = (entry_fee_bps, exit_fee_bps)
@@ -122,7 +134,7 @@ class RollingVolumeProfile:
         if any(pd.isna(bound) or int(bound.timestamp()*1000) % timeframe_ms(self.config.calculation_timeframe) != 0 for bound in bounds):
             raise ValueError("Declare start and exclusive end at UTC interval boundaries")
         left, right = (int(bound.timestamp() * 1000) for bound in bounds)
-        warmup_start = left - self.config.lookback_bars * timeframe_ms(self.config.calculation_timeframe)
+        warmup_start = self.config.warmup_start_ms(left)
         if not source_start_ms <= warmup_start < left < right <= source_end_ms:
             raise ValueError("Source must cover the full profile warm-up and observation window")
         window = dict(effective_start_utc=bounds[0].isoformat(),
@@ -149,6 +161,7 @@ class RollingVolumeProfile:
         self.episodes_by_id.clear()
         self.daily_windows.clear()
         self.daily_start = self.open_trade_window = None
+        self._prepare_atr_filter(minutes, start_ms=start_ms, as_of_ms=as_of_ms)
         daily = self.config.daily_entry_profile is not None
         if daily:
             self.observation_diagnostics["trade_windows"] = []
@@ -208,6 +221,31 @@ class RollingVolumeProfile:
             self._finish_episode(as_of_ms)
         return [(eligible, eligible[0] if isinstance(eligible, tuple) else eligible)
                 for eligible in sorted(self.signals)]
+
+    def _prepare_atr_filter(self, minutes, *, start_ms, as_of_ms):
+        self.atr_by_day = {}
+        if self.config.atr_filter == "off":
+            return
+        first = start_ms//DAY*DAY-29*DAY
+        end = as_of_ms//DAY*DAY
+        bars = aggregate_candles(minutes, "1d", first, end)
+        daily = CandleContext(bars, as_of_ms=as_of_ms, base_timeframe="1d").candles("1d")
+        atr = average_true_range(daily.high, daily.low, daily.close, window=14)
+        history = atr.shift(1).rolling(14, min_periods=14)
+        low = history.quantile(.15, interpolation="linear")
+        high = history.quantile(.85, interpolation="linear")
+        for i in range(28, len(daily)):
+            available = int(daily.end_ms.iloc[i])
+            if available < start_ms//DAY*DAY:
+                continue
+            self.atr_by_day[available] = dict(available_at_ms=available, atr=float(atr.iloc[i]),
+                lower=float(low.iloc[i]), upper=float(high.iloc[i]),
+                reference_start_ms=int(daily.timestamp_ms.iloc[i-14]),
+                reference_end_exclusive_ms=int(daily.end_ms.iloc[i-1]))
+        self.observation_diagnostics["atr_filter"] = dict(mode=self.config.atr_filter,
+            timeframe="1d", timezone="UTC", period_days=14, reference_days=14,
+            quantiles=[.15, .85], interpolation="linear", evaluated=0, rejected=0,
+            rejected_entries=[], snapshots=list(self.atr_by_day.values()))
 
     def _finish_episode(self, observed_end):
         episode = self.episode
@@ -545,6 +583,22 @@ class RollingVolumeProfile:
         target = price + sign * abs(price - signal["stop"]) if self.config.target_mode == "1r" else signal["target"]
         if not isfinite(target) or target <= 0:
             return None
+        if self.config.atr_filter != "off":
+            day = timestamp_ms//DAY*DAY
+            snapshot = self.atr_by_day.get(day)
+            diagnostics = self.observation_diagnostics.get("atr_filter")
+            if diagnostics is None:
+                raise ValueError("ATR filter requires prepared daily history")
+            diagnostics["evaluated"] += 1
+            if snapshot is None or not snapshot["lower"] <= snapshot["atr"] <= snapshot["upper"]:
+                diagnostics["rejected"] += 1
+                reason = "not_ready" if snapshot is None else "low" if snapshot["atr"] < snapshot["lower"] else "high"
+                diagnostics["rejected_entries"].append(dict(setup_id=signal["setup_id"],
+                    timestamp_ms=timestamp_ms, reason=reason, snapshot=snapshot))
+                if window is not None:
+                    window["blocked_by_atr"] = window.get("blocked_by_atr", 0)+1
+                self._entry_status(signal, "atr_blocked")
+                return None
         if self.config.max_fee_r is not None:
             if self.execution_fees is None:
                 raise ValueError("Maximum fee/R requires execution fee rates from the runner")

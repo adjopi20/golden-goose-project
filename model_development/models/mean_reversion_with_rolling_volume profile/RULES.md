@@ -47,6 +47,14 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Filter ATR harian (ITER-008, aturan aktif)
+
+- `atr_filter=off` adalah default. Alternatif `p15_p85` mengizinkan entry saat ATR terbaru berada dalam batas inklusif P15 sampai P85. Nilai ATR memakai harga absolut instrumen, tanpa normalisasi persentase.
+- ATR adalah Wilder ATR(14) dari candle 1D UTC yang sudah selesai, menggunakan kalkulator riset bersama dengan SMA seed 14 true range setelah previous close tersedia. Pembanding adalah 14 nilai ATR harian sebelumnya, mengecualikan nilai ATR yang sedang dinilai. Kuantil memakai interpolasi linear. Daily update tersedia 00:00 UTC / 07:00 WIB.
+- Pemeriksaan pada calon fill memakai snapshot yang tersedia pada awal hari UTC fill. ATR di bawah P15, di atas P85 atau belum tersedia menolak kandidat sebelum kuota fill terpakai. Setup dan expiry tetap mengikuti mekanisme yang dipilih. Posisi terbuka tetap dikelola dengan exit yang diputuskan saat entry. Filter fee/R tetap berlaku pada kandidat yang lolos ATR.
+- Warm-up membutuhkan 29 candle harian lengkap sebelum awal hari observasi untuk seed, 14 sampel pembanding dan nilai saat ini. Jika warm-up profil lebih panjang, ambil yang paling awal. Selector katalog bulanan, snapshot dan validasi launch memakai metode warm-up konfigurasi yang sama. Hari berjalan tidak masuk ATR. Definisi ini tidak menjamin tepat 70% setup lolos, termasuk ketika kuantil bertie.
+- `diagnostics.atr_filter` mencatat definisi, snapshot harian ATR/P15/P85 dan periode referensi, jumlah evaluasi/penolakan, alasan low/high/not_ready, serta snapshot setiap entry yang ditolak. Counter per-jendela blocked_by_atr tidak menggunakan kuota fill.
+
 ## Maksimum fee/R (ITER-007, aturan aktif)
 
 - `max_fee_r=None` mematikan filter. GUI Filter entry menyediakan Off (default), 0.05R, 0.10R dan 0.20R. Pilihan independen dapat disweep pada semua mekanisme/interval/TP/SL yang didukung.
@@ -115,6 +123,12 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-008 — 2026-12-08
+
+- Parent ITER-007. Pengguna memilih ATR 14 hari dengan persentil pembanding 14 hari dan middle band 15/70/15 untuk strategi dan GUI.
+- Perubahan: filter Off/P15-P85 pada calon entry, ATR Wilder harian dari kalkulator bersama, referensi causal 14 nilai ATR sebelumnya, diagnostics dan warm-up snapshot bersama. Konfigurasi ATR independen dari interval profil, target, stop dan fee/R.
+- Hipotesis: kondisi volatilitas tengah lebih cocok bagi pantulan ke equilibrium dibanding dua ekor distribusi terbaru. Uji sintetis meliputi kausalitas, kuantil inklusif, volatilitas rendah/tinggi, quota dan sweep. Belum ada market replay untuk filter ini.
 
 ### ITER-007 — 2026-12-07
 

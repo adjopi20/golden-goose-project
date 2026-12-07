@@ -28,7 +28,7 @@ def environment(tmp_path, monkeypatch):
     monkeypatch.setattr(results, "MODELS", tmp_path)
     boundary = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp() * 1000)
     rows = []
-    for offset in range(-300, 0):
+    for offset in range(-720, 0):
         opening = boundary + offset * 3600000
         rows.extend([(opening, 90., 1.), (opening+1, 110., 1.), (opening+2, 100.2, 100.)])
     for hour in range(24):
@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-007",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-008",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -64,6 +64,8 @@ def test_extreme_controls_and_independent_sweep(environment):
     for hidden in ["Profil volume terbaru (bar)", "Batas konfirmasi (jam)",
                    "Maksimum jarak POC ke entry"]:
         assert hidden not in labels
+    assert "Filter ATR harian" in labels
+    assert input_by_label(app.button_group,"Filter ATR harian").value == ["off"]
     assert "Maksimum fee/R" in labels
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [None]
     assert labels[:3] == ["Mekanisme Harga", "Interval bar", "Jendela rolling"]
@@ -91,6 +93,12 @@ def test_extreme_controls_and_independent_sweep(environment):
     input_by_label(app.button_group,"Maksimum fee/R").set_value([.05,.10,.20]).run()
     assert not app.exception
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [.05,.10,.20]
+    choices["atr_filter"] = ["off", "p15_p85"]
+    cases, blocked, _ = plan.rolling_profile_cases(choices)
+    assert not blocked and len(cases) == 64
+    assert run.pilot_window(settings(environment[1]), cases, info)[0] == start-29*86400000
+    input_by_label(app.button_group,"Filter ATR harian").set_value(["off", "p15_p85"]).run()
+    assert not app.exception
 
 
 def test_catalogue_alternatives_and_longest_warmup(environment):

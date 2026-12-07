@@ -344,6 +344,14 @@ ROLLING_CATALOGUE = json.loads((Path(__file__).resolve().parents[1] /
 ROLLING_PROFILE = Path(ROLLING_CATALOGUE["source"][0]).parent.name
 
 
+def rolling_profile_warmup_start(cases, start_ms):
+    from model_development.phase_1.observe import load_model
+
+    model = Path(__file__).resolve().parent / "models" / ROLLING_PROFILE / "strategy.py"
+    config_type = type(load_model(model, {}).config)
+    return min(config_type(**case).warmup_start_ms(start_ms) for case in cases)
+
+
 def rolling_profile_cases(choices, *, observe=True):
     from model_development.phase_1.observe import load_model
 

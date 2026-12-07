@@ -13,12 +13,72 @@ from model_development.research_storage import read_batch
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "mean_reversion_with_rolling_volume profile"
 HOUR = 3_600_000
+DAY = 24*HOUR
 
 
 def extreme_model(**settings):
     from model_development.phase_1.observe import load_model
     return load_model(MODEL / "strategy.py", dict(entry_mode="extreme", lookback_bars=24,
         stop_mode="attempt_extreme", target_mode="opposite_va", **settings))
+
+
+def daily_minutes(ranges):
+    ranges = np.asarray(ranges, dtype=float)
+    return pd.DataFrame(dict(timestamp_ms=np.arange(len(ranges))*DAY,
+        open=np.full(len(ranges),100.), high=100.+ranges/2, low=100.-ranges/2,
+        close=np.full(len(ranges),100.), volume=np.ones(len(ranges))))
+
+
+@pytest.mark.parametrize("rising", [True, False])
+def test_atr_uses_previous_14_values_and_is_future_invariant(rising):
+    from indicator.research.atr import average_true_range
+    ranges = np.arange(1.,43.)
+    minutes = daily_minutes(ranges if rising else ranges[::-1])
+    model = extreme_model(atr_filter="p15_p85")
+    model._prepare_atr_filter(minutes, start_ms=29*DAY, as_of_ms=42*DAY)
+    snapshot = model.atr_by_day[29*DAY]
+    atr = average_true_range(minutes.high, minutes.low, minutes.close, window=14)
+    assert snapshot["atr"] == atr.iloc[28]
+    assert snapshot["lower"] == pytest.approx(atr.iloc[14:28].quantile(.15))
+    assert snapshot["upper"] == pytest.approx(atr.iloc[14:28].quantile(.85))
+    assert snapshot["reference_start_ms"] == 14*DAY
+    assert snapshot["reference_end_exclusive_ms"] == 28*DAY
+    assert snapshot["atr"] > snapshot["upper"] if rising else snapshot["atr"] < snapshot["lower"]
+    model.pending["rolling_volume_profile"] = dict(setup_id="computed-atr", direction="long", target=102., stop=99.)
+    assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=29*DAY+HOUR) is None
+    rejected = model.observation_diagnostics["atr_filter"]["rejected_entries"][0]
+    assert rejected["reason"] == ("high" if rising else "low")
+    minutes.loc[29:, "high"] = 1000.
+    model._prepare_atr_filter(minutes, start_ms=29*DAY, as_of_ms=29*DAY+HOUR)
+    assert model.atr_by_day[29*DAY] == snapshot
+    assert len(model.atr_by_day) == 1
+
+
+@pytest.mark.parametrize("value,allowed", [(1.,False),(2.,True),(3.,True),(4.,True),(5.,False),(None,False)])
+def test_atr_band_and_missing_snapshot_do_not_consume_quota(value, allowed):
+    model = extreme_model(atr_filter="p15_p85", daily_entry_profile="1x")
+    model._prepare_atr_filter(daily_minutes(np.full(29, 2.)), start_ms=29*DAY, as_of_ms=29*DAY)
+    if value is None:
+        model.atr_by_day.clear()
+    else:
+        model.atr_by_day[29*DAY].update(atr=value, lower=2., upper=4.)
+    model.daily_windows[0] = dict(filled=0, loss_streak_halt=False)
+    model.pending["rolling_volume_profile"] = dict(setup_id="atr", direction="long",
+        target=102., stop=99., daily_start_ms=0)
+    position = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=29*DAY+HOUR)
+    assert (position is not None) == allowed
+    assert model.daily_windows[0]["filled"] == int(allowed)
+    assert model.observation_diagnostics["atr_filter"]["rejected"] == int(not allowed)
+
+
+def test_atr_warmup_and_invalid_setting():
+    model = extreme_model(atr_filter="p15_p85", calculation_timeframe="15m")
+    start = pd.Timestamp("2025-01-30T12:00:00Z")
+    ms = int(start.timestamp()*1000)
+    window = model.prepare_observation_window(start, start+pd.Timedelta(hours=1),0,ms+2*HOUR)
+    assert window["warmup_start_ms"] == int(start.normalize().timestamp()*1000)-29*DAY
+    with pytest.raises(ValueError, match="ATR filter"):
+        extreme_model(atr_filter="invalid")
 
 
 @pytest.mark.parametrize("cap,allowed", [(None, True), (.05, False), (.10, True), (.20, True)])
@@ -178,7 +238,8 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     start = pd.Timestamp("2025-01-10T00:00:00Z")
     boundary = int(start.timestamp()*1000)
     rows = []
-    for offset in range(-24, 0):
+    warmup_bars = 30*DAY//duration
+    for offset in range(-warmup_bars, 0):
         rows.extend([(boundary+offset*duration, 90., 1.),
                      (boundary+offset*duration+1, 110., 1.)])
     rows.extend([(boundary, 89., 1.), (boundary+1, 92., 1.),
@@ -195,7 +256,8 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     grid = tmp_path/"grid.json"
     grid.write_text(json.dumps([dict(entry_mode="extreme", lookback_bars=24,
         calculation_timeframe=interval, target_mode="opposite_va", stop_mode="reward_risk",
-        reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap) for cap in [None,.05,.1,.2]]))
+        reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap, atr_filter=atr)
+        for cap in [None,.05,.1,.2] for atr in ["off","p15_p85"]]))
     output = tmp_path/"runs"/"extreme"
     main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
           "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
@@ -205,16 +267,20 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
           "--inspection-status", "development", "--output", str(output)])
     ledger = pd.read_parquet(output/"trades.parquet")
     trades = ledger[ledger.record_type == "closed_trade"]
-    assert len(trades) == 3
+    assert len(trades) == 6
     receipt = read_batch(output/"run.json", include_plan=True, verify=True)
-    rejected, = [j for j in receipt["jobs"] if j["configuration"]["max_fee_r"] == .05]
+    rejected, = [j for j in receipt["jobs"] if j["configuration"]["max_fee_r"] == .05
+                 and j["configuration"]["atr_filter"] == "p15_p85"]
     assert rejected["counts"]["closed_trades"] == 0
     assert rejected["diagnostics"]["fee_filter"]["rejected"] == 1
     assert rejected["diagnostics"]["fee_filter"]["exit_fee_bps"] == 40.
     assert rejected["diagnostics"]["fee_filter"]["rejected_entries"][0]["estimated_fee_r"] == pytest.approx(.0924)
+    assert rejected["diagnostics"]["atr_filter"]["evaluated"] == 1
+    assert rejected["diagnostics"]["atr_filter"]["rejected"] == 0
+    assert rejected["diagnostics"]["atr_filter"]["snapshots"][0]["atr"] == pytest.approx(20.)
     trade = trades.iloc[0].to_dict()
     assert trade["entry_price"] == 98.
-    assert trade["entry_agg_trade_id"] == 54
+    assert trade["entry_agg_trade_id"] == warmup_bars*2+6
     assert trade["decision_timestamp_ms"] == boundary+2*duration
     assert trade["entry_timestamp_ms"] == boundary+2*duration
     assert trade["target"] == 105.

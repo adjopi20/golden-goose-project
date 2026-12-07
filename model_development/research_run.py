@@ -17,7 +17,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from model_development.models.burst_breakout.strategy import INITIATIVE_SIZING_MODES, vwap_history_start
-from model_development.research_plan import ROLLING_PROFILE
+from model_development.research_plan import ROLLING_PROFILE, rolling_profile_warmup_start
 from model_development.observation_cache import source_identity
 from model_development.phase_1.observe import infer_instrument
 from utils.engine.adapters.paper_execution import Config, validate_config
@@ -98,7 +98,7 @@ def pilot_window(settings, cases, info):
     end = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
     hour = 3_600_000
     if settings.get("strategy") == ROLLING_PROFILE:
-        return [start - max(case["lookback_bars"] * (900_000 if case.get("calculation_timeframe", "1h") == "15m" else hour) for case in cases), end]
+        return [rolling_profile_warmup_start(cases, start), end]
     lower = start - burst_warmup_hours(start, cases) * hour
     for case in cases:
         if case.get("slope_filter") == "ema200":
@@ -203,10 +203,13 @@ def validate_launch(settings, cases, info):
         if settings["id_policy"] != "error":
             raise ValueError("Rolling Volume Profile memerlukan ID kontinu tanpa segmentasi.")
         longest = max(cases, key=lambda case: case["lookback_bars"] * (900_000 if case.get("calculation_timeframe", "1h") == "15m" else 3_600_000))
-        warmup = start_ms - longest["lookback_bars"] * (900_000 if longest.get("calculation_timeframe", "1h") == "15m" else 3_600_000)
+        warmup = rolling_profile_warmup_start(cases, start_ms)
         if info["first"] > warmup or info["last"] < end_ms:
+            atr_note = ""
+            if any(case.get("atr_filter", "off") != "off" for case in cases):
+                atr_note = " Filter ATR aktif memerlukan 29 candle harian lengkap sebelum awal hari observasi."
             raise ValueError(f"Dataset harus mencakup warm-up {longest['lookback_bars']} bar {longest.get('calculation_timeframe', '1h').upper()} sebelum mulai "
-                             "dan seluruh periode UTC sampai akhir eksklusif.")
+                             "dan seluruh periode UTC sampai akhir eksklusif."+atr_note)
         model = load_model(ROLLING_MODEL, longest)
         for case in cases:
             type(model.config)(**case)

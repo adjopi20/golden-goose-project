@@ -71,6 +71,7 @@ VARIATION_LABELS = {
     "one_entry_per_utc_day": "Batas satu entry per hari UTC",
     "daily_entry_profile": "Batas trade harian",
     "max_poc_distance": "Maksimum jarak POC ke entry",
+    "atr_filter": "Filter ATR harian",
     "target_mode": "Target profit",
     "stop_mode": "Stop loss",
     "lookback_days": "Lookback (hari)",
@@ -175,6 +176,8 @@ def variation_label(column):
 
 
 def variation_value(name, value):
+    if name == "atr_filter":
+        return {"off": "Off", "p15_p85": "P15-P85 (70% tengah)"}.get(value, value)
     if name == "stop_mode":
         return {"profile": "Batas atas/bawah volume profile", "reward_risk": "Berdasarkan Reward:Risk", "attempt_extreme": "Ekstrem percobaan"}.get(value, value)
     if name == "max_poc_distance" and value is not None:

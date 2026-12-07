@@ -278,6 +278,25 @@
       "tab": "Filter entry"
     },
     {
+      "id": "atr_filter",
+      "runner_key": "atr_filter",
+      "gui_title": "Filter ATR harian",
+      "default": "off",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "p15_p85",
+          "label": "P15-P85 (70% tengah)"
+        }
+      ],
+      "help": "ATR Wilder 14 candle 1D UTC selesai dibandingkan P15/P85 dari 14 nilai ATR sebelumnya. Batas inklusif. Update 07:00 WIB. Warm-up 29 hari lengkap. Tarif fee dan profil tetap mengikuti konfigurasi run.",
+      "tab": "Filter entry"
+    },
+    {
       "id": "recent_bars",
       "runner_key": "recent_bars",
       "gui_title": "Profil volume terbaru (bar)",
@@ -351,11 +370,12 @@
       "recent_bars",
       "confirmation_hours",
       "horizon_hours",
-      "max_fee_r"
+      "max_fee_r",
+      "atr_filter"
     ],
     "pending": [],
-    "last_sync": "2026-12-07",
-    "verification": "77 tests and 4 subtests passed across strategy, GUI, Observe batch/resume. Localhost agent API verified all three thresholds selected together with ready status."
+    "last_sync": "2026-12-08",
+    "verification": "108 tests and 4 subtests passed across strategy, GUI, dispatch and Observe batch/resume. Localhost agent API verified Off/P15-P85 selected together with ready status."
   },
-  "iteration": "ITER-007"
+  "iteration": "ITER-008"
 }
