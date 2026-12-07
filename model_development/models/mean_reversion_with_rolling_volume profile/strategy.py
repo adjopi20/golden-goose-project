@@ -36,6 +36,7 @@ class Config:
     reward_risk: float = 1.0
     max_poc_distance: float | None = None
     max_fee_r: float | None = None
+    min_reward_risk: float | None = None
     atr_filter: str = "off"
     base_timeframe: str = field(default="1m", init=False)
     calculation_timeframe: str = "1h"
@@ -43,6 +44,9 @@ class Config:
     observation_window: dict | None = None
 
     def __post_init__(self):
+        if self.min_reward_risk is not None and (type(self.min_reward_risk) not in (int, float)
+                or not isfinite(self.min_reward_risk) or self.min_reward_risk <= 0):
+            raise ValueError("Minimum reward/risk must be positive and finite, or None for Off")
         if self.atr_filter not in ("off", "p15_p85"):
             raise ValueError("ATR filter must be off or p15_p85")
         if self.max_fee_r is not None and (type(self.max_fee_r) not in (int, float)
@@ -598,6 +602,23 @@ class RollingVolumeProfile:
                 if window is not None:
                     window["blocked_by_atr"] = window.get("blocked_by_atr", 0)+1
                 self._entry_status(signal, "atr_blocked")
+                return None
+        if self.config.min_reward_risk is not None:
+            reward_risk = abs(target-price) / abs(price-stop)
+            diagnostics = self.observation_diagnostics.setdefault("reward_risk_filter", dict(
+                min_reward_risk=self.config.min_reward_risk,
+                formula="abs(target - entry_price) / abs(entry_price - stop)",
+                basis="before fees and exit slippage", evaluated=0, rejected=0, rejected_entries=[]))
+            diagnostics["evaluated"] += 1
+            if reward_risk < self.config.min_reward_risk and not isclose(
+                    reward_risk, self.config.min_reward_risk, rel_tol=1e-12):
+                diagnostics["rejected"] += 1
+                diagnostics["rejected_entries"].append(dict(setup_id=signal["setup_id"],
+                    timestamp_ms=timestamp_ms, entry_price=price, target=target, stop=stop,
+                    actual_reward_risk=reward_risk))
+                if window is not None:
+                    window["blocked_by_reward_risk"] = window.get("blocked_by_reward_risk", 0)+1
+                self._entry_status(signal, "reward_risk_blocked")
                 return None
         if self.config.max_fee_r is not None:
             if self.execution_fees is None:

@@ -522,3 +522,21 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Shared Config warmup method supplies 29 complete prior daily candles for ATR seed, history and latest observation. GUI monthly snapshot and launch validation use the same method; ATR Off retains profile-based warmup.
 - Verification: 108 tests and 4 subtests passed across model/GUI, research dispatch and Observe batch/resume. Includes computed rising/falling rejection, equality/missing snapshot, future-invariance, partial-day cutoff, quota, 1H/15m raw replay with ATR/fee alternatives and GUI sweep count/warmup. Localhost agent API verified both options selected with ready status; temporary server stopped. git diff --check passed. Installed ty/mypy unavailable per prior checks.
 - No market-data replay, historical receipt change or production action. Existing user log edits and untracked local skills excluded from source commit. Next: select Off/P15-P85 in Filter entry for an authorized comparison run.
+
+
+### 2026-12-08 WIB - Codex - model-dev/UI - Actual entry risk reward filter - berjalan
+
+- Scope: owner clarified maximum Risk:Reward 1:1 / 1.2:1 / 1.5:1 and minimum Reward:Risk 1.5:1, plus Off and independent GUI sweep. Local/GitHub main matched eba5286; no Observe worker active. Existing user log edits and untracked skills preserved.
+- Implementing one minimum actual reward/risk field (1 / 5:6 / 2:3 / 1.5), resolved from fill price and final TP/SL before fees. Reject without changing exits or consuming quota. Catalogue owns labels, with per-rejection diagnostics.
+- Next: verify both directions, boundary equality, actual stop/target methods, raw runner and GUI sweep, then publish the scoped source. No market replay authorized.
+
+- Verification progress: model unit/raw-runner checks passed, including 1H/15m with ATR/fee/ratio combinations. Localhost Streamlit agent API returned ready with Off plus all four ratio options selected; temporary server stopped with no warnings. Final combined regression suite is running with an isolated temporary root after Windows denied the global pytest temp path. The warm-up catalogue test keeps the new independent ratio at Off; all five ratio alternatives are separately covered by the 320-case GUI sweep.
+
+
+### 2026-12-08 WIB - Codex - model-dev/UI - Actual entry risk reward filter - selesai
+
+- Implemented ITER-009: Filter entry / Batas Risk/Reward aktual offers Off, maximum Risk:Reward 1:1 / 1.2:1 / 1.5:1, and minimum Reward:Risk 1.5:1. One normalized min_reward_risk field evaluates final TP/SL distances from actual fill before fees/exit slippage. Inclusive threshold with numerical tolerance; no exit adjustment or fill quota consumption on reject.
+- Strategy persists reward_risk_filter rejection evidence and per-window blocks; catalogue owns all control labels/values and independent sweep. GUI history labels keep Risk:Reward distinct from Reward:Risk and from stop construction. Existing Off behavior and frozen checkpoint preserved.
+- Verification: 177 tests and 4 subtests passed across rolling strategy/GUI, research dispatch and Observe batch/resume (218.43s). Includes invalid thresholds, both directions, boundaries, actual fill, final stop/legacy target, quota and 1H/15m raw runner with ATR/fee/ratio. AppTest verifies 320-case independent sweep. Localhost agent API returned ready with all five options selected; temporary server stopped with no new warnings. git diff --check passed. Installed ty/mypy unavailable; no dependencies installed.
+- Windows global pytest temp ACL and sandbox Streamlit delays were isolated by rerunning with a fresh OS temporary directory outside the repo. Final suite passed; no implementation assertions were bypassed. Warm-up-only full-catalogue test fixes the new independent ratio to Off to avoid multiplying its unrelated grid; all ratio values remain covered in the independent sweep test.
+- No market replay, historical receipt rewrite, data/cache rebuild, or production changes. Existing user log edits and untracked skills preserved outside this commit. Next: refresh GUI and compare the new filter Off/thresholds with fixed target/stop settings in a separately requested Observe run.

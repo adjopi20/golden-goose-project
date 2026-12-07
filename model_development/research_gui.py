@@ -95,6 +95,7 @@ VARIATION_LABELS = {
     "price_position_filter": "Price Position Relative to Indicator",
     "max_risk_distance_percentile": "Max risk distance",
     "max_fee_r": "Max fee/R",
+    "min_reward_risk": "Batas Risk/Reward aktual",
     "entry_filter": "Entry filter historis",
     "entry_filter_preset": "Preset filter entry",
     "filter_location_enabled": "Syarat lokasi open",
@@ -142,7 +143,7 @@ SHARED_GROUPS = {
                    "flow_observation_minutes", "feature_window_minutes", "entry_gate", "order_flow_entry",
                    "order_flow_signal", "entry_timing", "poc_before_entry"),
     "Filter entry": ("slope_filter", "price_position_filter", "ema_slope_filter",
-                     "max_risk_distance_percentile", "max_fee_r", "min_path_efficiency",
+                     "max_risk_distance_percentile", "max_fee_r", "min_reward_risk", "min_path_efficiency",
                      "entry_filter", "additional_path_filter", "entry_filter_preset", "min_target_distance_pct",
                      "filter_location_enabled", "filter_operator", "daily_er_max"),
     "Risk management": ("stop_anchor", "risk_management", "trailing", "partial_exit", "risk_exit_hours",
@@ -176,6 +177,9 @@ def variation_label(column):
 
 
 def variation_value(name, value):
+    if name == "min_reward_risk":
+        field = next(f for f in ROLLING_CATALOGUE["fields"] if f["id"] == name)
+        return next((a["label"] for a in field["alternatives"] if a["value"] == value), value)
     if name == "atr_filter":
         return {"off": "Off", "p15_p85": "P15-P85 (70% tengah)"}.get(value, value)
     if name == "stop_mode":

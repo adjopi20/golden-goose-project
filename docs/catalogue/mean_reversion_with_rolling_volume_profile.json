@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-06",
+  "updated": "2026-12-08",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -251,6 +251,37 @@
       "tab": "Filter entry"
     },
     {
+      "id": "min_reward_risk",
+      "runner_key": "min_reward_risk",
+      "gui_title": "Batas Risk/Reward aktual",
+      "default": null,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off"
+        },
+        {
+          "value": 1.0,
+          "label": "Maks Risk:Reward 1:1"
+        },
+        {
+          "value": 0.8333333333333334,
+          "label": "Maks Risk:Reward 1.2:1"
+        },
+        {
+          "value": 0.6666666666666666,
+          "label": "Maks Risk:Reward 1.5:1"
+        },
+        {
+          "value": 1.5,
+          "label": "Min Reward:Risk 1.5:1"
+        }
+      ],
+      "help": "Filter entry memakai jarak SL (risk) dan TP (reward) dari harga calon fill aktual, sebelum fee dan slippage exit. Maks Risk:Reward 1:1 / 1.2:1 / 1.5:1 berarti risk paling besar 1 / 1,2 / 1,5 kali reward. Min Reward:Risk 1.5:1 berarti reward minimal 1,5 kali risk. Tepat di ambang lolos. TP/SL tidak diubah; penolakan tidak memakai kuota fill. Semua pilihan dapat disweep secara independen.",
+      "tab": "Filter entry"
+    },
+    {
       "id": "max_fee_r",
       "runner_key": "max_fee_r",
       "gui_title": "Maksimum fee/R",
@@ -371,11 +402,12 @@
       "confirmation_hours",
       "horizon_hours",
       "max_fee_r",
-      "atr_filter"
+      "atr_filter",
+      "min_reward_risk"
     ],
     "pending": [],
     "last_sync": "2026-12-08",
-    "verification": "108 tests and 4 subtests passed across strategy, GUI, dispatch and Observe batch/resume. Localhost agent API verified Off/P15-P85 selected together with ready status."
+    "verification": "177 tests and 4 subtests passed across strategy, GUI, dispatch and Observe batch/resume. Includes actual-fill ratio boundaries, long/short, final TP/SL, quota, 1H/15m raw replay, and 320-case independent sweep. Localhost agent API verified Off plus all four ratio options selected with ready status."
   },
-  "iteration": "ITER-008"
+  "iteration": "ITER-009"
 }

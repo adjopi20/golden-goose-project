@@ -47,6 +47,14 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Batas Risk/Reward aktual (ITER-009, aturan aktif)
+
+- Filter entry independen `min_reward_risk=None` (Off, default), `1`, `1/1.2`, `1/1.5`, atau `1.5`. Semua pilihan GUI dapat disweep bersama filter fee/ATR, mekanisme, TP dan metode SL yang tersedia.
+- GUI membedakan **maksimum Risk:Reward** `1:1`, `1.2:1`, `1.5:1` (risk paling besar 1 / 1,2 / 1,5 kali reward) dari **minimum Reward:Risk** `1.5:1` (reward minimal 1,5 kali risk). Normalisasi internal memakai minimum Reward:Risk masing-masing `1`, `5/6`, `2/3`, `1.5`; angka bukan rasio penentu stop.
+- Pada calon fill aktual, setelah TP dan SL final dihitung, ukur `abs(TP-entry)/abs(entry-SL)` sebelum fee dan slippage exit. Tolak bila kurang dari minimum; tepat di ambang lolos dengan toleransi numerik relatif 1e-12. Level TP/SL tidak diubah. Metode SL Reward:Risk tetap membentuk stop dahulu, lalu filter menilai rasio hasilnya.
+- Gate dijalankan setelah ATR dan sebelum maksimum fee/R serta pemakaian kuota fill. Kandidat yang ditolak dikonsumsi tanpa membuka posisi atau menambah kuota/loss streak. Filter fee/R tetap independen: lolos rasio ini belum memastikan biaya terjangkau.
+- Receipt menyimpan threshold efektif, jumlah evaluated/rejected dan bukti setiap penolakan pada `diagnostics.reward_risk_filter` (setup, waktu, entry, TP, SL, actual_reward_risk). Jendela harian mencatat `blocked_by_reward_risk`. Off mempertahankan perilaku sebelumnya.
+
 ## Filter ATR harian (ITER-008, aturan aktif)
 
 - `atr_filter=off` adalah default. Alternatif `p15_p85` mengizinkan entry saat ATR terbaru berada dalam batas inklusif P15 sampai P85. Nilai ATR memakai harga absolut instrumen, tanpa normalisasi persentase.
@@ -123,6 +131,14 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-009 — 2026-12-08
+
+- Parent ITER-008. Pengguna membedakan maksimum Risk:Reward 1:1 / 1.2:1 / 1.5:1 dari minimum Reward:Risk 1.5:1. Tambahkan filter entry aktual dan Off sebagai pembanding, tanpa mengubah level exit.
+- Perubahan: satu threshold minimum reward/risk yang dinormalisasi, dievaluasi pada harga fill dan TP/SL final, bukti penolakan dan sweep katalog/GUI independen. Filter berada di Filter entry, berbeda dari metode SL pada Risk management.
+- Hipotesis: menolak reward yang terlalu kecil terhadap risk dapat memperbaiki payoff rata-rata, dengan kemungkinan mengurangi frekuensi dan win rate. Verifikasi sintetis/GUI belum merupakan bukti edge; tidak ada market replay baru pada implementasi.
+
+- Verifikasi ITER-009: 177 tests dan 4 subtests lulus (strategy/GUI/dispatch/Observe batch-resume), termasuk kedua arah, ambang inklusif, fill aktual, TP/SL final, quota, raw 1H/15m dan sweep 320 kombinasi. Agent API Streamlit mengonfirmasi Off + empat pilihan aktif bersama; server pengujian dihentikan. Tidak ada market replay baru.
 
 ### ITER-008 — 2026-12-08
 

@@ -134,6 +134,72 @@ def test_fee_filter_invalid_threshold(cap):
         extreme_model(max_fee_r=cap)
 
 
+@pytest.mark.parametrize("threshold", [None, 1., 1/1.2, 1/1.5, 1.5])
+@pytest.mark.parametrize("actual", [.5, 1/1.5, 1/1.2, 1., 1.5, 2.])
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_actual_reward_risk_filter_and_fill_quota(threshold, actual, direction):
+    model = extreme_model(min_reward_risk=threshold, daily_entry_profile="1x")
+    model.daily_windows[0] = dict(filled=0, loss_streak_halt=False)
+    sign = 1 if direction == "long" else -1
+    signal = dict(setup_id="ratio", direction=direction, target=100.+sign*actual,
+                  stop=100.-sign, daily_start_ms=0)
+    model.pending["rolling_volume_profile"] = signal
+    position = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    allowed = threshold is None or actual >= threshold
+    assert (position is not None) == allowed
+    assert model.daily_windows[0]["filled"] == int(allowed)
+    if position:
+        assert position["target"] == signal["target"] and position["stop"] == signal["stop"]
+    if threshold is None:
+        assert "reward_risk_filter" not in model.observation_diagnostics
+    else:
+        audit = model.observation_diagnostics["reward_risk_filter"]
+        assert audit["evaluated"] == 1 and audit["rejected"] == int(not allowed)
+        if not allowed:
+            assert audit["rejected_entries"][0]["actual_reward_risk"] == pytest.approx(actual)
+            assert model.daily_windows[0]["blocked_by_reward_risk"] == 1
+            assert not model.positions and not model.pending
+            model.pending["rolling_volume_profile"] = dict(signal, target=100.+sign*2.)
+            assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=2)
+            assert model.daily_windows[0]["filled"] == 1
+
+
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_ratio_filter_resolves_reward_risk_stop_before_filter_and_fee(direction):
+    from dataclasses import replace
+    model = extreme_model(min_reward_risk=1.5, max_fee_r=.05)
+    model.config = replace(model.config, stop_mode="reward_risk", reward_risk=1.5)
+    model.configure_execution(entry_fee_bps=3., exit_fee_bps=5.)
+    sign = 1 if direction == "long" else -1
+    model.pending["rolling_volume_profile"] = dict(setup_id="resolved-stop", direction=direction,
+        target=100.+sign*2.4, stop=100.-sign*.01)
+    position = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    assert position and position["stop"] == pytest.approx(100.-sign*1.6)
+    assert model.observation_diagnostics["reward_risk_filter"]["rejected"] == 0
+    assert model.observation_diagnostics["fee_filter"]["rejected"] == 0
+
+
+def test_ratio_filter_uses_actual_fill_and_historical_target():
+    from dataclasses import replace
+    from model_development.phase_1.observe import load_model
+    model = load_model(MODEL/"strategy.py", dict(min_reward_risk=1.5))
+    # Signal would have 2:1 at 100, but an actual fill at 101 has only 0.5:1.
+    model.pending["rolling_volume_profile"] = dict(setup_id="fill", direction="long", target=102., stop=99.)
+    assert model.accept_fill("rolling_volume_profile", price=101., timestamp_ms=1) is None
+    assert model.observation_diagnostics["reward_risk_filter"]["rejected_entries"][0]["actual_reward_risk"] == .5
+    model.config = replace(model.config, target_mode="1r", min_reward_risk=1.5)
+    model.pending["rolling_volume_profile"] = dict(setup_id="historical", direction="long", target=102., stop=99.)
+    assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=2) is None
+    audit = model.observation_diagnostics["reward_risk_filter"]["rejected_entries"][-1]
+    assert audit["target"] == 101. and audit["actual_reward_risk"] == 1.
+
+
+@pytest.mark.parametrize("threshold", [0., -1., float("nan"), float("inf"), True, "1.5"])
+def test_invalid_min_reward_risk(threshold):
+    with pytest.raises(ValueError, match="Minimum reward/risk"):
+        extreme_model(min_reward_risk=threshold)
+
+
 def extreme_bar(model, opening, prices, *, previous=100., profile=None, stamps=None, first_id=1):
     profile = profile or dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.)
     stamps = np.array(stamps if stamps is not None else np.arange(len(prices))+opening)
@@ -256,8 +322,9 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     grid = tmp_path/"grid.json"
     grid.write_text(json.dumps([dict(entry_mode="extreme", lookback_bars=24,
         calculation_timeframe=interval, target_mode="opposite_va", stop_mode="reward_risk",
-        reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap, atr_filter=atr)
-        for cap in [None,.05,.1,.2] for atr in ["off","p15_p85"]]))
+        reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap, atr_filter=atr,
+        min_reward_risk=minimum)
+        for cap in [None,.05,.1,.2] for atr in ["off","p15_p85"] for minimum in [None,1.5,2.]]))
     output = tmp_path/"runs"/"extreme"
     main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
           "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
@@ -267,10 +334,11 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
           "--inspection-status", "development", "--output", str(output)])
     ledger = pd.read_parquet(output/"trades.parquet")
     trades = ledger[ledger.record_type == "closed_trade"]
-    assert len(trades) == 6
+    assert len(trades) == 12
     receipt = read_batch(output/"run.json", include_plan=True, verify=True)
     rejected, = [j for j in receipt["jobs"] if j["configuration"]["max_fee_r"] == .05
-                 and j["configuration"]["atr_filter"] == "p15_p85"]
+                 and j["configuration"]["atr_filter"] == "p15_p85"
+                 and j["configuration"]["min_reward_risk"] is None]
     assert rejected["counts"]["closed_trades"] == 0
     assert rejected["diagnostics"]["fee_filter"]["rejected"] == 1
     assert rejected["diagnostics"]["fee_filter"]["exit_fee_bps"] == 40.
@@ -278,6 +346,11 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     assert rejected["diagnostics"]["atr_filter"]["evaluated"] == 1
     assert rejected["diagnostics"]["atr_filter"]["rejected"] == 0
     assert rejected["diagnostics"]["atr_filter"]["snapshots"][0]["atr"] == pytest.approx(20.)
+    for job in receipt["jobs"]:
+        if job["configuration"]["min_reward_risk"] == 2.:
+            assert job["counts"]["closed_trades"] == 0
+            assert job["diagnostics"]["reward_risk_filter"]["rejected"] == 1
+            assert job["diagnostics"]["reward_risk_filter"]["rejected_entries"][0]["actual_reward_risk"] == pytest.approx(1.5)
     trade = trades.iloc[0].to_dict()
     assert trade["entry_price"] == 98.
     assert trade["entry_agg_trade_id"] == warmup_bars*2+6

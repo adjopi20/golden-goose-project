@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-008",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-009",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -68,6 +68,7 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert input_by_label(app.button_group,"Filter ATR harian").value == ["off"]
     assert "Maksimum fee/R" in labels
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [None]
+    assert input_by_label(app.button_group,"Batas Risk/Reward aktual").value == [None]
     assert labels[:3] == ["Mekanisme Harga", "Interval bar", "Jendela rolling"]
     assert any("Long close > open, short close < open" in caption.value for caption in app.caption)
     assert input_by_label(app.button_group, "Take profit").value == ["opposite_va"]
@@ -99,11 +100,26 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert run.pilot_window(settings(environment[1]), cases, info)[0] == start-29*86400000
     input_by_label(app.button_group,"Filter ATR harian").set_value(["off", "p15_p85"]).run()
     assert not app.exception
+    choices["min_reward_risk"] = [None, 1., 1/1.2, 1/1.5, 1.5]
+    cases, blocked, _ = plan.rolling_profile_cases(choices)
+    assert not blocked and len(cases) == 320
+    input_by_label(app.button_group,"Batas Risk/Reward aktual").set_value(choices["min_reward_risk"]).run()
+    assert not app.exception
+    assert input_by_label(app.button_group,"Batas Risk/Reward aktual").value == choices["min_reward_risk"]
+    from model_development.research_gui import variation_value, variation_groups
+    assert variation_value("min_reward_risk", 1/1.2) == "Maks Risk:Reward 1.2:1"
+    assert variation_value("min_reward_risk", 1/1.5) == "Maks Risk:Reward 1.5:1"
+    assert variation_value("min_reward_risk", 1.5) == "Min Reward:Risk 1.5:1"
+    assert variation_value("min_reward_risk", None) == "Off"
+    assert variation_groups(["config:min_reward_risk"], plan.ROLLING_PROFILE) == {
+        "Filter entry": ["config:min_reward_risk"]}
 
 
 def test_catalogue_alternatives_and_longest_warmup(environment):
     _, dataset, _ = environment
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
+    # The independent ratio sweep is covered above; it does not change warm-up.
+    choices["min_reward_risk"] = [None]
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert cases and blocked > 0
     assert all(c["entry_mode"] != "extreme" or c["stop_mode"] != "profile" for c in cases)
