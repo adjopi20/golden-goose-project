@@ -47,6 +47,13 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Maksimum fee/R (ITER-007, aturan aktif)
+
+- `max_fee_r=None` mematikan filter. GUI Filter entry menyediakan Off (default), 0.05R, 0.10R dan 0.20R. Pilihan independen dapat disweep pada semua mekanisme/interval/TP/SL yang didukung.
+- Pada calon fill, setelah harga entry E, TP dan SL awal S sah, hitung `(entry_fee_bps + exit_fee_bps) / 10000 * E / abs(E-S)`. Tarif diambil dari argumen eksekusi runner, sama dengan pencatatan biaya. Asumsi harga exit sama dengan harga entry mengikuti konvensi Burst. Tidak memakai harga exit masa depan. Risiko uang dan ukuran posisi saling menghapus dalam rasio.
+- Tolak jika estimasi fee/R lebih besar dari batas; tepat pada ambang lolos dengan toleransi float relatif 1e-12. Periksa SL aktual setelah penentuan Reward:Risk. Penolakan tidak memakai kuota fill dan tidak membuat posisi. Kandidat tetap dikonsumsi sesuai mekanisme entry. Tanpa tarif eksekusi yang dikonfigurasi, filter aktif menolak pemanggilan dengan error eksplisit.
+- `diagnostics.fee_filter` menyimpan threshold, tarif entry/exit, rumus/asumsi, jumlah evaluasi/penolakan dan setup/timestamp/harga entry/SL/estimasi feeR setiap penolakan. Jendela trade mencatat blocked_by_fee. Tarif aktual tetap dibebankan oleh runner pada fill entry/exit; estimasi filter dan fee terealisasi dapat berbeda.
+
 ## Konfirmasi Extreme (ITER-006, aturan aktif)
 
 - Setelah kandidat dipicu oleh sentuhan ekstrem, setiap candle berikutnya atau candle pemicu sendiri boleh menjadi candle konfirmasi. Semua keputusan konfirmasi menunggu candle selesai.
@@ -108,6 +115,12 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-007 — 2026-12-07
+
+- Parent ITER-006. Pengguna meminta filter maksimum fee/R dalam tiga threshold di strategi dan GUI. Alternatif awal dipilih 0.05R, 0.10R, 0.20R dengan Off sebagai pembanding.
+- Perubahan: periksa fee/R pada calon fill memakai tarif runner dan SL aktual sebelum kuota terpakai. Strategi tetap memiliki keputusan filter; runner hanya menyuplai tarif melalui hook opsional. GUI memakai katalog dan menyimpan threshold efektif untuk tiap job.
+- Hipotesis: membatasi biaya terhadap risiko awal mengurangi entry dengan jarak stop terlalu dekat. Verifikasi sintetis dan GUI; belum ada market replay atau klaim profitabilitas threshold.
 
 ### ITER-006 — 2026-12-06
 

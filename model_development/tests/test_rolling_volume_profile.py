@@ -21,6 +21,59 @@ def extreme_model(**settings):
         stop_mode="attempt_extreme", target_mode="opposite_va", **settings))
 
 
+@pytest.mark.parametrize("cap,allowed", [(None, True), (.05, False), (.10, True), (.20, True)])
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_fee_filter_at_actual_fill_and_does_not_consume_quota(cap, allowed, direction):
+    model = extreme_model(max_fee_r=cap, daily_entry_profile="1x")
+    model.configure_execution(entry_fee_bps=4., exit_fee_bps=4.)
+    model.daily_windows[0] = dict(filled=0, loss_streak_halt=False)
+    signal = dict(setup_id="fee-test", direction=direction, stop=99. if direction=="long" else 101.,
+                  target=102. if direction=="long" else 98., daily_start_ms=0)
+    model.pending["rolling_volume_profile"] = signal
+    position = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    assert (position is not None) == allowed
+    assert model.daily_windows[0]["filled"] == int(allowed)
+    if cap is not None:
+        audit = model.observation_diagnostics["fee_filter"]
+        assert audit["evaluated"] == 1 and audit["rejected"] == int(not allowed)
+        if not allowed:
+            assert audit["rejected_entries"][0]["estimated_fee_r"] == pytest.approx(.08)
+            signal["stop"] = 98. if direction=="long" else 102.
+            model.pending["rolling_volume_profile"] = signal
+            assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=2)
+            assert model.daily_windows[0]["filled"] == 1
+
+
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_fee_filter_equality_and_actual_reward_risk_stop(direction):
+    from dataclasses import replace
+    model = extreme_model(max_fee_r=.05)
+    model.config = replace(model.config, stop_mode="reward_risk", reward_risk=1.5)
+    model.configure_execution(entry_fee_bps=3., exit_fee_bps=5.)
+    sign = 1 if direction=="long" else -1
+    model.pending["rolling_volume_profile"] = dict(setup_id="boundary", direction=direction,
+        target=100.+sign*2.4, stop=100.-sign*.01)
+    position = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    assert position and position["stop"] == pytest.approx(100.-sign*1.6)
+
+
+def test_fee_filter_requires_runner_rates_and_accepts_zero_fees():
+    model = extreme_model(max_fee_r=0.)
+    signal = dict(setup_id="fees", direction="long", target=102., stop=99.)
+    model.pending["rolling_volume_profile"] = signal
+    with pytest.raises(ValueError, match="execution fee rates"):
+        model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    model.configure_execution(entry_fee_bps=0., exit_fee_bps=0.)
+    model.pending["rolling_volume_profile"] = signal
+    assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=2)
+
+
+@pytest.mark.parametrize("cap", [-1., float("nan"), float("inf"), True])
+def test_fee_filter_invalid_threshold(cap):
+    with pytest.raises(ValueError, match="Maximum fee/R"):
+        extreme_model(max_fee_r=cap)
+
+
 def extreme_bar(model, opening, prices, *, previous=100., profile=None, stamps=None, first_id=1):
     profile = profile or dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.)
     stamps = np.array(stamps if stamps is not None else np.arange(len(prices))+opening)
@@ -142,15 +195,24 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     grid = tmp_path/"grid.json"
     grid.write_text(json.dumps([dict(entry_mode="extreme", lookback_bars=24,
         calculation_timeframe=interval, target_mode="opposite_va", stop_mode="reward_risk",
-        reward_risk=1.5, daily_entry_profile="unlimited")]))
+        reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap) for cap in [None,.05,.1,.2]]))
     output = tmp_path/"runs"/"extreme"
     main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
           "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
           "--start", start.isoformat(), "--end", (start+pd.Timedelta(milliseconds=3*duration)).isoformat(),
           "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-006",
+          "--entry-fee-bps", "4", "--exit-fee-bps", "40",
           "--inspection-status", "development", "--output", str(output)])
     ledger = pd.read_parquet(output/"trades.parquet")
-    trade, = ledger[ledger.record_type == "closed_trade"].to_dict("records")
+    trades = ledger[ledger.record_type == "closed_trade"]
+    assert len(trades) == 3
+    receipt = read_batch(output/"run.json", include_plan=True, verify=True)
+    rejected, = [j for j in receipt["jobs"] if j["configuration"]["max_fee_r"] == .05]
+    assert rejected["counts"]["closed_trades"] == 0
+    assert rejected["diagnostics"]["fee_filter"]["rejected"] == 1
+    assert rejected["diagnostics"]["fee_filter"]["exit_fee_bps"] == 40.
+    assert rejected["diagnostics"]["fee_filter"]["rejected_entries"][0]["estimated_fee_r"] == pytest.approx(.0924)
+    trade = trades.iloc[0].to_dict()
     assert trade["entry_price"] == 98.
     assert trade["entry_agg_trade_id"] == 54
     assert trade["decision_timestamp_ms"] == boundary+2*duration

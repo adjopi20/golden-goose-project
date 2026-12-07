@@ -1822,6 +1822,8 @@ def rolling_profile_plan(mode):
     if "extreme" in choices.get("entry_mode", []):
         with tabs["Setup"]:
             st.caption("Extreme: setelah uji ekstrem, tunggu candle melintasi batas VA dan tutup di dalam VA. Long close > open, short close < open. Entry pada candle berikutnya.")
+    with tabs["Filter entry"]:
+        st.caption("Fee/R memakai tarif fee run dan SL pada calon fill. Estimasi exit memakai harga entry.")
     with tabs["Risk management"]:
         st.caption("Reward:Risk menghitung jarak stop dari entry ke target yang dipilih. TP dan SL tetap setelah entry.")
     with tabs["Dataset dan periode"]:

@@ -34,12 +34,16 @@ class Config:
     stop_mode: str = "profile"
     reward_risk: float = 1.0
     max_poc_distance: float | None = None
+    max_fee_r: float | None = None
     base_timeframe: str = field(default="1m", init=False)
     calculation_timeframe: str = "1h"
     evaluation_timeframe: str = field(default="trade", init=False)
     observation_window: dict | None = None
 
     def __post_init__(self):
+        if self.max_fee_r is not None and (type(self.max_fee_r) not in (int, float)
+                or not isfinite(self.max_fee_r) or self.max_fee_r < 0):
+            raise ValueError("Maximum fee/R must be nonnegative and finite, or None for Off")
         if self.calculation_timeframe not in ("1h", "15m"):
             raise ValueError("Interval bar must be 1h or 15m")
         if self.stop_mode == "attempt_extreme" and self.entry_mode != "extreme":
@@ -95,6 +99,18 @@ class RollingVolumeProfile:
         self.daily_start = None
         self.open_trade_window = None
         self.extreme_candidate = None
+        self.execution_fees = None
+
+    def configure_execution(self, *, entry_fee_bps, exit_fee_bps):
+        rates = (entry_fee_bps, exit_fee_bps)
+        if any(type(v) not in (int, float) or not isfinite(v) or not 0 <= v < 10000 for v in rates):
+            raise ValueError("Invalid execution fee rates")
+        self.execution_fees = rates
+        if self.config.max_fee_r is not None:
+            self.observation_diagnostics["fee_filter"] = dict(
+                max_fee_r=self.config.max_fee_r, entry_fee_bps=entry_fee_bps, exit_fee_bps=exit_fee_bps,
+                formula="(entry_fee_bps + exit_fee_bps) / 10000 * entry_price / abs(entry_price - stop)",
+                exit_price_assumption="candidate entry price", evaluated=0, rejected=0, rejected_entries=[])
 
     def evaluate(self, *args, **kwargs):
         raise ValueError("Rolling Volume Profile requires cached raw-print Observe --batch")
@@ -529,6 +545,20 @@ class RollingVolumeProfile:
         target = price + sign * abs(price - signal["stop"]) if self.config.target_mode == "1r" else signal["target"]
         if not isfinite(target) or target <= 0:
             return None
+        if self.config.max_fee_r is not None:
+            if self.execution_fees is None:
+                raise ValueError("Maximum fee/R requires execution fee rates from the runner")
+            fee_r = price / abs(price-stop) * (sum(self.execution_fees) / 10000)
+            diagnostics = self.observation_diagnostics["fee_filter"]
+            diagnostics["evaluated"] += 1
+            if fee_r > self.config.max_fee_r and not isclose(fee_r, self.config.max_fee_r, rel_tol=1e-12):
+                diagnostics["rejected"] += 1
+                diagnostics["rejected_entries"].append(dict(setup_id=signal["setup_id"],
+                    timestamp_ms=timestamp_ms, entry_price=price, stop=stop, estimated_fee_r=fee_r))
+                if window is not None:
+                    window["blocked_by_fee"] = window.get("blocked_by_fee", 0)+1
+                self._entry_status(signal, "fee_blocked")
+                return None
         if window is not None:
             window["filled"] += 1
             self.open_trade_window = window

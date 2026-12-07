@@ -493,3 +493,17 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Catalogue help and Setup caption match the strategy. Existing mechanism/interval/TP/SL widgets and conditional sweep remain available. No fee/risk filters or market runs added in this change.
 - Verification: 43 model tests and 9 GUI tests passed. Fixtures cover both directions, wrong body/doji/close outside VA, crossing without extreme, shifting boundaries, expiry before fill, updated entry profiles, POC already crossed, and first-print entry on 1H/15m. GUI suite includes independent sweep and 80-job legacy regression. Localhost agent API returned ready with the updated tooltip/caption; temporary server stopped. git diff --check passed. Installed ty/mypy unavailable from prior environment check.
 - Historical runs/checkpoint preserved. Existing user SESSION_LOG edits and untracked skills are excluded from the source commit. Next: a separately requested Observe run can measure the revised mechanism.
+
+
+### 2026-12-07 WIB - Codex - model-dev/UI - Maximum fee/R - berjalan
+
+- Scope: owner requested three maximum fee/R thresholds in Rolling strategy and GUI. Chosen initial alternatives 0.05/0.10/0.20R with Off default. Local/GitHub main matched 96ebdd1; existing user log edits/untracked skills preserved.
+- Model checks candidate-fill fee/R with actual runner fee rates and resolved initial stop before consuming fill quota. Reuses Burst exit-at-entry-price estimate convention. Optional runner configure_execution hook supplies rates only; strategy owns acceptance. Diagnostics record evaluated/rejected candidates and their estimates. Catalogue exposes independent sweep in Filter entry.
+- Initial verification: 58 model tests passed, including zero/asymmetric rates, equality, invalid thresholds, missing execution rates and no quota consumption on reject. Final GUI/runner checks pending. No market replay. Next: finish verification and publish source.
+
+### 2026-12-07 WIB - Codex - model-dev/UI - Maximum fee/R - selesai
+
+- Implemented ITER-007 fee/R filter in strategy and catalogue-driven GUI Filter entry. Initial thresholds chosen 0.05R, 0.10R, 0.20R with Off default. All selected thresholds expand independent sweep cases. Applies to all supported rolling mechanisms/TP/SL methods.
+- Optional raw Observe execution configuration hook passes actual entry/exit fee rates. Strategy evaluates `(entry_fee_bps+exit_fee_bps)/10000 * E/abs(E-S)` at candidate fill with resolved stop before quota consumption. Same-entry-price exit estimate follows Burst convention. Equality passes with numerical tolerance; missing runtime fees fail explicitly when enabled. Rejections are persisted in diagnostics with setup, price, stop and estimated fee/R.
+- Verification: 77 tests and 4 subtests passed across rolling strategy/GUI and Observe batch/resume. Covers asymmetric/zero rates, all thresholds, boundary equality, both directions, actual reward/risk stop, invalid limits, quota after rejection, historical Off behavior, 1H/15m raw replay with rate wiring and GUI sweep parity. Agent API returned ready with all three thresholds selected; temporary test server stopped. git diff --check passed. Installed ty/mypy unavailable per prior environment check.
+- No market study or historical receipt changes. Existing user SESSION_LOG edits and local untracked skills excluded from source commit. Next: select desired thresholds in Observe for a separately requested development run.

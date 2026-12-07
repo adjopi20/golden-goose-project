@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-006",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-007",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -64,6 +64,8 @@ def test_extreme_controls_and_independent_sweep(environment):
     for hidden in ["Profil volume terbaru (bar)", "Batas konfirmasi (jam)",
                    "Maksimum jarak POC ke entry"]:
         assert hidden not in labels
+    assert "Maksimum fee/R" in labels
+    assert input_by_label(app.button_group,"Maksimum fee/R").value == [None]
     assert labels[:3] == ["Mekanisme Harga", "Interval bar", "Jendela rolling"]
     assert any("Long close > open, short close < open" in caption.value for caption in app.caption)
     assert input_by_label(app.button_group, "Take profit").value == ["opposite_va"]
@@ -83,6 +85,12 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert window[0] == start-24*3600000
     shorter = [case for case in cases if case["calculation_timeframe"] == "15m"]
     assert run.pilot_window(settings(environment[1]), shorter, info)[0] == start-6*3600000
+    choices["max_fee_r"] = [None, .05, .10, .20]
+    cases, blocked, _ = plan.rolling_profile_cases(choices)
+    assert not blocked and len(cases) == 32
+    input_by_label(app.button_group,"Maksimum fee/R").set_value([.05,.10,.20]).run()
+    assert not app.exception
+    assert input_by_label(app.button_group,"Maksimum fee/R").value == [.05,.10,.20]
 
 
 def test_catalogue_alternatives_and_longest_warmup(environment):

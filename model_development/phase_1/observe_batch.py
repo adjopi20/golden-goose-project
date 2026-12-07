@@ -185,6 +185,9 @@ class Lane:
     def __init__(self, model, reader, identity, args, folds, emit):
         from utils.engine.adapters.paper_execution import Portfolio
         self.model,self.reader,self.identity,self.args,self.folds,self.emit = model,reader,identity,args,folds,emit
+        configure = getattr(model, "configure_execution", None)
+        if configure is not None:
+            configure(entry_fee_bps=args.entry_fee_bps, exit_fee_bps=args.exit_fee_bps)
         self.portfolios = {k:Portfolio(str(k),[],1000.) for k in model.submodels}
         self.pending_fills = {}
         self.record_trade_outcome = getattr(model, "record_trade_outcome", None)
