@@ -107,7 +107,7 @@ Setiap field menerima beberapa nilai; pratinjau menampilkan perkalian kombinasi
 sebelum Run. Dataset harus mencakup warm-up sebanyak jendela terpanjang yang
 dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe memakai
 raw prints tanpa prepared atau segmentasi. ID harus kontinu. Metadata riset
-ITER-004, development dan venue Binance diisi otomatis untuk eksperimen ini.
+dari katalog strategi, status development, dan venue Binance diisi otomatis.
 Profil diperbarui tiap jam. POC referensi dan stop dari ekstrem seluruh profil
 dibekukan saat setup. Backtest belum tersedia. Grid unduhan dan command CLI memakai
 kasus serta pengaturan yang sama dengan Run. Progress, histori dan detail membaca
@@ -130,6 +130,18 @@ perbedaan POC. Pilih entry sentuhan atau reentry, batas konfirmasi 1/2 jam, dan
 horizon diagnosis 24/48 jam. Horizon diagnosis terpisah dari kuota 24 jam dan
 tidak memaksa exit. Detail hasil menampilkan diagnosis episode dan statistik
 jendela trade. Histori menampilkan konfigurasi sesuai field yang tercatat.
+
+Rolling Observe menyimpan snapshot bulanan terverifikasi di
+`tmp/cache/observe/monthly_snapshots` berdasarkan partisi yang dipin dan jendela
+UTC termasuk warm-up. Run dengan input yang sama memakai path yang sama untuk
+cache candle. Simpan snapshot yang dirujuk receipt ketika memindahkan histori.
+Cache persiapan sinyal berada di `tmp/cache/observe/<aset>/prepared`, dengan
+identitas sumber, periode, kalkulasi dan pengaturan setup. Variasi filter fee/R,
+batas Risk/Reward dan besaran kuota harian dapat memakai persiapan yang sama.
+Setiap job tetap menjalankan replay dan menghasilkan receipt sendiri.
+`worker.log` mencatat status built/reused untuk snapshot, candle, dan persiapan.
+Hasil pengukuran jarak dan kelompok ATR ada di `jobs[].diagnostics.entry_geometry`
+pada `run.json`.
 
 Untuk Burst, buka **Konfigurasi Sweep** dan pilih **Candle → 1H** di tab Setup,
 pilih variasi, lalu nyalakan **Pratinjau kombinasi**. Flow Off dipilih sebagai kontrol awal dan dapat dilepas. Next Gate

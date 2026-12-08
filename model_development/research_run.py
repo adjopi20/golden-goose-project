@@ -21,7 +21,7 @@ from model_development.research_plan import ROLLING_PROFILE, rolling_profile_war
 from model_development.observation_cache import source_identity
 from model_development.phase_1.observe import infer_instrument
 from utils.engine.adapters.paper_execution import Config, validate_config
-from model_development.research_storage import BatchStore, RunBusy, exclusive_lock, write_json_atomic, physical_path, read_json_file, record_failure, report_secondary
+from model_development.research_storage import BatchStore, RunBusy, digest, exclusive_lock, replace_file, write_json_atomic, physical_path, read_json_file, record_failure, report_secondary
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -652,6 +652,47 @@ def launch_run(settings, cases):
     return run_id
 
 
+def rolling_monthly_snapshot(job, name, *, backend):
+    """Pin one validated snapshot for repeated Rolling Observe runs."""
+    from utils import dataset_store, export_dataset
+
+    root, parts = Path(job["monthly_root"]), job["monthly_parts"]
+    paths = [physical_path(root / part["path"]) for part in parts]
+    expected = job["monthly_identity"]
+    identity = dict(version=1, backend=backend, parts=parts, sources=expected,
+                    window=job["snapshot_window_ms"], pyarrow=pa.__version__,
+                    builder=[digest(module.__file__) for module in (dataset_store, export_dataset)])
+    key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    folder = physical_path(CACHE / "monthly_snapshots" / key)
+    path, receipt = folder / name, folder / "snapshot.json"
+    with exclusive_lock(folder / "writer.lock"):
+        if source_identity(paths) != expected:
+            raise ValueError("Monthly source changed after Run")
+        if receipt.exists():
+            saved = read_json_file(receipt)
+            if (saved["identity"] != identity or not path.is_file()
+                    or saved["snapshot"] != source_identity([path])[0]
+                    or saved["sha256"] != digest(path)
+                    or saved["rows"] != pq.read_metadata(path).num_rows):
+                raise ValueError(f"Verified monthly snapshot changed: {path}")
+            reused = True
+        else:
+            pending = folder / (".pending-" + name)
+            pending.unlink(missing_ok=True)  # No receipt: this staging name is uncommitted.
+            result = dataset_store.local_snapshot(root, parts, *job["snapshot_window_ms"], pending)
+            if source_identity(paths) != expected:
+                raise ValueError("Monthly source changed during snapshot build")
+            replace_file(pending, path)
+            saved = dict(identity=identity, rows=result["rows"], sha256=digest(path),
+                         snapshot=source_identity([path])[0])
+            write_json_atomic(receipt, saved, allow_nan=False)
+            reused = False
+        if source_identity(paths) != expected:
+            raise ValueError("Monthly source changed during snapshot verification")
+    print(f"Monthly snapshot {'reused' if reused else 'built'}: {key} ({saved['rows']:,} trades)", flush=True)
+    return path, dict(rows=saved["rows"], cache_key=key, reused=reused, sha256=saved["sha256"])
+
+
 def worker(run_id, *, resume=False):
     if Path(run_id).name != run_id or not run_id.startswith("gui_"):
         raise ValueError("Invalid GUI run ID.")
@@ -696,11 +737,14 @@ def worker(run_id, *, resume=False):
                         parts=job["monthly_parts"]
                         if source_identity([root/p["path"] for p in parts]) != job["monthly_identity"]:
                             raise ValueError("Monthly source changed after Run")
-                        snapshot=local_snapshot(root,parts,*job["snapshot_window_ms"],path)
+                        if settings.get("strategy") == ROLLING_PROFILE:
+                            path, snapshot = rolling_monthly_snapshot(job, name, backend=pilot)
+                        else:
+                            snapshot=local_snapshot(root,parts,*job["snapshot_window_ms"],path)
                     else:
                         snapshot = pilot_cli("snapshot", pilot, "--from", first, "--to", last,
                                              "--include-boundaries", "--output", f"/out/{name}", directory=directory)
-                    info = dataset_info(path, root=directory)
+                    info = dataset_info(path, root=path.parent)
                     saved_grid = read_json(grid)
                     validate_launch(settings, saved_grid if isinstance(saved_grid,list)
                                     else saved_grid["model_cases"], info)
@@ -710,6 +754,8 @@ def worker(run_id, *, resume=False):
                                             "rows": snapshot["rows"], "snapshot": job["source"][0]}
                     if pilot.get("backend") == "monthly":
                         job["research_data"]["parts"]=job["monthly_parts"]
+                        if "cache_key" in snapshot:
+                            job["research_data"]["snapshot_cache"] = snapshot
                     job.pop("preparing_data")
                     save_job(directory, job)
                 elif replay:

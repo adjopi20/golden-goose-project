@@ -540,3 +540,19 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verification: 177 tests and 4 subtests passed across rolling strategy/GUI, research dispatch and Observe batch/resume (218.43s). Includes invalid thresholds, both directions, boundaries, actual fill, final stop/legacy target, quota and 1H/15m raw runner with ATR/fee/ratio. AppTest verifies 320-case independent sweep. Localhost agent API returned ready with all five options selected; temporary server stopped with no new warnings. git diff --check passed. Installed ty/mypy unavailable; no dependencies installed.
 - Windows global pytest temp ACL and sandbox Streamlit delays were isolated by rerunning with a fresh OS temporary directory outside the repo. Final suite passed; no implementation assertions were bypassed. Warm-up-only full-catalogue test fixes the new independent ratio to Off to avoid multiplying its unrelated grid; all ratio values remain covered in the independent sweep test.
 - No market replay, historical receipt rewrite, data/cache rebuild, or production changes. Existing user log edits and untracked skills preserved outside this commit. Next: refresh GUI and compare the new filter Off/thresholds with fixed target/stop settings in a separately requested Observe run.
+
+
+### 2026-12-09 WIB - Codex - model-dev - Entry distance observation and cache - berjalan
+
+- Scope: observation-only TP/SL distance, ATR and fee measurements; speed up repeated Rolling Observe runs without modifying historical runs. Local/GitHub main matched 9dc2200 and no worker was active.
+- Evidence: both recent BTCUSDC workers scanned 61,913,511 trades independently. The monthly snapshot gets a new run-specific path and the candle cache keys by source path. The strategy separately reads raw rows and rebuilds profiles per case.
+- Next: verifiable monthly snapshot and prepared-signal reuse, causal distance measurements and synthetic cold/warm parity.
+
+
+### 2026-12-09 WIB - Codex - model-dev - Entry distance observation and cache - selesai
+
+- ITER-010 records TP/SL distance from the executed entry in percent and Wilder ATR(14) units, using completed candles of the selected profile interval and the original profile warm-up. Observe receipts pair fill geometry, fee-at-target estimate and realized outcomes. Fixed ATR groups report gross/net WR and expectancy, target exit share, fee and holding hours; still-open positions remain censored. No new trading decision or warm-up requirement.
+- Rolling monthly dispatch now pins a checksum-verified shared snapshot identified by ordered source parts, UTC window and builder identity. The existing candle cache reuses its stable path. Prepared signal cache binds data, window, setup configuration and calculator versions. Fee/ratio/distance filters and daily quota size share pre-replay inputs; each job executes independently on raw prints. Both caches publish atomically under writer locks. Historical receipts and snapshots preserved.
+- Two historical runs independently scanned the same 61,913,511 trades. The 40-case receipt shows a median 126.39 s between jobs versus 0.51 s median per-job replay after preparation. This is historical timing, not an end-to-end speed benchmark of the patch.
+- Verification: 148 tests and 4 subtests passed across model, GUI raw/monthly dispatch and Observe batch/resume; final 7 focused checks passed including 1H/15m distance causality and cold/warm ledger and diagnostic parity, full monthly snapshot/candle/preparation reuse, changed window isolation, checksum rejection, and existing pilot paths. No market run or broker action. User worktree edits and local skills were preserved.
+- Next: use the existing Observe GUI. On repeat, worker.log shows reuse at each compatible layer; read jobs[].diagnostics.entry_geometry in the receipt.

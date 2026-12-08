@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -409,5 +409,5 @@
     "last_sync": "2026-12-08",
     "verification": "177 tests and 4 subtests passed across strategy, GUI, dispatch and Observe batch/resume. Includes actual-fill ratio boundaries, long/short, final TP/SL, quota, 1H/15m raw replay, and 320-case independent sweep. Localhost agent API verified Off plus all four ratio options selected with ready status."
   },
-  "iteration": "ITER-009"
+  "iteration": "ITER-010"
 }

@@ -191,6 +191,7 @@ class Lane:
         self.portfolios = {k:Portfolio(str(k),[],1000.) for k in model.submodels}
         self.pending_fills = {}
         self.record_trade_outcome = getattr(model, "record_trade_outcome", None)
+        self.record_observation_exit = getattr(model, "record_observation_exit", None)
         self.cursor = None
         self.closed = self.blocks = 0
 
@@ -216,6 +217,8 @@ class Lane:
         row['test_fold']=next((f['fold'] for f in self.folds if f['complete'] and
             f['test_start_ms']<=row['entry_timestamp_ms']<f['test_end_ms']),None)
         self.emit(row)
+        if self.record_observation_exit is not None:
+            self.record_observation_exit(row)
         self.model.record_exit(key,price=tick['price'],timestamp_ms=tick['timestamp_ms'],reason=trade['exit_reason'])
         if self.record_trade_outcome is not None:
             self.record_trade_outcome(key, timestamp_ms=tick["timestamp_ms"], net_pnl=trade["pnl"])
@@ -393,6 +396,7 @@ def _run_batch(args):
             metadata['active_asset']=instrument;save()
             print(f'Asset {instrument}: prepare/reuse candle cache',flush=True)
             minutes,cache=candle_cache(paths,args.cache_dir/instrument,id_policy=getattr(args,'id_policy','error'))
+            print(f"Candle cache {'reused' if cache['reused'] else 'built'}: {cache['path']}", flush=True)
             metadata['sources'][instrument]=cache
             reader=RawPrints(paths)
             for parameters in configurations:
@@ -410,7 +414,13 @@ def _run_batch(args):
                 elif getattr(model, "needs_observation_prints", False):
                     if cache.get("discontinuities"):
                         raise ValueError("Raw-print observation requires a contiguous source; select --id-policy record --segment-source")
-                    schedule=model.prepare_observation_from_cache(minutes,start_ms=start,as_of_ms=end,prints=reader)
+                    prepare_cached = getattr(model, "prepare_observation_cached", None)
+                    if prepare_cached is None:
+                        schedule=model.prepare_observation_from_cache(minutes,start_ms=start,as_of_ms=end,prints=reader)
+                    else:
+                        schedule = prepare_cached(minutes, start_ms=start, as_of_ms=end, prints=reader,
+                            directory=args.cache_dir/instrument/"prepared",
+                            identity=dict(source=cache["identity"], pyarrow=pa.__version__))
                 else:
                     bars=aggregate_candles(minutes,model.config.base_timeframe,start,end)
                     schedule=model.prepare_observation(bars,as_of_ms=end)
@@ -469,6 +479,9 @@ def _run_batch(args):
                             print(f"{instrument} {parameters}: through {pd.to_datetime(closing,unit='ms',utc=True)}, closed={closed + lane.closed}",flush=True)
                             last_progress=time.monotonic()
                     lane.advance(reader.first(segment_end))
+                    finish_observation = getattr(model, "finish_observation", None)
+                    if finish_observation is not None:
+                        finish_observation()
                     opened = {str(k): int(p.position is not None) for k,p in lane.portfolios.items()}
                     closed += lane.closed
                     blocks += lane.blocks

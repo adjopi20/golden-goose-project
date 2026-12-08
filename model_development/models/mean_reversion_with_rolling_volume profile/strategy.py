@@ -1,20 +1,28 @@
 """Fade a move from within the rolling value area to one of its edges."""
 
 from collections import deque
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
+from hashlib import sha256
+from inspect import getfile
+import json
 from math import isclose, isfinite
+from pathlib import Path
+from statistics import median
 
 import numpy as np
 import pandas as pd
 
 from indicator.volume_profile import build_basic_volume_profile
+from indicator.research import _common
 from indicator.research.atr import average_true_range
-from model_development.observation_cache import aggregate_candles
+from model_development.observation_cache import aggregate_candles, source_identity
+from model_development.research_storage import RunBusy, digest, exclusive_lock, physical_path, read_json_file, write_json_atomic
 from utils.closed_candle_context import CandleContext, timeframe_ms
 
 
 HOUR = timeframe_ms("1h")
 DAY = 24 * HOUR
+DISTANCE_ATR_BARS = 14
 LANE = "rolling_volume_profile"
 DAILY_ENTRY_LIMITS = {"1x": 1, "2x": 2, "4x": 4, "unlimited": None}
 
@@ -116,6 +124,8 @@ class RollingVolumeProfile:
         self.extreme_candidate = None
         self.execution_fees = None
         self.atr_by_day = {}
+        self.distance_atr = {}
+        self.entry_geometry = {}
 
     def configure_execution(self, *, entry_fee_bps, exit_fee_bps):
         rates = (entry_fee_bps, exit_fee_bps)
@@ -148,6 +158,59 @@ class RollingVolumeProfile:
         self.config = replace(self.config, observation_window=window)
         return window
 
+    def prepare_observation_cached(self, minutes, *, start_ms, as_of_ms, prints, directory, identity):
+        # These settings act only at fill. All non-None quotas prepare identical setup windows.
+        settings = asdict(self.config)
+        for key in ("max_fee_r", "min_reward_risk", "max_poc_distance"):
+            del settings[key]
+        settings["daily_entry_profile"] = self.config.daily_entry_profile is not None
+        dependencies = [__file__, _common.__file__, getfile(CandleContext),
+                        getfile(build_basic_volume_profile), getfile(average_true_range)]
+        fingerprint = json.dumps(dict(version=1, inputs=identity, settings=settings,
+                                      start_ms=start_ms, as_of_ms=as_of_ms,
+                                      code=[digest(path) for path in dependencies],
+                                      numpy=np.__version__, pandas=pd.__version__), sort_keys=True)
+        key = sha256(fingerprint.encode()).hexdigest()
+        path = physical_path(directory / f"{key}.json")
+        try:
+            with exclusive_lock(path.with_suffix(".lock")):
+                if path.is_file():
+                    try:
+                        saved = read_json_file(path)
+                        payload = saved["payload"]
+                        if (saved["fingerprint"] != fingerprint
+                                or sha256(payload.encode()).hexdigest() != saved["sha256"]):
+                            raise ValueError("identity/checksum mismatch")
+                        state = json.loads(payload)
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                        print(f"Prepared setup cache invalid; rebuilding {key}: {error}", flush=True)
+                    else:
+                        self.signals = {tuple(k) if isinstance(k, list) else k: v for k, v in state["signals"]}
+                        self.observation_diagnostics = state["diagnostics"]
+                        self.episodes_by_id = {e["setup_id"]: e for e in self.observation_diagnostics["episodes"]}
+                        self.daily_windows = {w["start_ms"]: w for w in self.observation_diagnostics.get("trade_windows", [])}
+                        self.atr_by_day = {s["available_at_ms"]: s for s in
+                                           self.observation_diagnostics.get("atr_filter", {}).get("snapshots", [])}
+                        self.distance_atr = dict(state["distance_atr"])
+                        self.entry_geometry.clear()
+                        print(f"Prepared setup cache reused: {key}", flush=True)
+                        self.observation_diagnostics["prepared_setup_cache"] = dict(key=key, reused=True)
+                        return self._prepared_schedule()
+                schedule = self.prepare_observation_from_cache(minutes, start_ms=start_ms, as_of_ms=as_of_ms, prints=prints)
+                sources = identity["source"]["sources"]
+                if source_identity([Path(source["path"]) for source in sources]) != sources:
+                    raise ValueError("Raw source changed during setup cache build")
+                payload = json.dumps(dict(signals=list(self.signals.items()), diagnostics=self.observation_diagnostics,
+                                          distance_atr=list(self.distance_atr.items())), separators=(",", ":"))
+                write_json_atomic(path, dict(fingerprint=fingerprint, payload=payload,
+                                             sha256=sha256(payload.encode()).hexdigest()), allow_nan=False)
+                print(f"Prepared setup cache built: {key}", flush=True)
+                self.observation_diagnostics["prepared_setup_cache"] = dict(key=key, reused=False)
+                return schedule
+        except RunBusy:
+            print(f"Prepared setup cache busy: {key}; preparing independently", flush=True)
+            return self.prepare_observation_from_cache(minutes, start_ms=start_ms, as_of_ms=as_of_ms, prints=prints)
+
     def prepare_observation_from_cache(self, minutes, *, start_ms, as_of_ms, prints):
         window = self.config.observation_window
         if (start_ms, as_of_ms) != (window["start_ms"], window["end_ms"]):
@@ -162,6 +225,13 @@ class RollingVolumeProfile:
         self.episode = None
         self.extreme_candidate = None
         self.observation_diagnostics = {"episodes": []}
+        self.entry_geometry.clear()
+        profile_start = start_ms - self.config.lookback_bars * timeframe_ms(timeframe)
+        distance_bars = hours[hours.timestamp_ms >= profile_start]
+        atr = average_true_range(distance_bars.high, distance_bars.low, distance_bars.close,
+                                 window=DISTANCE_ATR_BARS)
+        self.distance_atr = {int(end): float(value) for end, value in zip(distance_bars.end_ms, atr)
+                             if isfinite(value) and value > 0}
         self.episodes_by_id.clear()
         self.daily_windows.clear()
         self.daily_start = self.open_trade_window = None
@@ -223,6 +293,9 @@ class RollingVolumeProfile:
             previous_id = int(ids[-1])
         if self.episode is not None:
             self._finish_episode(as_of_ms)
+        return self._prepared_schedule()
+
+    def _prepared_schedule(self):
         return [(eligible, eligible[0] if isinstance(eligible, tuple) else eligible)
                 for eligible in sorted(self.signals)]
 
@@ -639,8 +712,62 @@ class RollingVolumeProfile:
             self.open_trade_window = window
         position = dict(signal, entry_timestamp_ms=timestamp_ms, target=target, stop=stop)
         self.positions[key] = position
+        self._record_entry_geometry(position, price)
         self._entry_status(signal, "filled")
         return position
+
+    def _record_entry_geometry(self, position, price):
+        target, stop = position["target"], position["stop"]
+        reward, risk = abs(target-price), abs(price-stop)
+        timestamp = position["entry_timestamp_ms"]
+        interval = timeframe_ms(self.config.calculation_timeframe)
+        available_at = timestamp // interval * interval
+        atr = self.distance_atr.get(available_at)
+        estimated_fee = None
+        if self.execution_fees is not None:
+            entry_bps, exit_bps = self.execution_fees
+            estimated_fee = (entry_bps * price + exit_bps * target) / 10000
+        self.entry_geometry[position["setup_id"]] = dict(
+            setup_id=position["setup_id"], direction=position["direction"], entry_timestamp_ms=timestamp,
+            entry_price=price, target=target, stop=stop, status="open",
+            tp_distance_pct=100*reward/price, sl_distance_pct=100*risk/price,
+            atr=atr, atr_available_at_ms=available_at if atr is not None else None,
+            tp_distance_atr=reward/atr if atr is not None else None,
+            sl_distance_atr=risk/atr if atr is not None else None,
+            reward_risk=reward/risk,
+            estimated_fee_at_tp_r=estimated_fee/risk if estimated_fee is not None else None,
+            target_reward_to_estimated_fee=reward/estimated_fee if estimated_fee else None)
+
+    def record_observation_exit(self, row):
+        entry = self.entry_geometry[row["setup_id"]]
+        entry.update(status="closed", gross_R=row["gross_R"], net_R=row["net_R"],
+                     fee_R=row["fees"]/row["initial_risk"], exit_reason=row["exit_reason"],
+                     holding_hours=(row["exit_timestamp_ms"]-row["entry_timestamp_ms"])/HOUR)
+
+    def finish_observation(self):
+        # Fixed descriptive bands keep cohorts comparable between configurations.
+        bounds = (.5, 1., 2.)
+        entries = list(self.entry_geometry.values())
+        groups = {}
+        for entry in entries:
+            band = tuple(None if entry[field] is None else sum(entry[field] >= b for b in bounds)
+                         for field in ("tp_distance_atr", "sl_distance_atr"))
+            groups.setdefault(band, []).append(entry)
+        summary = []
+        for (tp_band, sl_band), members in groups.items():
+            closed = [r for r in members if r["status"] == "closed"]
+            count = len(closed)
+            summary.append(dict(tp_band=tp_band, sl_band=sl_band, closed=count, open=len(members)-count,
+                gross_win_rate=sum(r["gross_R"] > 0 for r in closed)/count if count else None,
+                net_win_rate=sum(r["net_R"] > 0 for r in closed)/count if count else None,
+                target_exit_rate=sum(r["exit_reason"] == "fixed_target_next_print" for r in closed)/count if count else None,
+                gross_expectancy_r=sum(r["gross_R"] for r in closed)/count if count else None,
+                net_expectancy_r=sum(r["net_R"] for r in closed)/count if count else None,
+                mean_fee_r=sum(r["fee_R"] for r in closed)/count if count else None,
+                median_holding_hours=median(r["holding_hours"] for r in closed) if count else None))
+        self.observation_diagnostics["entry_geometry"] = dict(
+            atr_method="Wilder", atr_bars=DISTANCE_ATR_BARS, atr_timeframe=self.config.calculation_timeframe,
+            atr_band_upper_bounds=list(bounds), entries=entries, atr_groups=summary)
 
     def _stop_from_poc(self, price, poc, sign):
         return price - sign * abs(poc - price) / self.config.reward_risk

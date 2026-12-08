@@ -326,12 +326,13 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
         min_reward_risk=minimum)
         for cap in [None,.05,.1,.2] for atr in ["off","p15_p85"] for minimum in [None,1.5,2.]]))
     output = tmp_path/"runs"/"extreme"
-    main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
+    args = ["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
           "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
           "--start", start.isoformat(), "--end", (start+pd.Timedelta(milliseconds=3*duration)).isoformat(),
           "--risk", "10", "--venue", "synthetic", "--iteration", "ITER-006",
           "--entry-fee-bps", "4", "--exit-fee-bps", "40",
-          "--inspection-status", "development", "--output", str(output)])
+          "--inspection-status", "development", "--output", str(output)]
+    main(args)
     ledger = pd.read_parquet(output/"trades.parquet")
     trades = ledger[ledger.record_type == "closed_trade"]
     assert len(trades) == 12
@@ -359,6 +360,39 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     assert trade["target"] == 105.
     assert trade["stop"] == pytest.approx(98.-7./1.5)
     assert trade["exit_price"] == 107.
+    job = next(j for j in receipt["jobs"] if j["configuration_id"] == trade["configuration_id"])
+    geometry = job["diagnostics"]["entry_geometry"]
+    assert geometry["atr_timeframe"] == interval
+    entry, = geometry["entries"]
+    last_atr = ((20*13+21)/14*13+5)/14
+    assert entry["atr"] == pytest.approx(last_atr)
+    assert entry["atr_available_at_ms"] == trade["entry_timestamp_ms"]
+    assert entry["tp_distance_pct"] == pytest.approx(100*7/98)
+    assert entry["sl_distance_pct"] == pytest.approx(100*7/1.5/98)
+    assert entry["tp_distance_atr"] == pytest.approx(7/last_atr)
+    assert entry["sl_distance_atr"] == pytest.approx(7/1.5/last_atr)
+    assert entry["estimated_fee_at_tp_r"] == pytest.approx((98*4+105*40)/10000/(7/1.5))
+    assert entry["fee_R"] == pytest.approx(trade["fees"]/trade["initial_risk"])
+    assert entry["net_R"] == trade["net_R"]
+    group, = geometry["atr_groups"]
+    assert group["closed"] == 1 and group["open"] == 0
+    assert group["net_expectancy_r"] == trade["net_R"]
+    assert sum(not j["diagnostics"]["prepared_setup_cache"]["reused"] for j in receipt["jobs"]) == 2
+
+    # A repeat from the same source must use both caches and produce the same ledger.
+    repeat = output.with_name("repeat")
+    main([*args[:-1], str(repeat)])
+    warm = read_batch(repeat/"run.json", verify=True)
+    assert warm["sources"]["TESTUSDT"]["reused"]
+    assert all(j["diagnostics"]["prepared_setup_cache"]["reused"] for j in warm["jobs"])
+    pd.testing.assert_frame_equal(ledger.drop(columns="run_id"),
+                                  pd.read_parquet(repeat/"trades.parquet").drop(columns="run_id"))
+    for cold_job, warm_job in zip(receipt["jobs"], warm["jobs"]):
+        cold_diagnostics = dict(cold_job["diagnostics"])
+        warm_diagnostics = dict(warm_job["diagnostics"])
+        cold_diagnostics.pop("prepared_setup_cache")
+        warm_diagnostics.pop("prepared_setup_cache")
+        assert cold_diagnostics == warm_diagnostics
 
 
 def test_rolling_profile_observe_uses_closed_hours_and_next_millisecond(tmp_path):

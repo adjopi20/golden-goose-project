@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-009",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-010",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -249,6 +249,20 @@ def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeyp
     monthly_ledger=pd.read_parquet(run.job_output(monthly)/"trades.parquet").drop(columns="run_id")
 
     cases,_,_=plan.rolling_profile_cases(defaults())
+    monthly_id = run.launch_run(monthly["settings"], cases)
+    run.worker(monthly_id)
+    warm_job = run.read_json(run.JOBS/monthly_id/"job.json")
+    assert warm_job["status"] == "complete"
+    first_job = run.read_json(request)
+    assert first_job["source"] == warm_job["source"]
+    assert not first_job["research_data"]["snapshot_cache"]["reused"]
+    assert warm_job["research_data"]["snapshot_cache"]["reused"]
+    warm = read_batch(run.job_output(warm_job)/"run.json", verify=True)
+    assert warm["sources"]["TESTUSDT"]["reused"]
+    assert warm["jobs"][0]["diagnostics"]["prepared_setup_cache"]["reused"]
+    pd.testing.assert_frame_equal(monthly_ledger,
+        pd.read_parquet(run.job_output(warm_job)/"trades.parquet").drop(columns="run_id"))
+
     archive_id=run.launch_run({**settings(dataset),"first":"2025-02-01","last":"2025-02-01"},cases)
     run.worker(archive_id)
     archive=run.read_json(run.JOBS/archive_id/"job.json")
@@ -257,6 +271,18 @@ def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeyp
     fields=["entry_timestamp_ms","exit_timestamp_ms","entry_price","exit_price",
             "quantity","fees","net_pnl","record_type"]
     pd.testing.assert_frame_equal(monthly_ledger[fields],archive_ledger[fields])
+    original_snapshot = Path(first_job["source"][0]["path"])
+    window_start, window_end = monthly["snapshot_window_ms"]
+    shifted, snapshot = run.rolling_monthly_snapshot(
+        dict(monthly, snapshot_window_ms=[window_start+3600000, window_end]),
+        original_snapshot.name, backend=monthly["settings"]["pilot"])
+    assert shifted != original_snapshot and not snapshot["reused"]
+    receipt = original_snapshot.with_name("snapshot.json")
+    saved = run.read_json(receipt)
+    run.write_json_atomic(receipt, dict(saved, sha256="damaged checksum"))
+    with pytest.raises(ValueError, match="Verified monthly snapshot changed"):
+        run.rolling_monthly_snapshot(monthly, original_snapshot.name, backend=monthly["settings"]["pilot"])
+    assert run.source_identity([original_snapshot]) == first_job["source"]
 
 
 def test_apptest_multiple_values_preview_and_worker_jobs(environment):

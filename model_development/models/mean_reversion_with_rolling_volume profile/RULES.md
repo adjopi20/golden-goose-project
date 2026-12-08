@@ -47,6 +47,13 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Observasi jarak TP dan SL (ITER-010)
+
+- Untuk setiap fill, ukur masing-masing jarak absolut TP dan SL dari harga entry aktual. Simpan dalam persen dari entry dan kelipatan ATR Wilder 14 candle pada interval profil terpilih (1H atau 15m). ATR dimulai dari awal warm-up profil dan tersedia hanya setelah candle selesai. Jika ATR belum terbentuk atau nol, simpan nilai ATR dan jarak dalam ATR sebagai null. ATR diagnostik tidak membutuhkan warm-up tambahan dan terpisah dari filter ATR harian.
+- Simpan rasio reward/risk aktual, estimasi fee/R jika exit tepat pada harga TP, dan reward dibagi estimasi fee tersebut. Estimasi berbasis tarif per sisi yang dipakai runner. Ini berbeda dari estimasi fee/R untuk gate yang memakai harga entry sebagai proksi harga exit.
+- Baca `jobs[].diagnostics.entry_geometry.entries` di receipt Observe. Setelah exit, record menyimpan gross/net R, fee aktual dalam R, alasan exit, dan jam holding. Entry yang masih terbuka tetap tercatat tanpa outcome. `atr_groups` membagi TP dan SL secara independen ke <0,5 ATR, [0,5, 1), [1, 2), dan ≥2 ATR, dengan band null jika ATR tidak tersedia. Per sel simpan jumlah closed/open, WR gross/net, fraksi exit target, expectancy gross/net, mean fee/R, dan median jam holding. Ini ringkasan deskriptif atas posisi yang diterima; setiap konfigurasi dianalisis terpisah.
+- Pengukuran berlangsung saat fill dan pencatatan outcome. Band dan hasil pengukuran tidak ikut memutuskan entry, ukuran posisi, TP, atau SL.
+
 ## Batas Risk/Reward aktual (ITER-009, aturan aktif)
 
 - Filter entry independen `min_reward_risk=None` (Off, default), `1`, `1/1.2`, `1/1.5`, atau `1.5`. Semua pilihan GUI dapat disweep bersama filter fee/ATR, mekanisme, TP dan metode SL yang tersedia.
@@ -131,6 +138,12 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-010 — 2026-12-09
+
+- Parent ITER-009. Ukur TP%/SL% dan TP/ATR/SL/ATR untuk mencari pola antara jarak, biaya, peluang target tercapai, dan waktu holding. Tetap memakai konfigurasi Observe dan exit yang dipilih.
+- Cache menyimpan persiapan sinyal, profil yang sudah dipakai dalam persiapan, dan data diagnostik pra-replay. Identity mengikat sumber, periode, konfigurasi pembentukan setup dan versi kalkulasi. Fee/R, minimum Reward:Risk, cap POC dan besaran kuota di antara mode harian memakai persiapan yang sama. Snapshot bulanan kini memakai identitas stabil agar cache candle ikut terpakai lintas run.
+- Hipotesis: dua trade dengan rasio identik dapat berperilaku berbeda karena target/stop berbeda relatif terhadap volatilitas dan biaya. Tidak ada market replay baru.
 
 ### ITER-009 — 2026-12-08
 
