@@ -358,6 +358,8 @@ def rolling_profile_cases(choices, *, observe=True):
     if not observe:
         return [], 1, {"Backtest belum tersedia untuk strategi ini.": 1}
     fields = ROLLING_CATALOGUE["fields"]
+    windows = next(field for field in fields if field["id"] == "rolling_window")
+    window_values = {option["value"]: option["runner_values"] for option in windows["alternatives"]}
     for field in fields:
         allowed = [option["value"] for option in field["alternatives"]]
         if any(value not in allowed for value in choices[field["id"]]):
@@ -376,6 +378,7 @@ def rolling_profile_cases(choices, *, observe=True):
             selected["confirmation_hours"] = [1]
         for values in product(*(selected[field["id"]] for field in fields)):
             case = dict(zip(keys, values))
+            case.update(window_values[case.pop("rolling_window")])
             if case["stop_mode"] == "profile":
                 case["reward_risk"] = 1.0
             else:

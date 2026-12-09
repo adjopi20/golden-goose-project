@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-011",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-012",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -69,17 +69,25 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert "Maksimum fee/R" in labels
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [None]
     assert input_by_label(app.button_group,"Batas Risk/Reward aktual").value == [None]
-    assert labels[:3] == ["Mekanisme Harga", "Interval bar", "Jendela rolling"]
+    assert labels[:2] == ["Mekanisme Harga", "Jendela rolling"]
+    assert "Interval bar" not in labels
+    window_widget = input_by_label(app.button_group, "Jendela rolling")
+    assert window_widget.options == ["200 × 1H", "24 × 1H", "64 × 15m"]
+    assert window_widget.value == ["200x1h"]
+    window_widget.set_value(["200x1h", "24x1h", "64x15m"]).run()
+    assert not app.exception
     assert any("Long close > open, short close < open" in caption.value for caption in app.caption)
     assert input_by_label(app.button_group, "Take profit").value == ["opposite_va"]
     assert input_by_label(app.button_group, "Stop loss").value == ["attempt_extreme"]
     choices = defaults()
-    choices.update(entry_mode=["extreme"], lookback_bars=[24], calculation_timeframe=["1h", "15m"],
+    choices.update(entry_mode=["extreme"], rolling_window=["24x1h", "64x15m"],
                    target_mode=["poc", "opposite_va"], stop_mode=["attempt_extreme", "reward_risk"],
                    reward_risk=[1.5], recent_bars=[24,48], confirmation_hours=[1,2],
                    max_poc_distance=[0., .03], horizon_hours=[24,48])
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert not blocked and len(cases) == 8
+    assert {(c["lookback_bars"], c["calculation_timeframe"]) for c in cases} == {(24, "1h"), (64, "15m")}
+    assert all("rolling_window" not in c for c in cases)
     assert {c["recent_bars"] for c in cases} == {1}
     assert {c["max_poc_distance"] for c in cases} == {0.}
     info = run.dataset_info(environment[1].name)
@@ -87,7 +95,7 @@ def test_extreme_controls_and_independent_sweep(environment):
     start = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp()*1000)
     assert window[0] == start-24*3600000
     shorter = [case for case in cases if case["calculation_timeframe"] == "15m"]
-    assert run.pilot_window(settings(environment[1]), shorter, info)[0] == start-6*3600000
+    assert run.pilot_window(settings(environment[1]), shorter, info)[0] == start-16*3600000
     choices["max_fee_r"] = [None, .05, .10, .20]
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert not blocked and len(cases) == 32
@@ -297,7 +305,8 @@ def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeyp
 def test_apptest_multiple_values_preview_and_worker_jobs(environment):
     _, dataset, _=environment
     app=open_app(environment)
-    input_by_label(app.button_group,"Jendela rolling").set_value([100,200])
+    input_by_label(app.button_group,"Jendela rolling").set_value(["200x1h"])
+    input_by_label(app.button_group,"Profil volume terbaru (bar)").set_value([24,48])
     input_by_label(app.button_group,"Batas trade harian").set_value(["1x", "2x"])
     input_by_label(app.button_group,"Stop loss").set_value(["profile", "reward_risk"]).run()
     input_by_label(app.button_group,"Buffer stop").set_value([0., .001])
@@ -346,7 +355,7 @@ def test_18_raw_observe_jobs_survive_locked_staging(environment,monkeypatch):
     from model_development import research_storage as storage
     _,dataset,_=environment
     choices=defaults()
-    choices.update(lookback_bars=[100,200],profile_bins=[30,50,70],value_area_fraction=[.65,.7,.75])
+    choices.update(stop_buffer_fraction=[0.,.001],profile_bins=[30,50,70],value_area_fraction=[.65,.7,.75])
     cases,_,_=plan.rolling_profile_cases(choices)
     assert len(cases)==18
     monkeypatch.setattr(storage.BatchStore,'chunk_jobs',1)

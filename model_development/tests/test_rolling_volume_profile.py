@@ -375,7 +375,7 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     monkeypatch.setattr(volume_profile, "build_basic_volume_profile", lambda *a, **kw:
         dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.))
     grid = tmp_path/"grid.json"
-    cases = [dict(entry_mode="extreme", lookback_bars=24,
+    cases = [dict(entry_mode="extreme", lookback_bars=64 if interval == "15m" else 24,
         calculation_timeframe=interval, target_mode="opposite_va", stop_mode="reward_risk",
         reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap, atr_filter=atr,
         min_reward_risk=minimum)

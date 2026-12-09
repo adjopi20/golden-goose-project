@@ -47,6 +47,12 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Jendela rolling gabungan (ITER-012)
+
+- GUI Setup memakai satu kontrol Jendela rolling, setelah Mekanisme Harga. Alternatifnya hanya 200 × 1H (default), 24 × 1H, dan 64 × 15m. Durasi profil masing-masing 200 jam, 24 jam, dan 16 jam.
+- Katalog mendefinisikan pasangan jumlah bar dan interval sebagai satu alternatif. Planner mengekspor masing-masing ke `lookback_bars` dan `calculation_timeframe` yang telah dipakai runner. Multi-pilihan menghasilkan union pasangan tersebut, dengan parameter lain disweep seperti biasa.
+- Pergeseran profil, konfirmasi candle, umur kandidat, ATR diagnostik dan warm-up memakai interval serta jumlah bar yang terselesaikan pada konfigurasi. Config dan receipt historis tetap memakai nilai jumlah bar/interval yang direkam pada run masing-masing.
+
 ## Maksimum fee/TP (ITER-011)
 
 - Filter entry `max_fee_tp` menawarkan Off (default), 10%, dan 15% di GUI. Nilai konfigurasi adalah pecahan `None`, `0.10`, atau `0.15`.
@@ -145,6 +151,12 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-012 — 2026-12-10
+
+- Parent ITER-011. Pemilik menyederhanakan GUI menjadi tiga jendela gabungan 200 × 1H / 24 × 1H / 64 × 15m. Pilihan 100 bar dan kontrol interval terpisah dikeluarkan dari sweep baru.
+- Hipotesis: profil 16 jam dengan candle 15m dapat menghasilkan peluang lebih sering dan konfirmasi lebih cepat dibanding profil 24 jam dengan candle 1H. Belum ada market replay baru.
+- Planner memakai pasangan katalog untuk grid/CLI/preview yang sama, dan warm-up mengikuti durasi profil terpanjang yang dipilih.
 
 ### ITER-011 — 2026-12-09
 

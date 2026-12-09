@@ -572,3 +572,17 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Read-only development ledger check for the previously discussed 18-trade group showed 0 past fills meeting 10% and 5 meeting 15%, with +0.83544R on those five. This is a subset check as observed, without replay effects on subsequent entries and quota.
 - Verification: 157 strategy and GUI tests passed. Coverage includes inclusive limit, distinct entry and exit rates, both directions, no fill quota on rejection, existing target methods, 960 independent sweep cases, 1H/15m raw replay, and shared setup cache. Localhost Streamlit agent API confirmed all three choices; temporary instance stopped. History percentage formatting checked independently. git diff --check passed.
 - No market replay, external changes or historical receipt rewrite. Next: run the selected ATR, TP and SL configuration against Off/10%/15% and compare trade frequency, duration and net expectancy.
+
+
+### 2026-12-10 WIB - Codex - model-dev/UI - Combined rolling windows - berjalan
+
+- Scope: owner requested one Jendela rolling control with only 200 x 1H, 24 x 1H, and 64 x 15m. Main remains 6efe260; existing user log edits and untracked skills preserved.
+- Catalogue defines atomic pairs, planner resolves them to existing lookback_bars/calculation_timeframe runner parameters. Default remains 200 x 1H. Next: verify GUI, sweep parity and 16-hour warm-up, then publish.
+
+
+### 2026-12-10 WIB - Codex - model-dev/UI - Combined rolling windows - selesai
+
+- ITER-012 replaces independent bar-count and interval controls with one catalogue field, Jendela rolling. Only 200 x 1H (default), 24 x 1H, and 64 x 15m are available in new GUI sweeps. Each alternative maps to the existing runner parameters, and multi-select expands the chosen pairs atomically. Historical receipts/configs remain readable.
+- Verification: 148 strategy tests and 9 GUI tests passed across the focused runs. An additional 2 raw-runner checks passed with 24 x 1H and 64 x 15m, including cold/warm ledger parity. AppTest verifies paired expansion, no independent interval widget, default, 16-hour warm-up and existing CLI/worker parity. Localhost agent API returned ready with all three windows selected; temporary server stopped. git diff --check passed.
+- Updated two legacy test fixtures that selected 100 bars to exercise still-supported sweep values. Preserved their independent 80-job and 18-job regression scope. No market-data Observe run or historical receipt changes. Existing user log edits and untracked skills preserved.
+- Next: refresh the GUI and select the desired windows for a development Observe run.

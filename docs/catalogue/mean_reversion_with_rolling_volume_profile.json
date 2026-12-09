@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -32,44 +32,38 @@
       "tab": "Setup"
     },
     {
-      "id": "calculation_timeframe",
-      "runner_key": "calculation_timeframe",
-      "gui_title": "Interval bar",
-      "default": "1h",
-      "supported": true,
-      "alternatives": [
-        {
-          "value": "1h",
-          "label": "1H"
-        },
-        {
-          "value": "15m",
-          "label": "15m"
-        }
-      ],
-      "help": "Durasi profil = jendela rolling × interval. Profil diperbarui setiap bar selesai.",
-      "tab": "Setup"
-    },
-    {
-      "id": "lookback_bars",
-      "runner_key": "lookback_bars",
+      "id": "rolling_window",
+      "runner_key": "rolling_window",
       "gui_title": "Jendela rolling",
-      "default": 200,
+      "default": "200x1h",
       "supported": true,
       "alternatives": [
         {
-          "value": 24,
-          "label": "24"
+          "value": "200x1h",
+          "label": "200 × 1H",
+          "runner_values": {
+            "lookback_bars": 200,
+            "calculation_timeframe": "1h"
+          }
         },
         {
-          "value": 100,
-          "label": "100"
+          "value": "24x1h",
+          "label": "24 × 1H",
+          "runner_values": {
+            "lookback_bars": 24,
+            "calculation_timeframe": "1h"
+          }
         },
         {
-          "value": 200,
-          "label": "200"
+          "value": "64x15m",
+          "label": "64 × 15m",
+          "runner_values": {
+            "lookback_bars": 64,
+            "calculation_timeframe": "15m"
+          }
         }
       ],
+      "help": "Pilih pasangan jumlah bar dan interval. Durasi profil masing-masing 200 jam, 24 jam, dan 16 jam. Profil diperbarui setiap candle selesai.",
       "tab": "Setup"
     },
     {
@@ -411,8 +405,7 @@
   "ui_status": {
     "implemented": [
       "entry_mode",
-      "calculation_timeframe",
-      "lookback_bars",
+      "rolling_window",
       "profile_bins",
       "value_area_fraction",
       "target_mode",
@@ -430,8 +423,8 @@
       "max_fee_tp"
     ],
     "pending": [],
-    "last_sync": "2026-12-09",
-    "verification": "157 strategy and GUI tests passed, covering long/short Fee/TP, inclusive limits, no fill quota on rejection, independent sweep and 1H/15m raw replay with shared prepared cache. Localhost Streamlit agent API verified Off, 10%, and 15% together."
+    "last_sync": "2026-12-10",
+    "verification": "148 strategy and 9 GUI tests passed. Two focused raw-runner checks verify 24 x 1H and 64 x 15m with cold/warm replay parity. GUI confirms only three paired windows, no separate interval, exact case expansion, and 16-hour warm-up. Localhost agent API returned ready with all three windows selected."
   },
-  "iteration": "ITER-011"
+  "iteration": "ITER-012"
 }
