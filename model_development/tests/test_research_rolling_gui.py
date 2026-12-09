@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-010",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-011",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -113,13 +113,22 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert variation_value("min_reward_risk", None) == "Off"
     assert variation_groups(["config:min_reward_risk"], plan.ROLLING_PROFILE) == {
         "Filter entry": ["config:min_reward_risk"]}
+    fee_tp = input_by_label(app.button_group, "Maksimum fee/TP")
+    assert fee_tp.value == [None]
+    choices["max_fee_tp"] = [None, .10, .15]
+    fee_tp.set_value(choices["max_fee_tp"]).run()
+    assert not app.exception
+    assert input_by_label(app.button_group, "Maksimum fee/TP").value == choices["max_fee_tp"]
+    cases, blocked, _ = plan.rolling_profile_cases(choices)
+    assert not blocked and len(cases) == 960
+    assert variation_value("max_fee_tp", .10) == "10%"
 
 
 def test_catalogue_alternatives_and_longest_warmup(environment):
     _, dataset, _ = environment
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
-    # The independent ratio sweep is covered above; it does not change warm-up.
-    choices["min_reward_risk"] = [None]
+    # Fill-only filters are covered by the independent sweep above.
+    choices.update(min_reward_risk=[None], max_fee_tp=[None])
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert cases and blocked > 0
     assert all(c["entry_mode"] != "extreme" or c["stop_mode"] != "profile" for c in cases)

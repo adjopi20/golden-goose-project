@@ -95,6 +95,7 @@ VARIATION_LABELS = {
     "price_position_filter": "Price Position Relative to Indicator",
     "max_risk_distance_percentile": "Max risk distance",
     "max_fee_r": "Max fee/R",
+    "max_fee_tp": "Maksimum fee/TP",
     "min_reward_risk": "Batas Risk/Reward aktual",
     "entry_filter": "Entry filter historis",
     "entry_filter_preset": "Preset filter entry",
@@ -143,7 +144,7 @@ SHARED_GROUPS = {
                    "flow_observation_minutes", "feature_window_minutes", "entry_gate", "order_flow_entry",
                    "order_flow_signal", "entry_timing", "poc_before_entry"),
     "Filter entry": ("slope_filter", "price_position_filter", "ema_slope_filter",
-                     "max_risk_distance_percentile", "max_fee_r", "min_reward_risk", "min_path_efficiency",
+                     "max_risk_distance_percentile", "max_fee_r", "max_fee_tp", "min_reward_risk", "min_path_efficiency",
                      "entry_filter", "additional_path_filter", "entry_filter_preset", "min_target_distance_pct",
                      "filter_location_enabled", "filter_operator", "daily_er_max"),
     "Risk management": ("stop_anchor", "risk_management", "trailing", "partial_exit", "risk_exit_hours",
@@ -177,6 +178,8 @@ def variation_label(column):
 
 
 def variation_value(name, value):
+    if name == "max_fee_tp":
+        return "Off" if value is None else f"{value * 100:g}%"
     if name == "min_reward_risk":
         field = next(f for f in ROLLING_CATALOGUE["fields"] if f["id"] == name)
         return next((a["label"] for a in field["alternatives"] if a["value"] == value), value)
@@ -1830,7 +1833,7 @@ def rolling_profile_plan(mode):
         with tabs["Setup"]:
             st.caption("Extreme: setelah uji ekstrem, tunggu candle melintasi batas VA dan tutup di dalam VA. Long close > open, short close < open. Entry pada candle berikutnya.")
     with tabs["Filter entry"]:
-        st.caption("Fee/R memakai tarif fee run dan SL pada calon fill. Estimasi exit memakai harga entry.")
+        st.caption("Fee/R membagi estimasi biaya dengan risiko awal dan memakai harga entry sebagai estimasi exit. Fee/TP memakai harga target untuk estimasi exit dan membandingkan biaya dengan potensi profit.")
     with tabs["Risk management"]:
         st.caption("Reward:Risk menghitung jarak stop dari entry ke target yang dipilih. TP dan SL tetap setelah entry.")
     with tabs["Dataset dan periode"]:

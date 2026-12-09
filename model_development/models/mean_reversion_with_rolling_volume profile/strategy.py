@@ -44,6 +44,7 @@ class Config:
     reward_risk: float = 1.0
     max_poc_distance: float | None = None
     max_fee_r: float | None = None
+    max_fee_tp: float | None = None
     min_reward_risk: float | None = None
     atr_filter: str = "off"
     base_timeframe: str = field(default="1m", init=False)
@@ -52,6 +53,9 @@ class Config:
     observation_window: dict | None = None
 
     def __post_init__(self):
+        if self.max_fee_tp is not None and (type(self.max_fee_tp) not in (int, float)
+                or not 0 <= self.max_fee_tp <= 1):
+            raise ValueError("Maximum fee/TP must be a fraction from zero to one, or None for Off")
         if self.min_reward_risk is not None and (type(self.min_reward_risk) not in (int, float)
                 or not isfinite(self.min_reward_risk) or self.min_reward_risk <= 0):
             raise ValueError("Minimum reward/risk must be positive and finite, or None for Off")
@@ -137,6 +141,11 @@ class RollingVolumeProfile:
                 max_fee_r=self.config.max_fee_r, entry_fee_bps=entry_fee_bps, exit_fee_bps=exit_fee_bps,
                 formula="(entry_fee_bps + exit_fee_bps) / 10000 * entry_price / abs(entry_price - stop)",
                 exit_price_assumption="candidate entry price", evaluated=0, rejected=0, rejected_entries=[])
+        if self.config.max_fee_tp is not None:
+            self.observation_diagnostics["fee_tp_filter"] = dict(
+                max_fee_tp=self.config.max_fee_tp, entry_fee_bps=entry_fee_bps, exit_fee_bps=exit_fee_bps,
+                formula="(entry_fee_bps * entry_price + exit_fee_bps * target) / 10000 / abs(target - entry_price)",
+                exit_price_assumption="target price", evaluated=0, rejected=0, rejected_entries=[])
 
     def evaluate(self, *args, **kwargs):
         raise ValueError("Rolling Volume Profile requires cached raw-print Observe --batch")
@@ -161,7 +170,7 @@ class RollingVolumeProfile:
     def prepare_observation_cached(self, minutes, *, start_ms, as_of_ms, prints, directory, identity):
         # These settings act only at fill. All non-None quotas prepare identical setup windows.
         settings = asdict(self.config)
-        for key in ("max_fee_r", "min_reward_risk", "max_poc_distance"):
+        for key in ("max_fee_r", "max_fee_tp", "min_reward_risk", "max_poc_distance"):
             del settings[key]
         settings["daily_entry_profile"] = self.config.daily_entry_profile is not None
         dependencies = [__file__, _common.__file__, getfile(CandleContext),
@@ -707,6 +716,23 @@ class RollingVolumeProfile:
                     window["blocked_by_fee"] = window.get("blocked_by_fee", 0)+1
                 self._entry_status(signal, "fee_blocked")
                 return None
+        if self.config.max_fee_tp is not None:
+            if self.execution_fees is None:
+                raise ValueError("Maximum fee/TP requires execution fee rates from the runner")
+            if target == price:
+                return None
+            fee_tp = self._estimated_fee_at_target(price, target) / abs(target-price)
+            diagnostics = self.observation_diagnostics["fee_tp_filter"]
+            diagnostics["evaluated"] += 1
+            if fee_tp > self.config.max_fee_tp and not isclose(fee_tp, self.config.max_fee_tp, rel_tol=1e-12):
+                diagnostics["rejected"] += 1
+                diagnostics["rejected_entries"].append(dict(setup_id=signal["setup_id"],
+                    timestamp_ms=timestamp_ms, entry_price=price, target=target, stop=stop,
+                    estimated_fee_tp=fee_tp))
+                if window is not None:
+                    window["blocked_by_fee_tp"] = window.get("blocked_by_fee_tp", 0)+1
+                self._entry_status(signal, "fee_tp_blocked")
+                return None
         if window is not None:
             window["filled"] += 1
             self.open_trade_window = window
@@ -716,6 +742,10 @@ class RollingVolumeProfile:
         self._entry_status(signal, "filled")
         return position
 
+    def _estimated_fee_at_target(self, entry, target):
+        entry_bps, exit_bps = self.execution_fees
+        return entry * (entry_bps / 10000) + target * (exit_bps / 10000)
+
     def _record_entry_geometry(self, position, price):
         target, stop = position["target"], position["stop"]
         reward, risk = abs(target-price), abs(price-stop)
@@ -723,10 +753,7 @@ class RollingVolumeProfile:
         interval = timeframe_ms(self.config.calculation_timeframe)
         available_at = timestamp // interval * interval
         atr = self.distance_atr.get(available_at)
-        estimated_fee = None
-        if self.execution_fees is not None:
-            entry_bps, exit_bps = self.execution_fees
-            estimated_fee = (entry_bps * price + exit_bps * target) / 10000
+        estimated_fee = self._estimated_fee_at_target(price, target) if self.execution_fees is not None else None
         self.entry_geometry[position["setup_id"]] = dict(
             setup_id=position["setup_id"], direction=position["direction"], entry_timestamp_ms=timestamp,
             entry_price=price, target=target, stop=stop, status="open",
@@ -736,6 +763,7 @@ class RollingVolumeProfile:
             sl_distance_atr=risk/atr if atr is not None else None,
             reward_risk=reward/risk,
             estimated_fee_at_tp_r=estimated_fee/risk if estimated_fee is not None else None,
+            estimated_fee_tp=estimated_fee/reward if estimated_fee is not None and reward else None,
             target_reward_to_estimated_fee=reward/estimated_fee if estimated_fee else None)
 
     def record_observation_exit(self, row):

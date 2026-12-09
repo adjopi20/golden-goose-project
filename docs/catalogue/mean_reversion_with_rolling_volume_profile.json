@@ -309,6 +309,29 @@
       "tab": "Filter entry"
     },
     {
+      "id": "max_fee_tp",
+      "runner_key": "max_fee_tp",
+      "gui_title": "Maksimum fee/TP",
+      "default": null,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off"
+        },
+        {
+          "value": 0.1,
+          "label": "10%"
+        },
+        {
+          "value": 0.15,
+          "label": "15%"
+        }
+      ],
+      "help": "Persentase potensi profit gross di harga target yang digunakan untuk membayar estimasi fee pulang-pergi. Fee entry dihitung dari harga calon fill dan fee exit dari harga TP. Tepat di ambang lolos. Jika fee/R juga aktif, kedua filter harus lolos.",
+      "tab": "Filter entry"
+    },
+    {
       "id": "atr_filter",
       "runner_key": "atr_filter",
       "gui_title": "Filter ATR harian",
@@ -403,11 +426,12 @@
       "horizon_hours",
       "max_fee_r",
       "atr_filter",
-      "min_reward_risk"
+      "min_reward_risk",
+      "max_fee_tp"
     ],
     "pending": [],
-    "last_sync": "2026-12-08",
-    "verification": "177 tests and 4 subtests passed across strategy, GUI, dispatch and Observe batch/resume. Includes actual-fill ratio boundaries, long/short, final TP/SL, quota, 1H/15m raw replay, and 320-case independent sweep. Localhost agent API verified Off plus all four ratio options selected with ready status."
+    "last_sync": "2026-12-09",
+    "verification": "157 strategy and GUI tests passed, covering long/short Fee/TP, inclusive limits, no fill quota on rejection, independent sweep and 1H/15m raw replay with shared prepared cache. Localhost Streamlit agent API verified Off, 10%, and 15% together."
   },
-  "iteration": "ITER-010"
+  "iteration": "ITER-011"
 }

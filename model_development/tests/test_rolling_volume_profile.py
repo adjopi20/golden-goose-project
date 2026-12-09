@@ -134,6 +134,61 @@ def test_fee_filter_invalid_threshold(cap):
         extreme_model(max_fee_r=cap)
 
 
+@pytest.mark.parametrize("direction,cap,allowed", [
+    ("long", None, True), ("long", .10, False), ("short", .10, False),
+    ("long", .15, True), ("short", .15, True),
+])
+def test_fee_tp_uses_final_target_and_preserves_quota(direction, cap, allowed):
+    model = extreme_model(max_fee_tp=cap, max_fee_r=.05, daily_entry_profile="1x")
+    model.configure_execution(entry_fee_bps=3., exit_fee_bps=9.)
+    model.daily_windows[0] = dict(filled=0, loss_streak_halt=False)
+    sign = 1 if direction == "long" else -1
+    target = 100. + sign
+    signal = dict(setup_id="fee-tp", direction=direction, target=target, stop=100.-sign*4.,
+                  daily_start_ms=0)
+    model.pending["rolling_volume_profile"] = signal
+    result = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    assert (result is not None) == allowed
+    assert model.daily_windows[0]["filled"] == int(allowed)
+    expected = (3*100 + 9*target)/10000
+    if allowed:
+        assert result["target"] == target and result["stop"] == signal["stop"]
+        assert model.entry_geometry["fee-tp"]["estimated_fee_tp"] == pytest.approx(expected)
+    else:
+        audit = model.observation_diagnostics["fee_tp_filter"]
+        assert audit["rejected"] == 1 and audit["evaluated"] == 1
+        assert audit["rejected_entries"][0]["estimated_fee_tp"] == pytest.approx(expected)
+        assert model.daily_windows[0]["blocked_by_fee_tp"] == 1
+        model.pending["rolling_volume_profile"] = dict(signal, target=100.+sign*2.)
+        assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=2)
+        assert model.daily_windows[0]["filled"] == 1
+
+
+def test_fee_tp_equality_on_historical_target_and_zero_fees():
+    from model_development.phase_1.observe import load_model
+    model = load_model(MODEL/"strategy.py", dict(max_fee_tp=.10, target_mode="1r"))
+    signal = dict(setup_id="fee-tp-1r", direction="long", target=101., stop=95.)
+    model.pending["rolling_volume_profile"] = signal
+    with pytest.raises(ValueError, match="fee/TP requires execution fee"):
+        model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=1)
+    model.configure_execution(entry_fee_bps=50., exit_fee_bps=0.)
+    model.pending["rolling_volume_profile"] = signal
+    result = model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=2)
+    assert result["target"] == 105.
+    assert model.entry_geometry["fee-tp-1r"]["estimated_fee_tp"] == pytest.approx(.10)
+    assert model.observation_diagnostics["fee_tp_filter"]["rejected"] == 0
+    model.configure_execution(entry_fee_bps=0., exit_fee_bps=0.)
+    model.pending["rolling_volume_profile"] = signal
+    assert model.accept_fill("rolling_volume_profile", price=100., timestamp_ms=3)
+    assert model.entry_geometry["fee-tp-1r"]["estimated_fee_tp"] == 0.
+
+
+@pytest.mark.parametrize("cap", [-.1, 1.1, float("nan"), float("inf"), True, "10%"])
+def test_fee_tp_rejects_invalid_threshold(cap):
+    with pytest.raises(ValueError, match="Maximum fee/TP"):
+        extreme_model(max_fee_tp=cap)
+
+
 @pytest.mark.parametrize("threshold", [None, 1., 1/1.2, 1/1.5, 1.5])
 @pytest.mark.parametrize("actual", [.5, 1/1.5, 1/1.2, 1., 1.5, 2.])
 @pytest.mark.parametrize("direction", ["long", "short"])
@@ -320,11 +375,13 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     monkeypatch.setattr(volume_profile, "build_basic_volume_profile", lambda *a, **kw:
         dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.))
     grid = tmp_path/"grid.json"
-    grid.write_text(json.dumps([dict(entry_mode="extreme", lookback_bars=24,
+    cases = [dict(entry_mode="extreme", lookback_bars=24,
         calculation_timeframe=interval, target_mode="opposite_va", stop_mode="reward_risk",
         reward_risk=1.5, daily_entry_profile="unlimited", max_fee_r=cap, atr_filter=atr,
         min_reward_risk=minimum)
-        for cap in [None,.05,.1,.2] for atr in ["off","p15_p85"] for minimum in [None,1.5,2.]]))
+        for cap in [None,.05,.1,.2] for atr in ["off","p15_p85"] for minimum in [None,1.5,2.]]
+    cases.extend([dict(cases[0], max_fee_tp=.05), dict(cases[0], max_fee_tp=.10)])
+    grid.write_text(json.dumps(cases))
     output = tmp_path/"runs"/"extreme"
     args = ["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
           "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"),
@@ -335,7 +392,7 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     main(args)
     ledger = pd.read_parquet(output/"trades.parquet")
     trades = ledger[ledger.record_type == "closed_trade"]
-    assert len(trades) == 12
+    assert len(trades) == 13
     receipt = read_batch(output/"run.json", include_plan=True, verify=True)
     rejected, = [j for j in receipt["jobs"] if j["configuration"]["max_fee_r"] == .05
                  and j["configuration"]["atr_filter"] == "p15_p85"
@@ -347,6 +404,13 @@ def test_extreme_raw_runner_fills_first_trade_after_confirmation_candle(interval
     assert rejected["diagnostics"]["atr_filter"]["evaluated"] == 1
     assert rejected["diagnostics"]["atr_filter"]["rejected"] == 0
     assert rejected["diagnostics"]["atr_filter"]["snapshots"][0]["atr"] == pytest.approx(20.)
+    fee_tp_cases = {j["configuration"]["max_fee_tp"]: j for j in receipt["jobs"]
+                    if j["configuration"]["max_fee_tp"] is not None}
+    assert fee_tp_cases[.05]["counts"]["closed_trades"] == 0
+    assert fee_tp_cases[.10]["counts"]["closed_trades"] == 1
+    assert fee_tp_cases[.05]["diagnostics"]["fee_tp_filter"]["rejected_entries"][0]["estimated_fee_tp"] == pytest.approx(
+        (98*4+105*40)/10000/7)
+    assert all(j["diagnostics"]["prepared_setup_cache"]["reused"] for j in fee_tp_cases.values())
     for job in receipt["jobs"]:
         if job["configuration"]["min_reward_risk"] == 2.:
             assert job["counts"]["closed_trades"] == 0

@@ -47,6 +47,13 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Maksimum fee/TP (ITER-011)
+
+- Filter entry `max_fee_tp` menawarkan Off (default), 10%, dan 15% di GUI. Nilai konfigurasi adalah pecahan `None`, `0.10`, atau `0.15`.
+- Pada calon fill aktual E dengan TP final T, ukur `(entry_fee_bps * E + exit_fee_bps * T) / 10000 / abs(T-E)`. Ini fraksi reward gross yang dipakai estimasi fee pulang-pergi dengan exit tepat di TP. Ambang inklusif. Menghitungnya tidak memerlukan ukuran posisi karena quantity saling menghapus.
+- Bila cap fee/R juga aktif, kandidat harus lolos keduanya. Cap fee/R dievaluasi dulu dan tetap memakai harga entry untuk proksi fee exit. Kandidat yang ditolak fee/TP tidak menggunakan kuota fill dan metode TP/SL tidak menggeser level untuk melewati filter.
+- Receipt menyimpan filter dan bukti penolakan di `diagnostics.fee_tp_filter`; jendela harian mencatat `blocked_by_fee_tp`. `entry_geometry.entries[].estimated_fee_tp` mencatat ukuran yang sama pada fill yang diterima, termasuk saat filter Off. Variasi fee/TP berbagi cache persiapan setup dengan konfigurasi lain yang kompatibel.
+
 ## Observasi jarak TP dan SL (ITER-010)
 
 - Untuk setiap fill, ukur masing-masing jarak absolut TP dan SL dari harga entry aktual. Simpan dalam persen dari entry dan kelipatan ATR Wilder 14 candle pada interval profil terpilih (1H atau 15m). ATR dimulai dari awal warm-up profil dan tersedia hanya setelah candle selesai. Jika ATR belum terbentuk atau nol, simpan nilai ATR dan jarak dalam ATR sebagai null. ATR diagnostik tidak membutuhkan warm-up tambahan dan terpisah dari filter ATR harian.
@@ -138,6 +145,12 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-011 — 2026-12-09
+
+- Parent ITER-010. Tambah cap estimasi fee terhadap reward ke TP. Uji awal Off / 10% / 15% dipilih agar bisa membandingkan pertukaran antara biaya dan frekuensi pantulan.
+- Hipotesis: saat stop ditetapkan secara struktural, fee/TP menyaring potensi profit yang terlalu tipis meski fee/R rendah. Pada stop Reward:Risk tetap, kedua batas hampir ekuivalen setelah konversi.
+- Cek deskriptif ledger development `gui_20261209_032121_693866_2ad112cf`, Extreme POC, stop ekstrem, fee/R Off. Di kelompok TP 0,5–<1 ATR dan SL 1–<2 ATR, 0 dari 18 fill lama memenuhi 10% dan 5 memenuhi 15%. Hasil ini menyaring ledger yang telah terisi. Dampak pada entry berikutnya dan kuota diuji melalui replay terpisah.
 
 ### ITER-010 — 2026-12-09
 

@@ -556,3 +556,19 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Two historical runs independently scanned the same 61,913,511 trades. The 40-case receipt shows a median 126.39 s between jobs versus 0.51 s median per-job replay after preparation. This is historical timing, not an end-to-end speed benchmark of the patch.
 - Verification: 148 tests and 4 subtests passed across model, GUI raw/monthly dispatch and Observe batch/resume; final 7 focused checks passed including 1H/15m distance causality and cold/warm ledger and diagnostic parity, full monthly snapshot/candle/preparation reuse, changed window isolation, checksum rejection, and existing pilot paths. No market run or broker action. User worktree edits and local skills were preserved.
 - Next: use the existing Observe GUI. On repeat, worker.log shows reuse at each compatible layer; read jobs[].diagnostics.entry_geometry in the receipt.
+
+
+### 2026-12-09 WIB - Codex - model-dev/UI - Fee relative to target - berjalan
+
+- Scope: add maximum fee/TP to the existing rolling strategy and GUI with Off/10%/15%. Local/GitHub main matched 0c9bca2. Preserved user worktree edits and verified no active Observe worker.
+- Fee/TP uses actual candidate fill and resolved target, with fee rates applied to entry and target prices separately. The filter runs before fill quota and reuses the geometry fee estimate. No new runner or market replay.
+- Next: verify direction, boundary, alternate target and independent grid/cache behavior.
+
+
+### 2026-12-09 WIB - Codex - model-dev/UI - Fee relative to target - selesai
+
+- ITER-011 adds Off / 10% / 15% to Filter entry / Maksimum fee/TP. Uses entry and exit fee rates applied to candidate fill and resolved target. Gate is inclusive, independent of fee/R, and evaluated before quota consumption. Records rejected candidates and per-fill estimate in existing Observe diagnostics.
+- Fee/TP alternatives share prepared signals, with each variant replayed separately. The strategy source change invalidates prior prepared-signal fingerprints once. Snapshot and candle cache identities are unaffected.
+- Read-only development ledger check for the previously discussed 18-trade group showed 0 past fills meeting 10% and 5 meeting 15%, with +0.83544R on those five. This is a subset check as observed, without replay effects on subsequent entries and quota.
+- Verification: 157 strategy and GUI tests passed. Coverage includes inclusive limit, distinct entry and exit rates, both directions, no fill quota on rejection, existing target methods, 960 independent sweep cases, 1H/15m raw replay, and shared setup cache. Localhost Streamlit agent API confirmed all three choices; temporary instance stopped. History percentage formatting checked independently. git diff --check passed.
+- No market replay, external changes or historical receipt rewrite. Next: run the selected ATR, TP and SL configuration against Off/10%/15% and compare trade frequency, duration and net expectancy.
