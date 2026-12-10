@@ -29,7 +29,8 @@ def source_identity(paths):
 
 
 LEGACY_BUILDERS = {'315bfa84cec3856c837359199634fb59052fba30204457de36fcdc3905c3d440'}
-LEGACY_V2_BUILDERS = {'df01ceda77bccf4a22d3cc3828c1bf3695a1decf9d36a3a55855fc6f151a6686', '090f5612e09a54956da76ec768ad4e9ca1e171134843f4be8c5a23b855535fc9'}
+LEGACY_V2_BUILDERS = {'df01ceda77bccf4a22d3cc3828c1bf3695a1decf9d36a3a55855fc6f151a6686', '090f5612e09a54956da76ec768ad4e9ca1e171134843f4be8c5a23b855535fc9',
+                      '567af8bcf7882b58f171880d00cea2a34d745a2e3dda9dcae07f91cd6c062799'}
 
 
 def validate_batch(a, previous=None, *, policy='error', source='', row_offset=0):
@@ -185,7 +186,7 @@ def candle_cache(paths, directory, id_policy='error'):
     return result, dict(saved,reused=False,path=str(folder))
 
 
-def aggregate_candles(minutes, timeframe, start, end):
+def aggregate_candles(minutes, timeframe, start, end, *, allow_empty=False):
     from utils.closed_candle_context import timeframe_ms
     duration = timeframe_ms(timeframe)
     if duration < 60000 or duration % 60000:
@@ -198,6 +199,10 @@ def aggregate_candles(minutes, timeframe, start, end):
         if name in frame:
             aggregate[name] = (name,'sum')
     bars = frame.resample(f'{duration}ms',origin='epoch').agg(**aggregate)
+    if allow_empty:
+        # Keep the UTC calendar intact. Missing prices remain unknown.
+        index = pd.to_datetime(np.arange(start, end, duration, dtype=np.int64), unit='ms', utc=True)
+        return bars.reindex(index)
     # Sparse minutes are fine: a nonempty larger bar is still measured OHLCV.
     # An entirely empty evaluation bar has no observed price; do not invent it.
     if bars.empty or bars[['open','high','low','close']].isna().any().any():

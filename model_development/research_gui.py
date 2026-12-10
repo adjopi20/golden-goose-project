@@ -921,6 +921,16 @@ def show_detail(row, mode):
     with trades:
         show_trade_details(row, mode)
         diagnostics = job.get("diagnostics", {})
+        quality = diagnostics.get("data_quality", {})
+        if quality.get("entry_blocked_intervals"):
+            st.warning(f"{len(quality.get('empty_candles', []))} candle kosong. "
+                       "Entry ditahan sampai jendela profil lengkap kembali.")
+            notes = pd.DataFrame(quality["entry_blocked_intervals"])
+            for name in ("start_ms", "end_exclusive_ms"):
+                notes[name] = pd.to_datetime(notes[name], unit="ms", utc=True)
+            st.dataframe(notes.rename(columns={"start_ms": "Mulai UTC",
+                "end_exclusive_ms": "Akhir UTC (eksklusif)", "reason": "Alasan"}),
+                hide_index=True, width="stretch")
         episodes = diagnostics.get("episodes")
         if episodes is not None:
             show_profile_episodes(episodes)

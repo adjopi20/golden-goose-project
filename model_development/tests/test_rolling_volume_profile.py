@@ -21,6 +21,84 @@ def extreme_model(**settings):
     return load_model(MODEL / "strategy.py", dict(entry_mode="extreme", lookback_bars=24,
         stop_mode="attempt_extreme", target_mode="opposite_va", **settings))
 
+def test_empty_15m_candle_preserves_clock_and_existing_position(tmp_path, monkeypatch):
+    from indicator import volume_profile
+    from model_development.observation_cache import aggregate_candles, candle_cache
+    duration = HOUR//4
+    start = pd.Timestamp("2025-01-10T00:00:00Z")
+    boundary = int(start.timestamp()*1000)
+    rows = []
+    # Gap at bar 4. Exactly 64 complete bars later the profile is eligible again at bar 69.
+    for offset in range(-64, 75):
+        if offset == 4:
+            continue
+        prices = [90., 110., 100.]
+        if offset == 0:
+            prices = [89., 92.]
+        elif offset == 1:
+            prices = [92., 96., 97.]
+        elif offset in (2, 3):
+            prices = [98., 99.]
+        elif offset == 5:
+            prices = [110., 109.]
+        elif offset == 69:
+            prices = [89., 92.]
+        elif offset == 70:
+            prices = [92., 96., 97.]
+        elif offset == 71:
+            prices = [98., 106., 107.]
+        rows.extend((boundary+offset*duration+i, price, 1.) for i, price in enumerate(prices))
+    raw = pd.DataFrame(rows, columns=["timestamp","price","qty"])
+    raw["agg_trade_id"] = range(1, len(raw)+1)
+    source = tmp_path/"TESTUSDT-aggTrades-gap.parquet"
+    raw.to_parquet(source, index=False, row_group_size=13)
+    monkeypatch.setattr(volume_profile, "build_basic_volume_profile", lambda *a, **kw:
+        dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.))
+    minutes, _ = candle_cache([source], tmp_path/"candles")
+    with pytest.raises(ValueError, match="No observed prices"):
+        aggregate_candles(minutes, "15m", boundary, boundary+74*duration)
+    grid = tmp_path/"grid.json"
+    grid.write_text(json.dumps([dict(entry_mode="extreme", lookback_bars=64,
+        calculation_timeframe="15m", target_mode="opposite_va", stop_mode="attempt_extreme",
+        daily_entry_profile="unlimited")]))
+    args = ["--batch","--model",str(MODEL/"strategy.py"),"--input",str(source),
+            "--grid-file",str(grid),"--cache-dir",str(tmp_path/"cache"),
+            "--start",start.isoformat(),"--end",(start+pd.Timedelta(milliseconds=74*duration)).isoformat(),
+            "--risk","1","--venue","synthetic","--iteration","ITER-013",
+            "--inspection-status","development","--output"]
+    for name in ("cold", "warm"):
+        output = tmp_path/name
+        main([*args,str(output)])
+        receipt = read_batch(output/"run.json", verify=True)
+        assert receipt["status"] == "complete"
+        job, = receipt["jobs"]
+        quality = job["diagnostics"]["data_quality"]
+        assert quality["empty_candles"][0]["start_ms"] == boundary+4*duration
+        block, = quality["entry_blocked_intervals"]
+        assert (block["start_ms"],block["end_exclusive_ms"]) == (boundary+4*duration,boundary+69*duration)
+        t = pd.read_parquet(output/"trades.parquet")
+        t = t[t.record_type=="closed_trade"]
+        assert not ((t.entry_timestamp_ms>=boundary+4*duration)&(t.entry_timestamp_ms<boundary+69*duration)).any()
+        first = t.iloc[0]
+        assert first.entry_timestamp_ms == boundary+2*duration
+        assert first.exit_timestamp_ms == boundary+5*duration+1
+        entries = job["diagnostics"]["entry_geometry"]["entries"]
+        assert any(e["entry_timestamp_ms"] >= boundary+69*duration for e in entries)
+        if name == "cold":
+            original = t.drop(columns="run_id").reset_index(drop=True)
+        else:
+            assert job["diagnostics"]["prepared_setup_cache"]["reused"]
+            pd.testing.assert_frame_equal(original,t.drop(columns="run_id").reset_index(drop=True))
+
+
+def test_daily_atr_reseeds_after_an_empty_day():
+    model = extreme_model(atr_filter="p15_p85")
+    minutes = daily_minutes(np.full(71, 2.)).drop(index=29)
+    model._prepare_atr_filter(minutes, start_ms=29*DAY, as_of_ms=71*DAY)
+    assert 29*DAY in model.atr_by_day
+    assert not any(day*DAY in model.atr_by_day for day in range(30,59))
+    assert 59*DAY in model.atr_by_day
+
 
 def daily_minutes(ranges):
     ranges = np.asarray(ranges, dtype=float)

@@ -586,3 +586,19 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verification: 148 strategy tests and 9 GUI tests passed across the focused runs. An additional 2 raw-runner checks passed with 24 x 1H and 64 x 15m, including cold/warm ledger parity. AppTest verifies paired expansion, no independent interval widget, default, 16-hour warm-up and existing CLI/worker parity. Localhost agent API returned ready with all three windows selected; temporary server stopped. git diff --check passed.
 - Updated two legacy test fixtures that selected 100 bars to exercise still-supported sweep values. Preserved their independent 80-job and 18-job regression scope. No market-data Observe run or historical receipt changes. Existing user log edits and untracked skills preserved.
 - Next: refresh the GUI and select the desired windows for a development Observe run.
+
+
+### 2026-12-10 WIB - Codex - model-dev/UI - Empty profile candles - berjalan
+
+- Owner approved checking original daily CSVs and continuing Observe across empty candles with explicit notes and fixed clock windows. CSV Oct-27 has the same last/next rows as monthly storage (IDs 313711204/313711205, 00:02:46.192/00:30:06.090 UTC). No trade lies in 00:15–00:30 UTC. CSV Oct-26 has 357,527 rows and Oct-27 has 278,993 rows. Both archives read-only.
+- Implementing opt-in calendar-preserving aggregation for Rolling. Missing candle occupies a rolling slot and blocks entries until a complete profile exists; raw-price exits continue. ATR seeds restart after missing inputs. GUI and receipt report blocked periods. No historical run recovery.
+
+
+### 2026-12-10 WIB - Codex - model-dev/UI - Empty profile candles - selesai
+
+- CSV Oct-26 (357,527 rows) and Oct-27 (278,993 rows) inspected read-only. Original Oct-27 contains the exact last/next transactions at 00:02:46.192 and 00:30:06.090 UTC with consecutive aggTrade IDs 313711204/313711205; native trade IDs still jump. The full 00:15–00:30 UTC candle has no rows in CSV, monthly part and snapshot. This proves source agreement, not the cause of the upstream pause.
+- Rolling now opts into calendar-preserving aggregation. Empty slots remain unknown and occupy rolling time. New entries wait until current candle and all prior profile bars are observed. Candidate state and ATR seed reset on missing inputs; late legacy prepared entries inside the blocked interval are removed. Raw-print exits for existing positions continue independently. Default strict aggregation for other consumers is unchanged.
+- data_quality diagnostics record missing candles and merged entry-blocked intervals. Detail GUI displays warning and UTC periods; worker logs preparation notes. The measured BTCUSDC 15m calendar has 14,656 slots and one empty candle, and 64-bar recovery is 2026-10-27 16:30 UTC / 23:30 WIB.
+- Preserved verified prior candle-cache builder compatibility because only optional aggregation behavior changed. Existing BTCUSDC candle cache reused successfully. New strategy source fingerprints rebuild prepared setups when needed. Failed historical run preserved; no new market Observe or in-place recovery.
+- Verification: 169 tests and 4 subtests passed across Rolling model/GUI and Observe batch/resume. New cold/warm synthetic replay asserts no entries during the fixed 64-slot invalid interval, entry resumption, and a position opened before the gap exiting at actual prints after it. Daily ATR missing-day reseed and strict default aggregation are covered. Final GUI dispatch test passed after iteration metadata update. Detail GUI empty-candle note verified by AppTest. git diff --check passed.
+- User worktree edits and untracked skills preserved. Next: use a new GUI run for the existing 64 x 15m study; snapshot and candle cache can be reused, with local invalid intervals disclosed.

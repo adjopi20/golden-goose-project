@@ -424,7 +424,7 @@
     ],
     "pending": [],
     "last_sync": "2026-12-10",
-    "verification": "148 strategy and 9 GUI tests passed. Two focused raw-runner checks verify 24 x 1H and 64 x 15m with cold/warm replay parity. GUI confirms only three paired windows, no separate interval, exact case expansion, and 16-hour warm-up. Localhost agent API returned ready with all three windows selected."
+    "verification": "169 tests and 4 subtests passed across strategy, GUI and Observe batch/resume. Final GUI dispatch check passed. Empty 15m regression verifies fixed 64-slot recovery, existing-position exit across gap, cold/warm parity, and daily ATR reseeding. Detail GUI note verified with AppTest."
   },
-  "iteration": "ITER-012"
+  "iteration": "ITER-013"
 }

@@ -226,21 +226,27 @@ class RollingVolumeProfile:
             raise ValueError("Rolling Volume Profile requires contiguous source coverage")
         warmup = window["warmup_start_ms"]
         timeframe = self.config.calculation_timeframe
-        bars = aggregate_candles(minutes, timeframe, warmup, as_of_ms)
-        hours = CandleContext(bars, as_of_ms=as_of_ms, base_timeframe=timeframe).candles(timeframe)
+        bars = aggregate_candles(minutes, timeframe, warmup, as_of_ms, allow_empty=True)
+        hours = bars.copy()
+        hours["timestamp_ms"] = hours.index.as_unit("ms").asi8
+        hours["end_ms"] = hours.timestamp_ms + timeframe_ms(timeframe)
         prices_by_hour = deque(maxlen=self.config.lookback_bars)
         previous_price = previous_id = None
         self.signals.clear()
         self.episode = None
         self.extreme_candidate = None
         self.observation_diagnostics = {"episodes": []}
+        quality = dict(timeframe=timeframe, empty_candles=[], entry_blocked_intervals=[],
+                       policy="Entry requires a complete rolling window; raw-print exits continue")
+        self.observation_diagnostics["data_quality"] = quality
         self.entry_geometry.clear()
         profile_start = start_ms - self.config.lookback_bars * timeframe_ms(timeframe)
         distance_bars = hours[hours.timestamp_ms >= profile_start]
-        atr = average_true_range(distance_bars.high, distance_bars.low, distance_bars.close,
-                                 window=DISTANCE_ATR_BARS)
-        self.distance_atr = {int(end): float(value) for end, value in zip(distance_bars.end_ms, atr)
-                             if isfinite(value) and value > 0}
+        self.distance_atr = {}
+        for observed in self._observed_runs(distance_bars):
+            atr = average_true_range(observed.high, observed.low, observed.close, window=DISTANCE_ATR_BARS)
+            self.distance_atr.update({int(end): float(value) for end, value in zip(observed.end_ms, atr)
+                                     if isfinite(value) and value > 0})
         self.episodes_by_id.clear()
         self.daily_windows.clear()
         self.daily_start = self.open_trade_window = None
@@ -252,6 +258,25 @@ class RollingVolumeProfile:
         group_loaded = None
 
         for bar in hours.itertuples():
+            observed = isfinite(bar.open)
+            complete_profile = (len(prices_by_hour) == self.config.lookback_bars
+                                and all(hour is not None for hour in prices_by_hour))
+            if bar.timestamp_ms >= start_ms and (not observed or not complete_profile):
+                blocked = quality["entry_blocked_intervals"]
+                if blocked and blocked[-1]["end_exclusive_ms"] == bar.timestamp_ms:
+                    blocked[-1]["end_exclusive_ms"] = int(bar.end_ms)
+                else:
+                    blocked.append(dict(start_ms=int(bar.timestamp_ms), end_exclusive_ms=int(bar.end_ms),
+                                        reason="empty candle or incomplete rolling profile"))
+            if not observed:
+                quality["empty_candles"].append(dict(start_ms=int(bar.timestamp_ms),
+                    end_exclusive_ms=int(bar.end_ms), reason="no aggTrades observed in this candle"))
+                prices_by_hour.append(None)
+                previous_price = None
+                self.extreme_candidate = None
+                if self.episode is not None:
+                    self._finish_episode(int(bar.timestamp_ms))
+                continue
             tick_parts, price_parts, qty_parts, id_parts = [], [], [], []
             while group < len(prints.groups) and prints.groups[group][2] < bar.end_ms:
                 if group != group_loaded:
@@ -276,7 +301,7 @@ class RollingVolumeProfile:
             if ((previous_id is not None and int(ids[0]) != previous_id + 1)
                     or np.any(np.diff(ids) != 1)):
                 raise ValueError("Rolling Volume Profile cannot bridge a raw aggTrade ID gap")
-            if bar.timestamp_ms >= start_ms:
+            if bar.timestamp_ms >= start_ms and complete_profile:
                 profile = build_basic_volume_profile(pd.DataFrame({
                     "price": np.concatenate([hour[0] for hour in prices_by_hour]),
                     "qty": np.concatenate([hour[1] for hour in prices_by_hour]),
@@ -302,7 +327,21 @@ class RollingVolumeProfile:
             previous_id = int(ids[-1])
         if self.episode is not None:
             self._finish_episode(as_of_ms)
+        self.signals = {key: signal for key, signal in self.signals.items()
+                        if not any(block["start_ms"] <= signal["entry_eligible_timestamp_ms"] < block["end_exclusive_ms"]
+                                   for block in quality["entry_blocked_intervals"])}
+        for block in quality["entry_blocked_intervals"]:
+            first = pd.to_datetime(block["start_ms"], unit="ms", utc=True).isoformat()
+            last = pd.to_datetime(block["end_exclusive_ms"], unit="ms", utc=True).isoformat()
+            print(f"Data quality: no new entries [{first}, {last}); {block['reason']}", flush=True)
         return self._prepared_schedule()
+
+    @staticmethod
+    def _observed_runs(bars):
+        valid = bars.open.notna()
+        groups = (~valid).cumsum()
+        for _, run in bars[valid].groupby(groups[valid]):
+            yield run
 
     def _prepared_schedule(self):
         return [(eligible, eligible[0] if isinstance(eligible, tuple) else eligible)
@@ -314,8 +353,16 @@ class RollingVolumeProfile:
             return
         first = start_ms//DAY*DAY-29*DAY
         end = as_of_ms//DAY*DAY
-        bars = aggregate_candles(minutes, "1d", first, end)
-        daily = CandleContext(bars, as_of_ms=as_of_ms, base_timeframe="1d").candles("1d")
+        bars = aggregate_candles(minutes, "1d", first, end, allow_empty=True)
+        for observed in self._observed_runs(bars):
+            daily = CandleContext(observed, as_of_ms=as_of_ms, base_timeframe="1d").candles("1d")
+            self._measure_daily_atr(daily, start_ms)
+        self.observation_diagnostics["atr_filter"] = dict(mode=self.config.atr_filter,
+            timeframe="1d", timezone="UTC", period_days=14, reference_days=14,
+            quantiles=[.15, .85], interpolation="linear", evaluated=0, rejected=0,
+            rejected_entries=[], snapshots=list(self.atr_by_day.values()))
+
+    def _measure_daily_atr(self, daily, start_ms):
         atr = average_true_range(daily.high, daily.low, daily.close, window=14)
         history = atr.shift(1).rolling(14, min_periods=14)
         low = history.quantile(.15, interpolation="linear")
@@ -328,10 +375,6 @@ class RollingVolumeProfile:
                 lower=float(low.iloc[i]), upper=float(high.iloc[i]),
                 reference_start_ms=int(daily.timestamp_ms.iloc[i-14]),
                 reference_end_exclusive_ms=int(daily.end_ms.iloc[i-1]))
-        self.observation_diagnostics["atr_filter"] = dict(mode=self.config.atr_filter,
-            timeframe="1d", timezone="UTC", period_days=14, reference_days=14,
-            quantiles=[.15, .85], interpolation="linear", evaluated=0, rejected=0,
-            rejected_entries=[], snapshots=list(self.atr_by_day.values()))
 
     def _finish_episode(self, observed_end):
         episode = self.episode

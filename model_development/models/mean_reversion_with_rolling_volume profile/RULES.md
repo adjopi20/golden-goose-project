@@ -47,6 +47,15 @@ Gunakan `model_development/phase_1/observe.py --batch` dengan path `strategy.py`
 
 Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan instrumen. Gunakan versi sesi New York sebagai pembanding mekanisme bila cakupan dan asumsi eksekusi bisa disamakan. Expectancy net yang lemah atau negatif pada cakupan yang telah ditetapkan akan melemahkan premis.
 
+## Candle kosong (ITER-013)
+
+- Rolling Observe mempertahankan slot kalender UTC untuk candle tanpa aggTrades. OHLC kosong tetap tidak diketahui. Slot tersebut tidak dikeluarkan dari hitungan jumlah bar.
+- Entry memerlukan current candle teramati dan seluruh N candle sebelumnya lengkap. Jika salah satu candle kosong, profil N bar belum layak untuk entry sampai slot kosong keluar dari jendela. Untuk 64 × 15m, profil kembali lengkap 16 jam setelah akhir candle kosong. Setup menunggu yang melewati candle kosong dibatalkan.
+- Posisi yang sudah terisi tetap dikelola replay raw-print yang sama. Exit memakai print sesudah trigger yang tersedia; candle kosong tidak menghasilkan harga atau fill buatan. Entry tersaring dalam interval input yang belum lengkap tanpa menggunakan kuota fill.
+- ATR diagnostik direseed pada rangkaian candle teramati sesudah jeda. Filter ATR harian juga direseed jika satu candle harian kosong, dengan persentil siap setelah 29 candle harian teramati berturut-turut.
+- `jobs[].diagnostics.data_quality` merekam `empty_candles` dan `entry_blocked_intervals` dalam UTC, alasan dan kebijakan. Detail GUI menampilkan warning dan rentang UTC. Receipt dan worker log mencatat kelayakan lokal; run tetap dapat complete dengan 0 trade jika seluruh periode tidak layak.
+- Kontinuitas ID dan validasi nilai harga tetap mengikuti kontrak sumber. Kebijakan candle kosong diaktifkan untuk Rolling melalui opsi agregasi, sedangkan pemanggil lain memakai validasi semula.
+
 ## Jendela rolling gabungan (ITER-012)
 
 - GUI Setup memakai satu kontrol Jendela rolling, setelah Mekanisme Harga. Alternatifnya hanya 200 × 1H (default), 24 × 1H, dan 64 × 15m. Durasi profil masing-masing 200 jam, 24 jam, dan 16 jam.
@@ -151,6 +160,13 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
 ## Riwayat iterasi
+
+### ITER-013 — 2026-12-10
+
+- Parent ITER-012. Pemilik meminta satu candle kosong tidak membatalkan Observe dan jendela 64 × 15m tetap 16 jam.
+- Bukti: CSV asli BTCUSDC 2026-10-27 memuat ID 313711204 pada 00:02:46.192 UTC dan ID 313711205 pada 00:30:06.090 UTC. Snapshot dan partisi bulanan sama; candle 00:15–00:30 UTC kosong. CSV dan sumber historis dipertahankan.
+- Kebijakan: blok entry selama profil tidak lengkap, reset kandidat dan seed indikator pada rangkaian data baru, lanjutkan exit pada print aktual, dan catat rentang. Pada kejadian tersebut entry 64 × 15m boleh kembali dinilai mulai 16:30 UTC / 23:30 WIB 27 Oktober jika candle sesudah jeda lengkap.
+- Cache candle terverifikasi sebelumnya dapat dipakai karena builder candle tidak berubah; cache persiapan model memakai fingerprint sumber baru. Tidak ada pemulihan in-place run gagal.
 
 ### ITER-012 — 2026-12-10
 
