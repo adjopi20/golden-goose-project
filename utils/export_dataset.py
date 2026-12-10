@@ -77,6 +77,9 @@ def source_batches(path):
     if path.suffix.lower() != ".parquet":
         raise ValueError("Only explicit CSV and Parquet files are supported")
     with pq.ParquetFile(path) as parquet:
+        if ({b'gg_native_repair_v1',b'gg_research_events_v1'} & set(parquet.schema_arrow.metadata or {})
+                or {'event_id','source_agg_trade_id','native_trade_id'} & set(parquet.schema_arrow.names)):
+            raise ValueError('Typed native-repair data cannot be exported as seven-column aggTrades; use dataset_store reader')
         indices = column_indices(parquet.schema_arrow.names)
         names = [parquet.schema_arrow.names[i] for i in indices]
         stamp_type = parquet.schema_arrow.field(names[5]).type

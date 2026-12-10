@@ -1,5 +1,15 @@
 # Shared AI context — Golden Goose
 
+Native repair capability (2026-12-11): dataset_store now offers repair-preview
+and token-bound repair-publish for supplied Binance USD-M native CSVs. Typed
+immutable monthly parts preserve source IDs; existing snapshots/readers carry
+an explicit event-ordinal compatibility contract and provenance/coverage notes.
+Read README's native repair section before interpreting legacy-named ledger IDs.
+Implementation/tests only: no user dataset was repaired or market run launched.
+The supplied Oct-27 00:15-00:30 CSV matches 3,751 rows / 209.141 BTC / reported
+OHLC, but its native ID range is not dense; conservative repair v1 rejects
+unproved continuity or cut seams. Investigate coverage before any real publish.
+
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di
 [docs/research_protocol/](docs/research_protocol/README.md). Aturan strategi dan

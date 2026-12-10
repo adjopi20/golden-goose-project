@@ -156,8 +156,10 @@ def run_model(args, *, owner=None):
     save()
     try:
         minutes, cache = candle_cache([request.input], request.cache_dir, id_policy=id_policy)
+        if cache.get('event_contracts'):
+            metadata['event_contracts']=cache['event_contracts']
         gaps = cache.get('discontinuities', [])
-        if cache.get('source_continuity') != 'contiguous_ids_observed' or gaps:
+        if cache.get('source_continuity') not in ('contiguous_ids_observed','research_events_v1_explicit_native_repair') or gaps:
             # Cache validation rejects backwards time, adjacent duplicate IDs and ambiguous same-time resets.
             if (id_policy != 'record' or not gaps
                     or any(gap.get('kind') not in ('forward_id_gap', 'backward_id_transition') for gap in gaps)):

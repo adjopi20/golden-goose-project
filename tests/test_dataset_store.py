@@ -32,6 +32,225 @@ def csv_source(parent, name, rows, header=True):
     return path
 
 
+class NativeRepair(unittest.TestCase):
+    identity=('binance','usd-m','SYNTHUSDT')
+    source=dict(venue='binance',product='usd-m',symbol='SYNTHUSDT',segment='main')
+
+    def fixture(self,base,*,crossing=False):
+        from utils.dataset_store import local_import
+        root=base/'datasets'
+        rows=[(10,'100','2',100,101,T-10,'false'),(11,'100','2',102,103,T+10,'false'),
+              (12,'101','2',104,105,T+20,'true'),(13,'102','2',106,107,T+30,'true')]
+        if crossing:rows[0]=(10,'100','2',100,102,T-10,'false')
+        agg=csv_source(base,'agg.csv',rows)
+        local_import(root,agg,self.identity,'main',Selection('ms'))
+        native=self.native(base,[(101,100,T-9,False),(102,100,T+10,False),(103,100,T+10,False),
+                                 (104,101,T+20,True),(105,101,T+20,True),(106,102,T+30,True)])
+        return root,native
+
+    def native(self,base,rows):
+        path=base/'native.csv'
+        with path.open('w',newline='') as f:
+            w=csv.writer(f);w.writerow(['id','price','qty','quote_qty','time','is_buyer_maker'])
+            w.writerows((i,str(p),'1',str(p),t,str(m).lower()) for i,p,t,m in rows)
+        return path
+
+    def repair(self,root,path,expected=None):
+        from utils.dataset_store import native_repair
+        return native_repair(root,[path],self.identity,'main',T,T+25,'ms',expected)
+
+    def test_preview_publish_identity_volume_history_and_retry(self):
+        from utils.dataset_store import local_parts,local_snapshot,event_contract
+        from model_development.observation_cache import candle_cache,RawPrints
+        from model_development.phase_1.observe import ticks
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.fixture(base)
+            old=local_parts(root,self.source)
+            old_bytes=[(root/p['path']).read_bytes() for p in old]
+            preview=self.repair(root,path)
+            self.assertTrue(preview['publishable'],preview['issues'])
+            self.assertEqual((preview['rows'],preview['volume'],preview['removed_rows'],preview['overlap_native_ids']),(4,'4',2,4))
+            self.assertEqual(local_parts(root,self.source),old)
+            result=self.repair(root,path,preview['preview_sha256'])
+            self.assertEqual(result['status'],'committed')
+            parts=local_parts(root,self.source)
+            self.assertEqual([len(pq.read_table(root/p['path'])) for p in parts],[1,5])
+            snapshot_path=base/'SYNTHUSDT-aggTrades-repaired.parquet'
+            local_snapshot(root,parts,T-9,T+31,snapshot_path)
+            table=pq.read_table(snapshot_path)
+            self.assertEqual(table['qty'].to_pylist(),[2.,1.,1.,1.,1.,2.])
+            self.assertEqual(table['source_agg_trade_id'].to_pylist(),[10,None,None,None,None,13])
+            self.assertEqual(table['native_trade_id'].to_pylist(),[None,102,103,104,105,None])
+            self.assertEqual(table['event_id'].to_pylist(),list(range(6)))
+            self.assertIn('NOT an exchange',event_contract(table.schema)['agg_trade_id'])
+            with self.assertRaisesRegex(ValueError,'explicit research event'):
+                event_contract(table.schema.remove_metadata())
+            minutes,cache=candle_cache([snapshot_path],base/'cache')
+            self.assertEqual(float(minutes.volume.sum()),8.)
+            self.assertIn('event_contracts',cache)
+            reader=RawPrints([snapshot_path])
+            try:
+                tick=reader.tick(reader.first(T+10))
+                self.assertEqual((tick['native_trade_id'],tick['source_agg_trade_id']),(102,None))
+            finally:reader.close()
+            manifest=[]
+            self.assertEqual(len(list(ticks([snapshot_path],T-9,T+30,manifest))),4)
+            self.assertIn('event_contract',manifest[0])
+            from model_development.observation_cache import validate_event_projection
+            bad=table.set_column(table.schema.get_field_index('event_id'),'event_id',pa.array([99]+list(range(1,6))))
+            with self.assertRaisesRegex(ValueError,'alias mismatch'):
+                validate_event_projection(bad.to_batches()[0])
+            with self.assertRaisesRegex(ValueError,'cannot be imported'):
+                list(trades(snapshot_path,Selection('ms')))
+            from utils.export_dataset import source_batches
+            with self.assertRaisesRegex(ValueError,'cannot be exported'):
+                list(source_batches(snapshot_path))
+            self.assertEqual(self.repair(root,path,preview['preview_sha256'])['status'],'already_committed')
+            self.assertEqual(local_parts(root,self.source),parts)
+            self.assertEqual([(root/p['path']).read_bytes() for p in old],old_bytes)
+            old_snapshot=base/'old.parquet'
+            local_snapshot(root,old,T-9,T+31,old_snapshot)
+            self.assertEqual(pq.read_table(old_snapshot).num_rows,4)
+
+    def test_boundary_crossing_and_incomplete_input_fail_closed(self):
+        for crossing in (False,True):
+            with self.subTest(crossing=crossing),TemporaryDirectory() as folder:
+                base=Path(folder);root,path=self.fixture(base,crossing=crossing)
+                if not crossing:
+                    lines=path.read_text().splitlines();path.write_text('\n'.join(lines[:-1])+'\n')
+                preview=self.repair(root,path)
+                self.assertFalse(preview['publishable'])
+                self.assertTrue(any(('overlaps' if crossing else 'right UTC boundary') in s for s in preview['issues']))
+                with self.assertRaisesRegex(ValueError,'cannot publish'):
+                    self.repair(root,path,preview['preview_sha256'])
+
+    def test_native_conflict_and_stale_preview_rejected(self):
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.fixture(base)
+            preview=self.repair(root,path)
+            lines=path.read_text().splitlines();path.write_text('\n'.join(lines).replace('103,100,','103,999,')+'\n')
+            with self.assertRaisesRegex(ValueError,'preview changed'):
+                self.repair(root,path,preview['preview_sha256'])
+            lines=path.read_text().splitlines();lines.insert(3,lines[2].replace(',100,',',999,'))
+            path.write_text('\n'.join(lines)+'\n')
+            with self.assertRaisesRegex(ValueError,'Conflicting native trade ID'):
+                self.repair(root,path)
+
+    def test_native_id_holes_and_exact_duplicates_are_disclosed(self):
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.fixture(base)
+            lines=path.read_text().splitlines()
+            lines.insert(3,lines[2]);path.write_text('\n'.join(lines)+'\n')
+            preview=self.repair(root,path)
+            self.assertTrue(preview['publishable'])
+            self.assertEqual(preview['exact_native_duplicates'],1)
+            lines=path.read_text().splitlines()
+            path.write_text('\n'.join(line for line in lines if not line.startswith('104,'))+'\n')
+            preview=self.repair(root,path)
+            self.assertFalse(preview['publishable'])
+            self.assertEqual(preview['native_id_gaps'],[(103,105)])
+            self.assertTrue(any('Native ID continuity incomplete' in issue for issue in preview['issues']))
+
+    def test_cli_preview_then_publish_uses_json_token(self):
+        import json,subprocess,sys
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.fixture(base)
+            env=dict(os.environ,GG_DATASET_ROOT=str(root))
+            args=['--venue','binance','--product','usd-m','--symbol','SYNTHUSDT','--segment','main',
+                  '--unit','ms','--from','2026-11-01T00:00:00Z','--to','2026-11-01T00:00:00.025Z','--input',str(path)]
+            command=[sys.executable,'-B','-m','utils.dataset_store']
+            def call(action,extra=()):
+                result=subprocess.run([*command,action,*args,*extra],cwd=Path(__file__).resolve().parents[1],
+                                      env=env,capture_output=True,text=True,timeout=30)
+                self.assertEqual(result.returncode,0,result.stderr)
+                return json.loads(result.stdout)
+            preview=call('repair-preview')
+            self.assertTrue(preview['publishable'])
+            receipt=call('repair-publish',['--expected-preview',preview['preview_sha256']])
+            self.assertEqual(receipt['status'],'committed')
+            self.assertEqual(receipt['rows'],4)
+
+    def test_same_integer_in_native_and_aggregate_domains_does_not_collide(self):
+        from utils.dataset_store import local_import,local_parts,local_snapshot
+        with TemporaryDirectory() as folder:
+            base=Path(folder);_,path=self.fixture(base)
+            root=base/'collision'
+            rows=[(100,'100','2',100,101,T-10,'false'),(101,'100','2',102,103,T+10,'false'),
+                  (102,'101','2',104,105,T+20,'true'),(103,'102','2',106,107,T+30,'true')]
+            local_import(root,csv_source(base,'collision.csv',rows),self.identity,'main',Selection('ms'))
+            preview=self.repair(root,path)
+            self.assertTrue(preview['publishable'],preview['issues'])
+            self.repair(root,path,preview['preview_sha256'])
+            output=base/'events.parquet'
+            local_snapshot(root,local_parts(root,self.source),T-9,T+31,output)
+            table=pq.read_table(output)
+            self.assertEqual(table['source_agg_trade_id'].to_pylist(),[100,None,None,None,None,103])
+            self.assertEqual(table['native_trade_id'].to_pylist(),[None,102,103,104,105,None])
+
+    def test_two_month_publication_and_rollback(self):
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        for fail in (False,True):
+            with self.subTest(fail=fail),TemporaryDirectory() as folder:
+                base=Path(folder);root,path=self.fixture(base)
+                # Move the complete aggregate/native pair to the last ms of October.
+                # Build a fresh source fixture to keep input ordering explicit.
+                rows=[(10,'100','2',100,101,T-10,'false'),(11,'100','2',102,103,T-2,'false'),
+                      (12,'101','2',104,105,T+20,'true'),(13,'102','2',106,107,T+30,'true')]
+                other=base/'other'
+                store.local_import(other,csv_source(base,'two.csv',rows),self.identity,'main',Selection('ms'))
+                path.write_text(path.read_text().replace(str(T+10),str(T-2)))
+                preview=store.native_repair(other,[path],self.identity,'main',T-5,T+25,'ms')
+                self.assertTrue(preview['publishable'],preview['issues'])
+                initial=store.local_parts(other,self.source)
+                factory=pq.ParquetWriter;calls=[]
+                def write(*args,**kwargs):
+                    calls.append(1)
+                    if fail and len(calls)==2:raise OSError('second monthly file failed')
+                    return factory(*args,**kwargs)
+                with patch.object(pq,'ParquetWriter',write):
+                    if fail:
+                        with self.assertRaisesRegex(OSError,'second monthly'):
+                            store.native_repair(other,[path],self.identity,'main',T-5,T+25,'ms',preview['preview_sha256'])
+                        self.assertEqual(store.local_parts(other,self.source),initial)
+                    else:
+                        receipt=store.native_repair(other,[path],self.identity,'main',T-5,T+25,'ms',preview['preview_sha256'])
+                        self.assertEqual(receipt['months'],['2026-10','2026-11'])
+                        self.assertEqual(sum(p['rows'] for p in store.local_parts(other,self.source)),6)
+
+    def test_catalog_failure_keeps_old_parts_and_after_commit_retry_is_safe(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        for lost_ack in (False,True):
+            with self.subTest(lost_ack=lost_ack),TemporaryDirectory() as folder:
+                base=Path(folder);root,path=self.fixture(base)
+                old=store.local_parts(root,self.source);preview=self.repair(root,path)
+                real=store.catalog
+                @contextmanager
+                def broken(root):
+                    with real(root) as db:
+                        class Proxy:
+                            commits=0
+                            def __getattr__(self,name):return getattr(db,name)
+                            def commit(self):
+                                self.commits+=1
+                                if self.commits==2:
+                                    if lost_ack:db.commit()
+                                    raise OSError('injected catalog commit failure')
+                                db.commit()
+                        yield Proxy()
+                with patch.object(store,'catalog',broken),self.assertRaisesRegex(OSError,'injected'):
+                    self.repair(root,path,preview['preview_sha256'])
+                active=store.local_parts(root,self.source)
+                if not lost_ack:self.assertEqual(active,old)
+                else:
+                    self.assertNotEqual(active,old)
+                    self.assertTrue(all((root/p['path']).is_file() for p in active))
+                retried=self.repair(root,path,preview['preview_sha256'])
+                self.assertEqual(retried['status'],'already_committed' if lost_ack else 'committed')
+
+
 class Readers(unittest.TestCase):
     def test_large_id_and_converted_timestamp(self):
         with TemporaryDirectory() as folder:

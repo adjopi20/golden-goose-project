@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
 import tempfile
 import unittest
+from unittest import mock
 
 import pandas as pd
 import pyarrow as pa
@@ -58,7 +59,7 @@ class ObserverTests(unittest.TestCase):
             infer_instrument(args.input,'BTCUSDC')
 
     def test_script_selection_is_dynamic(self):
-        with tempfile.TemporaryDirectory(dir=Path.cwd()/'tmp') as directory:
+        with tempfile.TemporaryDirectory(dir=Path.cwd()/'tmp') as directory, mock.patch.dict(sys.modules):
             for name in ('strategy_a','strategy_b'):
                 script=Path(directory)/(name+'.py')
                 script.write_text('from types import SimpleNamespace\n'

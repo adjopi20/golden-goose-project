@@ -351,6 +351,55 @@ def test_worker_requires_final_ledger(environment, monkeypatch):
     assert not (output / "trades.parquet").exists()
 
 
+def test_native_repair_reads_through_existing_observe_entry(environment,monkeypatch):
+    import csv
+    from decimal import Decimal
+    import pyarrow as pa
+    from utils.dataset_store import Selection,local_import,native_repair
+
+    tmp,dataset,_=environment
+    root=tmp/'datasets';monkeypatch.setenv('GG_DATASET_ROOT',str(root))
+    original=pq.read_table(dataset);ids=original['agg_trade_id'].to_pylist()
+    complete=original.append_column('first_trade_id',pa.array([2*i for i in ids]))
+    complete=complete.append_column('last_trade_id',pa.array([2*i+1 for i in ids]))
+    complete=complete.append_column('is_buyer_maker',pa.array([False]*len(ids)))
+    source=tmp/'source.parquet';pq.write_table(complete,source)
+    local_import(root,source,('binance','usd-m','TESTUSDT'),'main',Selection('ms'))
+    day=int(pd.Timestamp('2025-01-20',tz='UTC').timestamp()*1000)
+    start,end=day+3600000,day+7200000
+    csv_path=tmp/'native.csv'
+    with csv_path.open('w',newline='') as handle:
+        w=csv.writer(handle);w.writerow(['id','price','qty','quote_qty','time','is_buyer_maker'])
+        for row in original.to_pylist():
+            for offset in (0,1):
+                qty=Decimal.from_float(row['qty'])/2
+                w.writerow([row['agg_trade_id']*2+offset,format(Decimal.from_float(row['price']),'f'),str(qty),
+                            str(Decimal.from_float(row['price'])*qty),row['timestamp'],'false'])
+    preview=native_repair(root,[csv_path],('binance','usd-m','TESTUSDT'),'main',start,end,'ms')
+    assert preview['publishable'],preview['issues']
+    native_repair(root,[csv_path],('binance','usd-m','TESTUSDT'),'main',start,end,'ms',preview['preview_sha256'])
+    cases,_,_=plan.rolling_profile_cases(defaults())
+    selected={**settings(dataset),'dataset':None,'pilot':dict(backend='monthly',venue='binance',product='usd-m',symbol='TESTUSDT',segment='main')}
+    run_id=run.launch_run(selected,cases);run.worker(run_id)
+    job=run.read_json(run.JOBS/run_id/'job.json')
+    assert job['status']=='complete',job.get('error')
+    result=read_batch(run.job_output(job)/'run.json',verify=True)
+    contract=result['research_data']['event_contract']
+    assert contract['contract']=='research_events_v1'
+    assert contract['repairs'][0]['repair_id']==preview['repair_id']
+    assert 'Outside explicit' in contract['unverified_coverage']
+    assert result['sources']['TESTUSDT']['event_contracts']
+    raw=pq.read_table(Path(job['research_data']['snapshot']['path']))
+    assert sum(v is not None for v in raw['native_trade_id'].to_pylist())==18
+    # A compatible repeat pins/reuses the same repaired snapshot, not the old source.
+    repeat=run.launch_run(selected,cases)
+    run.worker(repeat)
+    second=run.read_json(run.JOBS/repeat/'job.json')
+    assert second['status']=='complete',second.get('error')
+    assert second['research_data']['snapshot_cache']['reused']
+    assert second['research_data']['event_contract']==contract
+
+
 def test_18_raw_observe_jobs_survive_locked_staging(environment,monkeypatch):
     from model_development import research_storage as storage
     _,dataset,_=environment

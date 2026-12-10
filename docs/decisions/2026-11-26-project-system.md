@@ -1,5 +1,26 @@
 # Keputusan — Project System session, 2026-11-26
 
+## Native research repair — 2026-12-11
+
+Extend the existing dataset_store CLI/catalog and readers. Mandatory read-only
+preview binds explicit UTC replacement, supplied CSV SHA-256, typed source IDs,
+parent part hashes and coverage checks. Publish new immutable parts under the
+existing writer lock and one catalog transaction. Native CSV is authoritative
+inside the replacement; overlapping aggregates are removed, never volume-added.
+Reject ID conflicts, incomplete native continuity, and cut native ranges at seams.
+
+Mixed monthly parts retain real aggregate IDs (nullable for native rows), native
+IDs and source type. Existing runner APIs use a versioned, explicit event-ordinal
+snapshot with original source IDs retained in additional columns and receipt
+notes; unmodified legacy datasets keep their seven-field ID meaning. Ordinary
+aggTrades exporter/importer rejects typed repairs. This avoids copying runners,
+fabricating exchange identities, or globally weakening legacy quality gates.
+The compatibility alias is a declared transport field, never a broker ID.
+
+First delivery is synthetic capability verification only; user datasets and
+historical runs are not repaired or rewritten. Native ID skips need source
+review; matching OHLC/volume alone is not proof that every ID is present.
+
 ## Checkpoint publication correction — 2026-12-06
 
 The atomic verified checkpoint JSON is the commit boundary. BatchStore must

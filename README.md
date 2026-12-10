@@ -75,9 +75,9 @@ Untuk menambah CSV bulan berikutnya, jalankan perintah kedua dengan simbol,
 segmen, dan path CSV baru. File bulan lain tidak diproses ulang. Gunakan nama
 simbol dari file: folder `AINUUSDT` berisi `AINUSDT`, dan folder `EVAUSDT`
 berisi `EVAAUSDT`. Satu proses impor pada satu waktu memakai writer lock.
-Arsip BTCUSDC panjang memiliki reset ID pada 2025-07-01T00:00:00Z; impor bagian
-sebelum dan sesudah tanggal itu dengan `--to`/`--from` serta dua nama
-`--segment` berbeda.
+BTCUSDC mempertahankan dua nama segmen historis sebelum/sesudah Juli 2025.
+Audit menemukan sumber Spot pada Januari–Juni yang kemudian diganti Futures;
+itu bukan bukti reset ID resmi. Gunakan segmen yang sudah tercatat di katalog.
 
 Hasil JSON memuat jumlah baris, duplikat identik, bulan yang berubah dan
 `gap_candidates`. Rentang tanggal pada GUI menunjukkan batas data yang telah
@@ -87,6 +87,71 @@ diperiksa. Simpan arsip asli sampai jumlah baris, gap, dan sumber pengganti
 terverifikasi. Partisi lama juga disimpan untuk hasil riset yang sudah memakainya.
 Katalog berada di `storage/datasets`; lihat [panduan research](model_development/README.md)
 untuk pemakaian GUI.
+
+### Repair penelitian dari Binance USD-M native trades
+
+Gunakan `repair-preview` dahulu. Contoh di bawah memakai placeholder SYMBOL,
+segmen main, CSV native resmi dengan header
+`id,price,qty,quote_qty,time,is_buyer_maker`, dan unit timestamp eksplisit.
+Ganti simbol, segmen, path, serta batas UTC sesuai sumber yang telah diperiksa.
+Beberapa CSV dapat diberikan setelah `--input` untuk menyediakan konteks tepi.
+
+```powershell
+$repairArgs = @('--venue','binance','--product','usd-m','--symbol','SYMBOL',
+    '--segment','main','--unit','ms',
+    '--from','2026-10-27T00:15:00Z','--to','2026-10-27T00:30:00Z',
+    '--input','C:\data\SYMBOL-trades-2026-10-27.csv')
+
+$preview = .\.venv\Scripts\python.exe -B -m utils.dataset_store repair-preview @repairArgs | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Preview gagal; periksa error sumber.' }
+$preview | ConvertTo-Json -Depth 15
+
+# Jalankan hanya setelah seluruh preview diperiksa dan disetujui.
+if (-not $preview.publishable) { throw ($preview.issues -join '; ') }
+.\.venv\Scripts\python.exe -B -m utils.dataset_store repair-publish @repairArgs --expected-preview $preview.preview_sha256
+```
+
+Preview membaca katalog/sumber tanpa mengubah partisi aktif. JSON menampilkan
+batas UTC dan native ID, jumlah baris, volume, data aggregate yang dihapus,
+overlap, duplikat identik, konflik, ID yang terlewati, dan cakupan yang belum
+terverifikasi. CSV harus mencakup transaksi sebelum dan sesudah interval.
+Repair v1 menolak native ID yang tidak kontinu atau seam yang tidak tersambung;
+ini gerbang konservatif, bukan klaim semua arsip Binance pasti ber-ID rapat.
+Jika aggregate yang dipertahankan mencakup sebagian native ID pengganti, atau
+aggregate yang dihapus mencakup ID di luar interval, perluas batas UTC dan buat
+preview baru. Checksum file tersedia di preview; CLI tidak mengklaim telah
+mengautentikasi arsip ke server Binance atau membuktikan kelengkapan global.
+
+Publish membutuhkan token preview yang cocok. Native trades menggantikan
+seluruh event dalam interval `[from,to)` sehingga aggregate lama tidak ikut
+dihitung. Partisi UUID baru ditutup, di-flush dan di-checksum sebelum satu
+transaksi katalog mengubah seluruh pointer bulan. Receipt repair ada dalam
+tabel `imports` dan provenance footer partisi. Partisi lama tetap ada untuk
+run yang sudah memakainya. Retry identik mengenali commit yang sudah aktif;
+failure sebelum commit mempertahankan katalog lama. Orphan akibat crash tetap
+tidak aktif dan memerlukan kebijakan pembersihan terpisah.
+
+Pada partisi repair, `agg_trade_id` tetap ID exchange asli dan null untuk
+native rows; `native_trade_id` menyimpan ID native asli dan null untuk aggregate.
+`source_type` membedakan keduanya; `first_trade_id/last_trade_id` menyimpan rentang
+native yang ditutup event. Jangan berikan partisi campuran langsung ke runner;
+pilih aset melalui katalog agar reader membuat snapshot bertipe.
+
+Snapshot memakai kontrak footer `gg_research_events_v1`: `event_id` adalah
+ordinal replay deterministik, berurutan menurut timestamp lalu native first ID.
+Kolom kompatibilitas `agg_trade_id` pada snapshot adalah alias ordinal tersebut,
+**bukan ID aggregate exchange**. ID aggregate asli ada pada `source_agg_trade_id`,
+dan ID native asli pada `native_trade_id`. Hal yang sama berlaku untuk nama
+field ledger legacy `entry_agg_trade_id/exit_agg_trade_id` ketika receipt sumber
+mendeklarasikan kontrak event ini: gunakan ordinal bersama snapshot yang dipin
+untuk menelusuri identitas exchange. Tujuh kolom dan makna ID dataset lama tetap
+berlaku untuk data tanpa repair. Exporter/importer aggTrades biasa menolak file
+bertipe ini agar domain ID dan provenance tidak hilang.
+
+Observe dan reader Phase 2 existing memvalidasi identitas sumber selain ordinal.
+Receipt mencantumkan repair, domain ID dan ketidakpastian cakupan di luar batas.
+Partisi baru serta builder menjadi identitas snapshot/cache baru; run historis
+tetap terikat pada sumber lamanya. Tidak ada runner riset tambahan.
 
 ## Shared paper/live engine — 2026-11-02
 

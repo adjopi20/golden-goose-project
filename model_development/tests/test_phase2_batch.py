@@ -22,6 +22,37 @@ ORIGIN=int(datetime(2026,8,1,tzinfo=timezone.utc).timestamp()*1000)
 
 
 class Phase2Batch(unittest.TestCase):
+    def test_native_repair_uses_existing_backtest_reader_and_receipt(self):
+        import csv
+        from utils.dataset_store import Selection,local_import,local_parts,local_snapshot,native_repair
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp);self.fixture(base)
+            original=base/'AAAUSDT-aggTrades-test.parquet'
+            table=pq.read_table(original);ids=table['agg_trade_id']
+            full=table.append_column('first_trade_id',ids).append_column('last_trade_id',ids)
+            full=full.append_column('is_buyer_maker',pa.array([False]*len(ids)))
+            source=base/'source.parquet';pq.write_table(full,source)
+            root=base/'datasets';identity=('binance','usd-m','AAAUSDT')
+            local_import(root,source,identity,'main',Selection('ms'))
+            native=base/'native.csv'
+            with native.open('w',newline='') as handle:
+                w=csv.writer(handle);w.writerow(['id','price','qty','quote_qty','time','is_buyer_maker'])
+                w.writerows([(1,100,1,100,ORIGIN+1000,'false'),(2,105,1,105,ORIGIN+2000,'false'),(3,105,1,105,ORIGIN+2001,'false')])
+            preview=native_repair(root,[native],identity,'main',ORIGIN+2000,ORIGIN+2001,'ms')
+            self.assertTrue(preview['publishable'],preview['issues'])
+            native_repair(root,[native],identity,'main',ORIGIN+2000,ORIGIN+2001,'ms',preview['preview_sha256'])
+            repaired=base/'AAAUSDT-aggTrades-repaired.parquet'
+            local_snapshot(root,local_parts(root,dict(venue='binance',product='usd-m',symbol='AAAUSDT',segment='main')),
+                           ORIGIN,ORIGIN+10000,repaired)
+            args=self.args(base,'repaired');args.input[0]=repaired
+            actual=run_batch(args)
+            self.assertEqual(actual['status'],'complete')
+            self.assertTrue(all(j['metadata']['event_contracts'] for j in actual['jobs'] if j['instrument']=='AAAUSDT'))
+            baseline=self.args(base,'original');run_batch(baseline)
+            columns=['entry_timestamp_ms','exit_timestamp_ms','entry_price','exit_price','quantity','fees','net_pnl','record_type']
+            self.assertEqual(pq.read_table(args.output_dir/'trades.parquet').select(columns).to_pylist(),
+                             pq.read_table(baseline.output_dir/'trades.parquet').select(columns).to_pylist())
+
     def fixture(self,base):
         for instrument,scale in [('AAAUSDT',1.),('BBBUSDC',2.)]:
             pq.write_table(pa.table(dict(timestamp=[ORIGIN+x for x in (0,1000,2000,2001,5000,6000,7000,7001,10000)],

@@ -6,7 +6,7 @@ import csv
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, Context
 from hashlib import sha256
 from io import StringIO
 from itertools import chain, islice
@@ -70,6 +70,9 @@ def csv_rows(path, selection):
 def parquet_rows(path, selection):
     with pq.ParquetFile(path) as file:
         schema = file.schema_arrow
+        if (REPAIR_KEY in (schema.metadata or {}) or EVENT_KEY in (schema.metadata or {})
+                or {'event_id','source_agg_trade_id','native_trade_id'} & set(schema.names)):
+            raise ValueError('Typed native repair data cannot be imported as ordinary aggTrades')
         names = [schema.names[i] for i in column_indices(schema.names)]
         for index in (0, 3, 4):
             if not pa.types.is_integer(schema.field(names[index]).type):
@@ -527,6 +530,25 @@ CREATE TABLE IF NOT EXISTS partitions (
 """
 LOCAL_SCHEMA = pa.schema([(name, pa.string() if name in ("price", "qty") else
                            pa.bool_() if name == "is_buyer_maker" else pa.int64()) for name in COLUMNS])
+NATIVE_SCHEMA = LOCAL_SCHEMA.append(pa.field("native_trade_id",pa.int64())).append(pa.field("source_type",pa.string()))
+REPAIR_KEY = b"gg_native_repair_v1"
+EVENT_KEY = b"gg_research_events_v1"
+
+
+def repair_metadata(schema):
+    return json.loads((schema.metadata or {}).get(REPAIR_KEY,b'[]'))
+
+
+def event_contract(schema):
+    value=(schema.metadata or {}).get(EVENT_KEY)
+    if not value:
+        if REPAIR_KEY in (schema.metadata or {}) or {'event_id','source_agg_trade_id','native_trade_id'} & set(schema.names):
+            raise ValueError('Native identities require an explicit research event snapshot contract')
+        return None
+    contract=json.loads(value)
+    if not isinstance(contract,dict) or contract.get('contract')!='research_events_v1':
+        raise ValueError('Unsupported research event identity contract')
+    return contract
 
 
 def local_root():
@@ -686,6 +708,9 @@ def local_import(root, path, identity, segment, selection, *, replace_range=None
                     stage.execute("DELETE FROM merged")
                     old = next((p for p in parts if p["month"]==month),None)
                     if old:
+                        with pq.ParquetFile(root/old['path']) as existing:
+                            if repair_metadata(existing.schema_arrow):
+                                raise ValueError('This month contains native repairs; ordinary aggTrades import would discard source identities')
                         for batch in part_batches(root,old):
                             values = batch.to_pydict()
                             records = zip(*(values[n] for n in COLUMNS))
@@ -737,9 +762,13 @@ def local_import(root, path, identity, segment, selection, *, replace_range=None
                         if neighbor:
                             with pq.ParquetFile(root/neighbor["path"]) as nf:
                                 group=nf.num_row_groups-1 if before else 0
-                                edge=nf.read_row_group(group,columns=["agg_trade_id","timestamp"]).to_pydict()
+                                edge=nf.read_row_group(group,columns=["agg_trade_id","timestamp","first_trade_id","last_trade_id"]).to_pydict()
                             boundary=edge["agg_trade_id"][-1 if before else 0]
-                            current=stage.execute("SELECT agg FROM merged ORDER BY ts,agg "+("ASC" if before else "DESC")+" LIMIT 1").fetchone()[0]
+                            column='agg'
+                            if boundary is None:
+                                boundary=edge['last_trade_id' if before else 'first_trade_id'][-1 if before else 0]
+                                column='first' if before else 'last'
+                            current=stage.execute(f"SELECT {column} FROM merged ORDER BY ts,agg "+("ASC" if before else "DESC")+" LIMIT 1").fetchone()[0]
                             if (before and boundary>=current) or (not before and boundary<=current):
                                 raise ValueError("Trade ID overlap across months. Review declared source segment")
                             gaps+=int(abs(boundary-current)!=1)
@@ -816,6 +845,209 @@ def local_import_source(root, path, identity, segment, selection, *, replace_ran
             "inserted":sum(r["inserted"] for r in results),"months":results}
 
 
+@contextmanager
+def native_repair_plan(root, paths, identity, segment, start, end, unit):
+    """Read-only source/catalog preview. Scratch indexes never become catalog data."""
+    import sqlite3
+    from tempfile import TemporaryDirectory
+    from model_development.research_storage import digest
+    if identity[:2] != ('binance','usd-m') or start>=end:
+        raise ValueError('Native repair requires Binance USD-M and increasing UTC bounds')
+    root=physical_path(root)
+    with closing(sqlite3.connect((root/'catalog.sqlite').as_uri()+'?mode=ro',uri=True)) as db:
+        records=db.execute('SELECT month,path,sha256,first_ms,last_ms,rows FROM partitions WHERE market=? ORDER BY month',
+                           (market_key(identity,segment),)).fetchall()
+    parts=[dict(zip(('month','path','sha256','first','last','rows'),r)) for r in records]
+    left=datetime.fromtimestamp(start/1000,timezone.utc).strftime('%Y-%m')
+    right=datetime.fromtimestamp((end-1)/1000,timezone.utc).strftime('%Y-%m')
+    affected=[p for p in parts if left<=p['month']<=right]
+    if not affected:
+        raise ValueError('No existing monthly partitions cover the repair period')
+    provenance=[]; before=after=None; read=duplicates=0
+    with TemporaryDirectory(prefix='gg-native-repair-') as folder, closing(sqlite3.connect(Path(folder)/'native.sqlite')) as stage:
+        stage.execute('CREATE TABLE native(id INTEGER PRIMARY KEY,price TEXT,qty TEXT,ts INTEGER,maker INTEGER)')
+        for path in paths:
+            path=physical_path(path); initial=file_identity(path); previous=None
+            print(f'Preview native CSV: {path.name}',file=sys.stderr,flush=True)
+            with path.open(encoding='utf-8-sig',newline='') as handle:
+                reader=csv.DictReader(handle)
+                if reader.fieldnames != ['id','price','qty','quote_qty','time','is_buyer_maker']:
+                    raise ValueError('Native CSV requires Binance USD-M header id,price,qty,quote_qty,time,is_buyer_maker')
+                for number,row in enumerate(reader,2):
+                    if None in row or any(value is None for value in row.values()):
+                        raise ValueError(f'Native CSV row {number}: wrong field count')
+                    ident=exact_integer(row['id'],'native trade id')
+                    ms,sub=divmod(exact_integer(row['time'],'time')*FACTORS[unit],1_000_000)
+                    if ident<0 or sub or not 100_000_000_000<=ms<=99_999_999_999_999:
+                        raise ValueError(f'Native CSV row {number}: invalid ID or non-millisecond timestamp')
+                    price=source_decimal(row['price'],'price');qty=source_decimal(row['qty'],'qty')
+                    flag=row['is_buyer_maker'].strip().lower()
+                    if flag not in MAKER:raise ValueError(f'Native CSV row {number}: invalid maker flag')
+                    if previous and (ms<previous[0] or ident<previous[1]):
+                        raise ValueError(f'Native CSV row {number}: native IDs/time are out of order')
+                    previous=(ms,ident);read+=1
+                    if ms<start:
+                        if before is None or (ms,ident)>before:before=(ms,ident)
+                    elif ms>=end:
+                        if after is None or (ms,ident)<after:after=(ms,ident)
+                    else:
+                        item=(ident,format(price,'f'),format(qty,'f'),ms,int(MAKER[flag]))
+                        saved=stage.execute('SELECT id,price,qty,ts,maker FROM native WHERE id=?',(ident,)).fetchone()
+                        if saved:
+                            if (saved[0],Decimal(saved[1]),Decimal(saved[2]),*saved[3:]) != (ident,price,qty,ms,item[4]):
+                                raise ValueError(f'Conflicting native trade ID {ident}')
+                            duplicates+=1
+                        else:stage.execute('INSERT INTO native VALUES (?,?,?,?,?)',item)
+            checksum=digest(path)
+            if file_identity(path)!=initial:raise ValueError('Native CSV changed during preview')
+            provenance.append(dict(**initial,sha256=checksum,source_type='binance_usdm_trades',unit=unit))
+        selected=stage.execute('SELECT count(*),min(id),max(id),min(ts),max(ts) FROM native').fetchone()
+        count,first_id,last_id,first_ms,last_ms=selected
+        if not count:raise ValueError('No native trades in the replacement interval')
+        issues=[]; gaps=[]; previous=None; volume=Decimal(0); arithmetic=Context(prec=4096)
+        for ident,qty,stamp in stage.execute('SELECT id,qty,ts FROM native ORDER BY ts,id'):
+            if previous is not None and ident!=previous+1:gaps.append((previous,ident))
+            previous=ident;volume=arithmetic.add(volume,Decimal(qty))
+        if gaps:issues.append(f'Native ID continuity incomplete: {gaps[:5]}')
+        if before is None or before[1]+1!=first_id:
+            issues.append('Native CSV does not prove the left UTC boundary: supply the preceding native trade')
+        if after is None or after[1]!=last_id+1:
+            issues.append('Native CSV does not prove the right UTC boundary: supply the following native trade')
+        removed=overlap=conflicts=0;old_volume=Decimal(0);edge_before=edge_after=None
+        parents=[]
+        for part in parts:
+            if part in affected:
+                print(f'Validate repair partition: {part["month"]}',file=sys.stderr,flush=True)
+                if digest(root/part['path'])!=part['sha256']:raise ValueError('Catalog partition checksum mismatch')
+                batches=part_batches(root,part)
+                parents.append(part)
+            elif part['last']<start and part==next((p for p in reversed(parts) if p['last']<start),None):
+                with pq.ParquetFile(root/part['path']) as file:
+                    edge=file.read_row_group(file.num_row_groups-1)
+                    batches=[edge.slice(len(edge)-1,1).to_batches()[0]]
+            elif part['first']>=end and part==next((p for p in parts if p['first']>=end),None):
+                with pq.ParquetFile(root/part['path']) as file:
+                    batches=[file.read_row_group(0).slice(0,1).to_batches()[0]]
+            else:continue
+            if part not in parents:
+                if digest(root/part['path'])!=part['sha256']:raise ValueError('Repair boundary partition checksum mismatch')
+                parents.append(part)
+            for batch in batches:
+                for row in batch.to_pylist():
+                    a,b,stamp=row['first_trade_id'],row['last_trade_id'],row['timestamp']
+                    if start<=stamp<end:
+                        removed+=1;old_volume=arithmetic.add(old_volume,Decimal(row['qty']))
+                        overlap+=stage.execute('SELECT count(*) FROM native WHERE id BETWEEN ? AND ?',(a,b)).fetchone()[0]
+                        if a<first_id or b>last_id:
+                            conflicts+=1;issues.append(f'Aggregate/native range {a}..{b} crosses replacement bounds; expand UTC interval')
+                    else:
+                        if a<=last_id and b>=first_id:
+                            conflicts+=1;issues.append(f'Retained aggregate/native range {a}..{b} overlaps replacement IDs; expand UTC interval')
+                        edge=(stamp,a,b)
+                        if stamp<start and (edge_before is None or stamp>=edge_before[0]):edge_before=edge
+                        if stamp>=end and (edge_after is None or stamp<edge_after[0]):edge_after=edge
+        if edge_before is None or edge_before[2]+1!=first_id:
+            issues.append('Existing left native-ID coverage does not join replacement; expand repair UTC bounds')
+        if edge_after is None or edge_after[1]!=last_id+1:
+            issues.append('Existing right native-ID coverage does not join replacement; expand repair UTC bounds')
+        months=[r[0] for r in stage.execute("SELECT DISTINCT strftime('%Y-%m',ts/1000,'unixepoch') FROM native ORDER BY 1")]
+        if months!=[p['month'] for p in affected]:issues.append('Replacement needs existing partitions and native rows in every affected month')
+        operation=dict(contract='native_repair_v1',market=list(identity),segment=segment,start_ms=start,end_ms=end,sources=provenance)
+        semantic=dict(operation,sources=[{k:p[k] for k in ('sha256','source_type','unit')} for p in provenance])
+        repair_id=sha256(json.dumps(semantic,sort_keys=True).encode()).hexdigest()
+        summary=dict(**operation,repair_id=repair_id,parents=parents,rows=count,source_rows=read,
+                     native_id_bounds=[first_id,last_id],observed_ms=[first_ms,last_ms],volume=str(volume),
+                     removed_rows=removed,removed_volume=str(old_volume),overlap_native_ids=overlap,
+                     exact_native_duplicates=duplicates,conflicts=conflicts,issues=sorted(set(issues)),
+                     native_id_gaps=gaps,boundary_native_trades=dict(before=before,after=after),
+                     publishable=not issues,unverified_coverage='Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.')
+        summary['preview_sha256']=sha256(json.dumps(summary,sort_keys=True).encode()).hexdigest()
+        yield summary,stage,affected
+
+
+def native_repair(root, paths, identity, segment, start, end, unit, expected=None):
+    """Mandatory preview, then explicit token-bound atomic repair publication."""
+    from uuid import uuid4
+    from heapq import merge
+    from model_development.research_storage import exclusive_lock,digest
+    root=physical_path(root)
+    def execute():
+        with native_repair_plan(root,paths,identity,segment,start,end,unit) as (preview,stage,parts):
+            if expected is None:return preview
+            with catalog(root) as db:
+                if not preview['publishable']:raise ValueError('Repair cannot publish: '+'; '.join(preview['issues']))
+                prior=db.execute("SELECT id,summary FROM imports WHERE fingerprint=? AND status='COMMITTED' ORDER BY id DESC LIMIT 1",(preview['repair_id'],)).fetchone()
+                if prior:
+                    receipt=json.loads(prior[1])
+                    active=dict(db.execute('SELECT month,import_id FROM partitions WHERE market=?',(market_key(identity,segment),)))
+                    if all(active.get(m)==prior[0] for m in receipt['months']):
+                        return dict(receipt,status='already_committed')
+                if preview['preview_sha256']!=expected:raise ValueError('Repair preview changed; review a fresh preview before publication')
+                key=market_key(identity,segment)
+                run=db.execute("INSERT INTO imports(market,source,fingerprint,status) VALUES (?,?,?,'RUNNING')",
+                               (key,json.dumps(preview),preview['repair_id'])).lastrowid
+                db.commit();generated=[];changed=[]
+                try:
+                    for part in parts:
+                        def retained():
+                            with closing(part_batches(root,part)) as batches:
+                                for batch in batches:
+                                    for row in batch.to_pylist():
+                                        if not start<=row['timestamp']<end:
+                                            yield dict(row,native_trade_id=row.get('native_trade_id'),source_type=row.get('source_type','aggTrades'))
+                        month=part['month']
+                        def native_rows():
+                            with closing(stage.execute("SELECT id,price,qty,ts,maker FROM native WHERE strftime('%Y-%m',ts/1000,'unixepoch')=? ORDER BY ts,id",(month,))) as cursor:
+                                for i,p,q,t,m in cursor:
+                                    yield dict(agg_trade_id=None,price=p,qty=q,first_trade_id=i,last_trade_id=i,timestamp=t,
+                                               is_buyer_maker=bool(m),native_trade_id=i,source_type='trades')
+                        filename=local_part_name(identity,segment,month,uuid4().hex)
+                        target=root/filename;target.parent.mkdir(parents=True,exist_ok=True);generated.append(target)
+                        with pq.ParquetFile(root/part['path']) as old:history=repair_metadata(old.schema_arrow)
+                        note={k:v for k,v in preview.items() if k not in ('parents','preview_sha256')}
+                        schema=NATIVE_SCHEMA.with_metadata({REPAIR_KEY:json.dumps(history+[note],sort_keys=True).encode()})
+                        count=0;first=last=None;buffer=[];previous_event=None;previous_order=None
+                        with closing(retained()) as old_rows, closing(native_rows()) as incoming, pq.ParquetWriter(target,schema,compression='zstd') as writer:
+                            for row in merge(old_rows,incoming,key=lambda r:(r['timestamp'],r['first_trade_id'])):
+                                order=(row['timestamp'],row['first_trade_id'])
+                                if previous_order is not None and order<=previous_order:raise ValueError('Repair event order/identity conflicts')
+                                previous_order=order;previous_event=validate_source_event(row,previous_event)
+                                first=row['timestamp'] if first is None else first;last=row['timestamp'];buffer.append(row);count+=1
+                                if len(buffer)>=BATCH_SIZE:
+                                    writer.write_table(pa.Table.from_pylist(buffer,schema=schema));buffer.clear()
+                            if buffer:writer.write_table(pa.Table.from_pylist(buffer,schema=schema))
+                        with target.open('r+b') as handle:os.fsync(handle.fileno())
+                        if pq.read_metadata(target).num_rows!=count:raise ValueError('Repair partition row count mismatch')
+                        changed.append((key,month,filename,digest(target),first,last,count,run))
+                    for parent in preview['parents']:
+                        if digest(root/parent['path'])!=parent['sha256']:raise ValueError('Source partition changed during repair')
+                    for source in preview['sources']:
+                        if digest(Path(source['path']))!=source['sha256']:raise ValueError('Native CSV changed during repair publication')
+                    receipt=dict(preview,status='committed',months=[r[1] for r in changed],partitions=[dict(month=r[1],path=r[2],sha256=r[3],rows=r[6]) for r in changed])
+                    for row in changed:db.execute('INSERT OR REPLACE INTO partitions VALUES (?,?,?,?,?,?,?,?)',row)
+                    db.execute("UPDATE imports SET status='COMMITTED',summary=? WHERE id=?",(json.dumps(receipt),run))
+                    db.commit()
+                    return receipt
+                except BaseException as error:
+                    db.rollback()
+                    # Never remove a file that a committed catalog now references.
+                    active={r[0] for r in db.execute('SELECT path FROM partitions')}
+                    for target in generated:
+                        if target.relative_to(root).as_posix() not in active:
+                            try:target.unlink(missing_ok=True)
+                            except OSError as secondary:
+                                from model_development.research_storage import report_secondary
+                                report_secondary(secondary,f'repair staging cleanup {target}')
+                    try:
+                        db.execute("UPDATE imports SET status='FAILED',summary=? WHERE id=? AND status='RUNNING'",(json.dumps({'error':type(error).__name__}),run));db.commit()
+                    except Exception as secondary:
+                        from model_development.research_storage import report_secondary
+                        report_secondary(secondary,'repair failure receipt')
+                    raise
+    if expected is None:return execute()
+    with exclusive_lock(root/'writer.lock'):return execute()
+
+
 def local_window_parts(parts, start, end):
     selected=[p for p in parts if p["last"]>=start and p["first"]<end]
     left=[p for p in parts if p["last"]<start]
@@ -862,9 +1094,24 @@ def local_snapshot(root, parts, start, end, output):
     count=0
     previous_id=None
     previous_time=None
+    repairs=[]
+    for part in parts:
+        with pq.ParquetFile(Path(root)/part['path']) as file:
+            for note in repair_metadata(file.schema_arrow):
+                if note not in repairs:repairs.append(note)
+    contract=dict(contract='research_events_v1',
+                  agg_trade_id='Compatibility replay ordinal alias of event_id, NOT an exchange aggregate ID',
+                  source_agg_trade_id='Original Binance aggregate ID; null on native trades',
+                  native_trade_id='Original Binance native trade ID; null on aggregate events',
+                  ordering='timestamp then native range first ID; dense event_id scoped to pinned snapshot',
+                  repairs=repairs,unverified_coverage='Outside explicit repair bounds, aggregate ID continuity does not prove native completeness.') if repairs else None
+    output_schema=(SCHEMA.append(pa.field('source_agg_trade_id',pa.int64()))
+                   .append(pa.field('native_trade_id',pa.int64())).append(pa.field('source_type',pa.string()))
+                   .append(pa.field('event_id',pa.int64())).with_metadata({EVENT_KEY:json.dumps(contract,sort_keys=True).encode()})) if repairs else SCHEMA
+    previous_event=None
     with TemporaryDirectory(dir=output.parent,prefix=".snapshot-") as tmp:
         pending=Path(tmp)/"snapshot.parquet"
-        with pq.ParquetWriter(pending,SCHEMA,compression="zstd") as writer:
+        with pq.ParquetWriter(pending,output_schema,compression="zstd") as writer:
             for part in parts:
                 for batch in part_batches(root,part,start,end):
                     table=pa.Table.from_batches([batch])
@@ -872,7 +1119,18 @@ def local_snapshot(root, parts, start, end, output):
                     if not len(table):
                         continue
                     values=table.to_pydict()
-                    for ident,stamp in zip(values["agg_trade_id"],values["timestamp"]):
+                    if repairs:
+                        projected=[]
+                        for row in table.to_pylist():
+                            kind=row.get('source_type','aggTrades')
+                            original=dict(row,source_type=kind,native_trade_id=row.get('native_trade_id'))
+                            previous_event=validate_source_event(original,previous_event)
+                            projected.append(dict(row,source_agg_trade_id=row['agg_trade_id'],
+                                native_trade_id=original['native_trade_id'],source_type=kind,
+                                price=float(row['price']),qty=float(row['qty']),
+                                event_id=count+len(projected),agg_trade_id=count+len(projected)))
+                        table=pa.Table.from_pylist(projected,schema=output_schema)
+                    for ident,stamp in (() if repairs else zip(values["agg_trade_id"],values["timestamp"])):
                         if previous_id is not None and (ident != previous_id+1 or stamp < previous_time):
                             before=datetime.fromtimestamp(previous_time/1000,timezone.utc).isoformat()
                             after=datetime.fromtimestamp(stamp/1000,timezone.utc).isoformat()
@@ -881,7 +1139,7 @@ def local_snapshot(root, parts, start, end, output):
                                 f"ID {previous_id} at {before} -> ID {ident} at {after}; "
                                 f"partition {part['month']}. The selected input includes model warm-up.")
                         previous_id,previous_time=ident,stamp
-                    table=table.cast(SCHEMA)
+                    table=table.cast(output_schema)
                     for field in ("price","qty"):
                         if not pc.all(pc.and_(pc.is_finite(table[field]),pc.greater(table[field],0))).as_py():
                             raise ValueError("Selected numeric values cannot fit the research float64 schema")
@@ -890,7 +1148,30 @@ def local_snapshot(root, parts, start, end, output):
         if not count:
             raise ValueError("No trades in selected window")
         replace_file(pending,output)
-    return {"rows":count}
+    return dict(rows=count,**({'event_contract':contract} if contract else {}))
+
+
+def validate_source_event(row, previous=None):
+    """Validate actual source domains; replay ordinals never prove source coverage."""
+    kind=row['source_type']; agg=row['agg_trade_id'];native=row.get('native_trade_id')
+    first,last,stamp=row['first_trade_id'],row['last_trade_id'],row['timestamp']
+    if first is None or last is None or first<0 or last<first:
+        raise ValueError('Invalid native-ID range in research events')
+    if kind=='trades':
+        if agg is not None or native is None or native!=first or native!=last:
+            raise ValueError('Native trade identity conflicts with aggregate domain')
+    elif kind=='aggTrades':
+        if agg is None or agg<0 or native is not None:
+            raise ValueError('Aggregate identity conflicts with native domain')
+    else:raise ValueError('Unknown research source type')
+    if previous:
+        if stamp<previous['timestamp']:raise ValueError('Research event time moved backwards')
+        if kind==previous['source_type']=='aggTrades':
+            if agg!=previous['agg_trade_id']+1:raise ValueError('Aggregate ID discontinuity outside native repair')
+            if first<=previous['last_trade_id']:raise ValueError('Overlapping underlying native-ID ranges in aggregates')
+        elif first!=previous['last_trade_id']+1:
+            raise ValueError('Native trade coverage incomplete at repair boundary')
+    return row
 
 
 
@@ -925,6 +1206,15 @@ def parser():
     local.add_argument("--row-groups",type=int,nargs=2)
     local.add_argument("--skip",type=int,default=0)
     local.add_argument("--limit",type=int)
+    for action in ('repair-preview','repair-publish'):
+        command=commands.add_parser(action,help='Preview/publish explicit Binance native-trade replacement')
+        command.add_argument('--input',type=Path,nargs='+',required=True)
+        for name in ('venue','product','symbol','segment'):
+            command.add_argument('--'+name,required=True)
+        command.add_argument('--unit',choices=FACTORS,required=True)
+        command.add_argument('--from',dest='start',type=utc_ms,required=True)
+        command.add_argument('--to',dest='end',type=utc_ms,required=True)
+        if action=='repair-publish':command.add_argument('--expected-preview',required=True)
     for action in ("inspect", "ingest", "bounds", "coverage", "snapshot"):
         command = commands.add_parser(action)
         command.add_argument("--venue", required=True)
@@ -955,6 +1245,9 @@ def parser():
 
 
 def run(args):
+    if args.action in ('repair-preview','repair-publish'):
+        return native_repair(local_root(),args.input,(args.venue,args.product,args.symbol),args.segment,
+                             args.start,args.end,args.unit,getattr(args,'expected_preview',None))
     if args.action == "local-list":
         root=local_root()
         assets=[a for a in local_assets(root) if args.symbol is None or a["symbol"]==args.symbol]
@@ -999,10 +1292,12 @@ def run(args):
 
 def main():
     command = parser()
+    args=command.parse_args()
     try:
-        print(json.dumps(run(command.parse_args())))
+        print(json.dumps(run(args)))
     except (OSError, ValueError, ImportError) as error:
-        command.exit(1, f"Dataset pilot failed: {error}\n")
+        prefix='Dataset repair failed' if args.action in ('repair-preview','repair-publish') else 'Dataset pilot failed'
+        command.exit(1, f"{prefix}: {error}\n")
 
 
 if __name__ == "__main__":

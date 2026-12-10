@@ -683,14 +683,15 @@ def rolling_monthly_snapshot(job, name, *, backend):
             if source_identity(paths) != expected:
                 raise ValueError("Monthly source changed during snapshot build")
             replace_file(pending, path)
-            saved = dict(identity=identity, rows=result["rows"], sha256=digest(path),
+            saved = dict(identity=identity, **result, sha256=digest(path),
                          snapshot=source_identity([path])[0])
             write_json_atomic(receipt, saved, allow_nan=False)
             reused = False
         if source_identity(paths) != expected:
             raise ValueError("Monthly source changed during snapshot verification")
     print(f"Monthly snapshot {'reused' if reused else 'built'}: {key} ({saved['rows']:,} trades)", flush=True)
-    return path, dict(rows=saved["rows"], cache_key=key, reused=reused, sha256=saved["sha256"])
+    return path, dict(rows=saved["rows"], cache_key=key, reused=reused, sha256=saved["sha256"],
+                      **({'event_contract':saved['event_contract']} if 'event_contract' in saved else {}))
 
 
 def worker(run_id, *, resume=False):
@@ -752,6 +753,8 @@ def worker(run_id, *, resume=False):
                     job["research_data"] = {**pilot, "requested_window_ms": job["snapshot_window_ms"],
                                             "first_ms": info["first"], "last_ms": info["last"],
                                             "rows": snapshot["rows"], "snapshot": job["source"][0]}
+                    if 'event_contract' in snapshot:
+                        job['research_data']['event_contract']=snapshot['event_contract']
                     if pilot.get("backend") == "monthly":
                         job["research_data"]["parts"]=job["monthly_parts"]
                         if "cache_key" in snapshot:

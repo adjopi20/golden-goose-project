@@ -1,3 +1,14 @@
+## Native trade research repair — 2026-12-11
+
+Use dataset_store repair-preview before token-bound repair-publish. Native and
+aggregate exchange IDs remain separate in typed immutable parts; never import
+them as ordinary seven-column aggTrades. Existing readers use an explicitly
+declared research-events snapshot contract with replay ordinals and preserved
+source IDs/provenance. Read README native-repair contract before interpreting
+legacy-named ledger ID fields. Enforce UTC/native-range seams, no double volume,
+writer ownership and atomic catalog publication. Preserve historical part pins.
+Capability implementation does not authorize repairing user data or market runs.
+
 ## Research checkpoint commit boundary — 2026-12-06
 
 The verified atomic checkpoint receipt is the BatchStore commit point. Acknowledge

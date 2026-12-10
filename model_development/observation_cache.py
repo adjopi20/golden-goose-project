@@ -33,6 +33,20 @@ LEGACY_V2_BUILDERS = {'df01ceda77bccf4a22d3cc3828c1bf3695a1decf9d36a3a55855fc6f1
                       '567af8bcf7882b58f171880d00cea2a34d745a2e3dda9dcae07f91cd6c062799'}
 
 
+def validate_event_projection(batch, previous=None):
+    """The legacy replay ID alias is explicit; validate original source identities too."""
+    from utils.dataset_store import validate_source_event
+    required={'event_id','source_agg_trade_id','native_trade_id','source_type','first_trade_id','last_trade_id'}
+    if not required.issubset(batch.schema.names):raise ValueError('Research event contract missing identity columns')
+    for row in batch.to_pylist():
+        if row['agg_trade_id']!=row['event_id'] or row['event_id'] is None:
+            raise ValueError('Research event ordinal/compatibility alias mismatch')
+        if previous is not None and row['event_id']!=previous['event_id']+1:
+            raise ValueError('Research event ordinals are not consecutive')
+        previous=validate_source_event(dict(row,agg_trade_id=row['source_agg_trade_id']),previous)
+    return previous
+
+
 def validate_batch(a, previous=None, *, policy='error', source='', row_offset=0):
     """Preserve chronological rows; record uncertain ID segments only when allowed."""
     if policy not in ('error','record'):
@@ -105,8 +119,14 @@ def candle_cache(paths, directory, id_policy='error'):
     last_progress=time.monotonic()
     sides_known = True
     discontinuities=[]
+    event_contracts=[]; native_previous=None
     for path in paths:
         source = pq.ParquetFile(path)
+        from utils.dataset_store import event_contract
+        contract=event_contract(source.schema_arrow)
+        if contract:
+            if contract.get('contract')!='research_events_v1':raise ValueError('Unsupported research event contract')
+            event_contracts.append(contract)
         columns = ['timestamp', 'price', 'qty', 'agg_trade_id']
         if not set(columns).issubset(source.schema_arrow.names):
             raise ValueError(f'{path}: missing raw aggTrade columns')
@@ -122,10 +142,13 @@ def candle_cache(paths, directory, id_policy='error'):
                 if not pa.types.is_integer(source.schema_arrow.field(name).type):
                     raise ValueError(f'{name} must be integer')
                 columns.append(name)
+        if contract:columns.extend(['event_id','source_agg_trade_id','native_trade_id','source_type'])
         file_rows=0
         for batch in source.iter_batches(columns=columns, batch_size=262144):
-            if any(batch.column(i).null_count for i in range(len(columns))):
+            if any(batch.column(i).null_count for i,name in enumerate(columns)
+                   if name not in ('source_agg_trade_id','native_trade_id')):
                 raise ValueError('Null raw trade fields')
+            if contract:native_previous=validate_event_projection(batch,native_previous)
             a = {name: batch.column(i).to_numpy(zero_copy_only=False) for i,name in enumerate(columns)}
             ts, price, qty, ids = (a[n] for n in columns[:4])
             if not len(ts):
@@ -180,8 +203,9 @@ def candle_cache(paths, directory, id_policy='error'):
     partial.replace(data)
     saved = dict(identity=identity, sha256=digest(data), rows=rows, source_start_ms=minimum,
                  source_end_ms=maximum, validation='chronological timestamps; no adjacent duplicate IDs; positive finite price/qty; explicit source-ID-discontinuity policy',
-                 source_continuity='unverified_discontinuities' if discontinuities else 'contiguous_ids_observed',
-                 discontinuities=discontinuities)
+                 source_continuity=('research_events_v1_explicit_native_repair' if event_contracts else
+                                    'unverified_discontinuities' if discontinuities else 'contiguous_ids_observed'),
+                 discontinuities=discontinuities,**({'event_contracts':event_contracts} if event_contracts else {}))
     meta.write_text(json.dumps(saved,indent=2),encoding='utf-8')
     return result, dict(saved,reused=False,path=str(folder))
 
@@ -218,6 +242,7 @@ class RawPrints:
         self.files = [pq.ParquetFile(path) for path in paths]
         self.groups = []
         self.cache = OrderedDict()
+        self.source_ids = {}
         for source in self.files:
             col = source.schema_arrow.get_field_index('timestamp')
             for i in range(source.num_row_groups):
@@ -229,23 +254,33 @@ class RawPrints:
 
     def close(self):
         self.cache.clear()
+        self.source_ids.clear()
         for source in self.files:
             source.close()
 
     def arrays(self, group):
         if group not in self.cache:
             source,index,_,_ = self.groups[group]
-            table = source.read_row_group(index,columns=['timestamp','price','agg_trade_id'])
-            self.cache[group] = tuple(table[n].combine_chunks().to_numpy() for n in table.column_names)
+            from utils.dataset_store import event_contract
+            contract=event_contract(source.schema_arrow)
+            names=['timestamp','price','agg_trade_id']
+            if contract:names+=['source_agg_trade_id','native_trade_id','source_type','event_id','first_trade_id','last_trade_id']
+            table = source.read_row_group(index,columns=names)
+            if contract:
+                validate_event_projection(table.to_batches()[0])
+                self.source_ids[group]={name:table[name].to_pylist() for name in names[3:7]}
+            self.cache[group] = tuple(table[n].combine_chunks().to_numpy() for n in names[:3])
             if len(self.cache)>8:
-                self.cache.popitem(last=False)
+                evicted,_=self.cache.popitem(last=False)
+                self.source_ids.pop(evicted,None)
         self.cache.move_to_end(group)
         return self.cache[group]
 
     def tick(self, ref):
         ts,price,ids = self.arrays(ref[0])
         i=ref[1]
-        return dict(timestamp_ms=int(ts[i]),price=float(price[i]),agg_trade_id=int(ids[i]))
+        return dict(timestamp_ms=int(ts[i]),price=float(price[i]),agg_trade_id=int(ids[i]),
+                    **{name:values[i] for name,values in self.source_ids.get(ref[0],{}).items()})
 
     def first(self, timestamp):
         group = int(np.searchsorted(self.ends,timestamp,side='left'))

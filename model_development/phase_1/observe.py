@@ -127,6 +127,7 @@ def load_model(path, config):
 def ticks(paths, start, end, manifest):
     """Streaming variant of existing raw_ticks: add quantities and cross-file checks."""
     previous = None
+    native_previous = None
     covered_start = covered_end = False
     for path in paths:
         source = pq.ParquetFile(path)
@@ -141,6 +142,9 @@ def ticks(paths, start, end, manifest):
             mtime_ns=path.stat().st_mtime_ns, rows=source.metadata.num_rows,
             schema=str(source.schema_arrow), fingerprint_kind='size_mtime_schema_rowcount'))
         source_info = manifest[-1]
+        from utils.dataset_store import event_contract
+        contract=event_contract(source.schema_arrow)
+        if contract:source_info['event_contract']=contract
         stamp_column = source.schema_arrow.get_field_index('timestamp')
         stats = [source.metadata.row_group(i).column(stamp_column).statistics
                  for i in range(source.num_row_groups)]
@@ -155,7 +159,12 @@ def ticks(paths, start, end, manifest):
         following = next((i for i,s in enumerate(stats) if s.min > end), None)
         if following is not None:
             groups.append(following)
-        for batch in source.iter_batches(row_groups=groups, columns=list(fields), batch_size=65536):
+        columns=list(fields)
+        if contract:columns+=['event_id','source_agg_trade_id','native_trade_id','source_type','first_trade_id','last_trade_id']
+        for batch in source.iter_batches(row_groups=groups, columns=columns, batch_size=65536):
+            if contract:
+                from model_development.observation_cache import validate_event_projection
+                native_previous=validate_event_projection(batch,native_previous)
             for ts, price, qty, ident in zip(*(batch.column(i).to_pylist() for i in range(4))):
                 if any(x is None for x in (ts, price, qty, ident)):
                     raise ValueError('Null aggTrade field')
