@@ -52,7 +52,7 @@ verification was blocked by certificate hostname mismatch; TLS was not bypassed.
 Sources: https://github.com/binance/binance-public-data#futures and
 https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data#recent-trades-list.
 
-Proposed next change, NOT implemented by this audit: retain strict default gates,
+The read-only audit proposed the following change, now implemented (below): retain strict default gates,
 but accept exact native skip pairs only under a versioned, hash-bound source proof
 in the existing repair receipt/part metadata. Pin market, CSV/archive/CHECKSUM and
 kline archive identities, full enclosing-minute reconciliation including trade
@@ -66,6 +66,23 @@ Observe/cache/Backtest); removing only the preview rejection is insufficient.
 Regress dropped/changed native rows, altered source/proof, new/unlisted skips,
 same-ms ordering, interval seams, legacy strict behavior and cold/warm runner reads.
 No source code, active dataset, run, cache or catalog was changed by this audit.
+
+Evidence-guard implementation (2026-12-11): existing preview/publish now accepts
+--native-archive for explicit local daily native ZIPs. No external JSON verdict is
+trusted: recompute official CHECKSUM/ZIP/CSV identity and complete 1m nine-field
+reconciliation with exact Decimal arithmetic. Compare the in-memory mixed candidate
+to eight price/volume fields on every enclosing minute. Zero-count flat bins do not
+create events. Only exact internal native gap pairs are permitted under sealed
+source/UTC evidence; aggregate/native seams stay consecutive. Default no-proof
+behavior remains strict. Publish re-verifies evidence and local archives before
+the existing catalog commit. No new tables, runner, dependency or signing service.
+
+Existing repair metadata carries proof through publication, typed snapshots,
+Observe, cache/RawPrints and the existing Phase 2 reader. Readers check receipt
+integrity, archive/source bindings and allowed pairs without network access.
+Evidence hashes are an integrity aid under pinned dataset provenance, not an
+independent attestation. An altered source or reference, new gap, missing count
+evidence or malformed proof still fails closed. No user repair is authorized here.
 
 ## Checkpoint publication correction — 2026-12-06
 

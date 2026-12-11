@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, Context
-from hashlib import sha256
+from hashlib import sha256, file_digest
 from io import StringIO
 from itertools import chain, islice
 import json
@@ -533,6 +533,152 @@ LOCAL_SCHEMA = pa.schema([(name, pa.string() if name in ("price", "qty") else
 NATIVE_SCHEMA = LOCAL_SCHEMA.append(pa.field("native_trade_id",pa.int64())).append(pa.field("source_type",pa.string()))
 REPAIR_KEY = b"gg_native_repair_v1"
 EVENT_KEY = b"gg_research_events_v1"
+EVIDENCE_FIELDS = ('open','high','low','close','volume','quote_volume','count','taker_buy_volume','taker_buy_quote_volume')
+
+
+def _proof_hash(value):
+    return sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
+def _binance_bytes(url, limit=8_000_000):
+    from urllib.request import urlopen
+    with urlopen(url,timeout=30) as response:
+        data=response.read(limit+1)
+    if len(data)>limit:raise ValueError('Official evidence response exceeds size bound')
+    return data
+
+
+def _minute_add(minutes, stamp, ident, price, qty, maker, *, count=1):
+    arithmetic=Context(prec=4096);key=stamp//60000*60000;order=(stamp,ident)
+    b=minutes.setdefault(key,dict(open=price,high=price,low=price,close=price,
+        volume=Decimal(0),quote_volume=Decimal(0),count=0,taker_buy_volume=Decimal(0),
+        taker_buy_quote_volume=Decimal(0),first=order,last=order))
+    quote=arithmetic.multiply(price,qty)
+    b['high']=max(b['high'],price);b['low']=min(b['low'],price)
+    if order<b['first']:b['first']=order;b['open']=price
+    if order>=b['last']:b['last']=order;b['close']=price
+    b['count']+=count;b['volume']=arithmetic.add(b['volume'],qty);b['quote_volume']=arithmetic.add(b['quote_volume'],quote)
+    if not maker:
+        b['taker_buy_volume']=arithmetic.add(b['taker_buy_volume'],qty)
+        b['taker_buy_quote_volume']=arithmetic.add(b['taker_buy_quote_volume'],quote)
+
+
+def _native_source_evidence(stage, sources, archives, identity, duplicates):
+    """Recompute evidence from exact native ZIPs and checksum-verified official 1m ZIPs."""
+    import zipfile
+    from io import BytesIO,TextIOWrapper
+    from model_development.research_storage import digest
+    if duplicates:raise ValueError('Source evidence requires unique native trades, including across input files')
+    if any(p['unit']!='ms' for p in sources):raise ValueError('Official USD-M native evidence requires millisecond input')
+    by_name={Path(p).name:physical_path(p) for p in archives}
+    if len(by_name)!=len(archives) or len(archives)!=len(sources):raise ValueError('Supply one distinct daily native ZIP per CSV')
+    if stage.execute('SELECT 1 FROM (SELECT ts,lag(ts) OVER (ORDER BY id) prior FROM native) WHERE ts<prior LIMIT 1').fetchone():
+        raise ValueError('Native evidence IDs/time are not globally ordered')
+    native_archives=[];kline_archives=[];verified={};minute_hash=sha256();total_rows=0
+    def expected_hash(url, name):
+        fields=_binance_bytes(url+'.CHECKSUM',4096).decode('ascii').split()
+        if len(fields)!=2 or not re.fullmatch('[0-9a-fA-F]{64}',fields[0]) or fields[1].lstrip('*')!=name:
+            raise ValueError('Invalid official archive CHECKSUM identity')
+        return fields[0].lower()
+    for source in sources:
+        csv_path=Path(source['path']);name=csv_path.stem+'.zip'
+        match=re.fullmatch(re.escape(identity[2])+r'-trades-(\d{4}-\d{2}-\d{2})\.zip',name)
+        if not match or name not in by_name:raise ValueError('Source evidence requires matching SYMBOL-trades-YYYY-MM-DD.zip and CSV')
+        day=datetime.strptime(match[1],'%Y-%m-%d').replace(tzinfo=timezone.utc)
+        start=int(day.timestamp())*1000;end=start+86400000;archive=by_name[name]
+        url='https://data.binance.vision/data/futures/um/daily/trades/'+identity[2]+'/'+name
+        checksum=expected_hash(url,name)
+        if digest(archive)!=checksum:raise ValueError('Native ZIP does not match official Binance checksum')
+        with zipfile.ZipFile(archive) as zipped:
+            if zipped.namelist()!=[csv_path.name]:raise ValueError('Native ZIP member identity does not match CSV')
+            with zipped.open(csv_path.name) as member:
+                if file_digest(member,'sha256').hexdigest()!=source['sha256']:raise ValueError('Native CSV does not match verified ZIP member')
+        native_archives.append(dict(**file_identity(archive),sha256=checksum,url=url,csv_sha256=source['sha256']))
+        minutes={}
+        with closing(stage.execute('SELECT id,price,qty,ts,maker FROM native WHERE ts>=? AND ts<? ORDER BY ts,id',(start,end))) as rows:
+            for ident,p,q,t,m in rows:
+                _minute_add(minutes,t,ident,Decimal(p),Decimal(q),m);total_rows+=1
+        kname=identity[2]+'-1m-'+match[1]+'.zip'
+        kurl='https://data.binance.vision/data/futures/um/daily/klines/'+identity[2]+'/1m/'+kname
+        kchecksum=expected_hash(kurl,kname);data=_binance_bytes(kurl)
+        if sha256(data).hexdigest()!=kchecksum:raise ValueError('Kline ZIP does not match official Binance checksum')
+        kline_archives.append(dict(url=kurl,sha256=kchecksum))
+        with zipfile.ZipFile(BytesIO(data)) as zipped:
+            if zipped.namelist()!=[kname[:-4]+'.csv']:raise ValueError('Invalid 1m kline ZIP member identity')
+            with zipped.open(kname[:-4]+'.csv') as member, TextIOWrapper(member,encoding='utf-8-sig',newline='') as text:
+                reader=csv.DictReader(text)
+                expected=['open_time','open','high','low','close','volume','close_time','quote_volume','count','taker_buy_volume','taker_buy_quote_volume','ignore']
+                if reader.fieldnames!=expected:raise ValueError('Official 1m kline schema mismatch')
+                n=0
+                for row in reader:
+                    stamp=exact_integer(row['open_time'],'kline open time')
+                    if stamp!=start+n*60000 or exact_integer(row['close_time'],'kline close time')!=stamp+59999:
+                        raise ValueError('Kline evidence needs ordered complete UTC minutes')
+                    reference={key:(exact_integer(row[key],key) if key=='count' else Decimal(row[key])) for key in EVIDENCE_FIELDS}
+                    if any(not Decimal(v).is_finite() or v<0 for v in reference.values()):raise ValueError('Invalid kline evidence value')
+                    observed=minutes.get(stamp)
+                    if observed is None and reference['count']==0 and all(reference[k]==0 for k in EVIDENCE_FIELDS[4:]) and len({reference[k] for k in EVIDENCE_FIELDS[:4]})==1:
+                        observed=reference  # Certify an empty bin; do not synthesize an event.
+                    if observed is None or any(observed[key]!=reference[key] for key in EVIDENCE_FIELDS):
+                        raise ValueError(f'Native evidence does not reconcile to official 1m candle at {stamp}')
+                    verified[stamp]=reference;minute_hash.update(json.dumps([stamp,*[str(reference[k]) for k in EVIDENCE_FIELDS]]).encode()+b'\n');n+=1
+                if n!=1440:raise ValueError('Official evidence needs all 1440 minutes of each native source day')
+        print(f'Native source evidence verified: {match[1]} / 1440 minutes',file=sys.stderr,flush=True)
+    if total_rows!=stage.execute('SELECT count(*) FROM native').fetchone()[0]:raise ValueError('Native timestamps fall outside declared archive UTC days')
+    return dict(contract='binance_usdm_native_evidence_v1',coverage='reconciled_to_official_1m',market=list(identity),
+                sources=[dict(sha256=p['sha256'],unit=p['unit']) for p in sources],native_archives=native_archives,
+                kline_archives=kline_archives,minutes_verified=len(verified),native_rows=total_rows,
+                checked_fields=list(EVIDENCE_FIELDS),minute_sha256=minute_hash.hexdigest()),verified
+
+
+def native_gap_permissions(repairs):
+    """Check receipt integrity/bindings once; the trusted publisher computes evidence."""
+    allowed={}
+    for note in repairs:
+        if not isinstance(note,dict):raise ValueError('Invalid native repair metadata')
+        proof=note.get('source_proof')
+        if proof is None:
+            if note.get('native_id_gaps'):raise ValueError('Sparse native repair has no source evidence')
+            continue
+        if (not isinstance(proof,dict) or not {'market','segment','start_ms','end_ms','sources','native_id_gaps','rows'}<=note.keys()
+            or not isinstance(note['sources'],list) or any(not isinstance(s,dict) or not {'sha256','unit'}<=s.keys() for s in note['sources'])
+            or not isinstance(note['native_id_gaps'],(list,tuple))
+            or any(not isinstance(pair,(list,tuple)) or len(pair)!=2 for pair in note['native_id_gaps'])):
+            raise ValueError('Native source proof metadata is incomplete')
+        body={k:v for k,v in proof.items() if k!='proof_sha256'}
+        if proof.get('proof_sha256')!=_proof_hash(body):raise ValueError('Native source proof checksum mismatch')
+        if (proof.get('contract')!='binance_usdm_native_evidence_v1' or proof.get('coverage')!='reconciled_to_official_1m'
+            or proof.get('market')!=note['market'] or proof.get('segment')!=note['segment']
+            or proof.get('start_ms')!=note['start_ms'] or proof.get('end_ms')!=note['end_ms']
+            or proof.get('sources')!=[dict(sha256=p['sha256'],unit=p['unit']) for p in note['sources']]
+            or proof.get('checked_fields')!=list(EVIDENCE_FIELDS) or not proof.get('minutes_verified')
+            or not proof.get('mixed_minutes_verified') or proof.get('mixed_status')!='matched'
+            or proof.get('allowed_gap_pairs')!=[list(pair) for pair in note['native_id_gaps']]):
+            raise ValueError('Native source proof identity/coverage mismatch')
+        artifacts=proof.get('native_archives',[]);klines=proof.get('kline_archives',[])
+        if (not artifacts or len(artifacts)!=len(proof['sources']) or len(klines)!=len(artifacts)
+            or proof['market'][:2]!=['binance','usd-m'] or proof['minutes_verified']!=1440*len(artifacts)
+            or proof.get('mixed_minutes_verified')!=((proof['end_ms']+59999)//60000-proof['start_ms']//60000)
+            or proof.get('native_rows',0)<note['rows'] or not proof['start_ms']<proof['end_ms']):
+            raise ValueError('Native source proof archive/interval evidence incomplete')
+        days=set()
+        for source,archive,kline in zip(proof['sources'],artifacts,klines):
+            match=re.fullmatch(re.escape(proof['market'][2])+r'-trades-(\d{4}-\d{2}-\d{2})\.zip',Path(archive.get('path','')).name)
+            if not match:raise ValueError('Native source proof archive identity mismatch')
+            symbol=proof['market'][2];prefix='https://data.binance.vision/data/futures/um/daily/'
+            if (archive.get('url')!=prefix+'trades/'+symbol+'/'+Path(archive['path']).name
+                or kline.get('url')!=prefix+'klines/'+symbol+'/1m/'+symbol+'-1m-'+match[1]+'.zip'
+                or source.get('unit')!='ms' or archive.get('csv_sha256')!=source['sha256']
+                or any(not isinstance(v,str) or not re.fullmatch('[0-9a-f]{64}',v)
+                       for v in (archive.get('sha256'),kline.get('sha256'),source['sha256'],proof.get('minute_sha256'),proof.get('mixed_minute_sha256')))):
+                raise ValueError('Native source proof archive/hash binding mismatch')
+            days.add(int(datetime.strptime(match[1],'%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp())*1000)
+        if any(t//86400000*86400000 not in days for t in range(proof['start_ms']//60000*60000,proof['end_ms'],60000)):
+            raise ValueError('Native source proof does not cover replacement UTC days')
+        for a,b in proof['allowed_gap_pairs']:
+            if type(a) is not int or type(b) is not int or not 0<=a<b-1:raise ValueError('Invalid native gap evidence pair')
+            allowed.setdefault((a,b),[]).append((proof['start_ms'],proof['end_ms']))
+    return allowed
 
 
 def repair_metadata(schema):
@@ -944,7 +1090,7 @@ def automatic_repair_bounds(root, parts, stage):
 
 
 @contextmanager
-def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto_bounds=False):
+def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto_bounds=False, native_archives=()):
     """Read-only source/catalog preview. Scratch indexes never become catalog data."""
     import sqlite3
     from tempfile import TemporaryDirectory
@@ -958,7 +1104,7 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
         records=db.execute('SELECT month,path,sha256,first_ms,last_ms,rows FROM partitions WHERE market=? ORDER BY month',
                            (market_key(identity,segment),)).fetchall()
     parts=[dict(zip(('month','path','sha256','first','last','rows'),r)) for r in records]
-    provenance=[]; before=after=None; read=duplicates=0
+    provenance=[]; before=after=None; read=duplicates=0;retain_all=auto_bounds or bool(native_archives)
     with TemporaryDirectory(prefix='gg-native-repair-') as folder, closing(sqlite3.connect(Path(folder)/'native.sqlite')) as stage:
         stage.execute('CREATE TABLE native(id INTEGER PRIMARY KEY,price TEXT,qty TEXT,ts INTEGER,maker INTEGER)')
         for path in paths:
@@ -976,14 +1122,16 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
                     if ident<0 or sub or not 100_000_000_000<=ms<=99_999_999_999_999:
                         raise ValueError(f'Native CSV row {number}: invalid ID or non-millisecond timestamp')
                     price=source_decimal(row['price'],'price');qty=source_decimal(row['qty'],'qty')
+                    if native_archives and source_decimal(row['quote_qty'],'quote quantity')!=Context(prec=4096).multiply(price,qty):
+                        raise ValueError(f'Native CSV row {number}: quote quantity does not equal price times quantity')
                     flag=row['is_buyer_maker'].strip().lower()
                     if flag not in MAKER:raise ValueError(f'Native CSV row {number}: invalid maker flag')
                     if previous and (ms<previous[0] or ident<previous[1]):
                         raise ValueError(f'Native CSV row {number}: native IDs/time are out of order')
                     previous=(ms,ident);read+=1
-                    if not auto_bounds and ms<start:
+                    if not retain_all and ms<start:
                         if before is None or (ms,ident)>before:before=(ms,ident)
-                    elif not auto_bounds and ms>=end:
+                    elif not retain_all and ms>=end:
                         if after is None or (ms,ident)<after:after=(ms,ident)
                     else:
                         item=(ident,format(price,'f'),format(qty,'f'),ms,int(MAKER[flag]))
@@ -996,6 +1144,7 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
             checksum=digest(path)
             if file_identity(path)!=initial:raise ValueError('Native CSV changed during preview')
             provenance.append(dict(**initial,sha256=checksum,source_type='binance_usdm_trades',unit=unit))
+        source_evidence,verified_minutes=_native_source_evidence(stage,provenance,native_archives,identity,duplicates) if native_archives else (None,{})
         detection=None; discovery_issues=[]; discovery_parents=[]
         if auto_bounds:
             start,end,detection,discovery_issues,discovery_parents=automatic_repair_bounds(root,parts,stage)
@@ -1004,9 +1153,11 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
                              status='blocked' if discovery_issues else 'no_repair_needed',sources=provenance,parents=discovery_parents,
                              detection=detection,rows=0,source_rows=read,issues=sorted(set(discovery_issues)),
                              publishable=not discovery_issues,unverified_coverage='Only supplied native rows were compared; absent rows and coverage outside the CSV are not certified.')
+                if source_evidence is not None:summary['source_verification']=source_evidence
                 summary['preview_sha256']=sha256(json.dumps(summary,sort_keys=True).encode()).hexdigest()
                 yield summary,stage,[]
                 return
+        if retain_all:
             before=stage.execute('SELECT ts,id FROM native WHERE ts<? ORDER BY ts DESC,id DESC LIMIT 1',(start,)).fetchone()
             after=stage.execute('SELECT ts,id FROM native WHERE ts>=? ORDER BY ts,id LIMIT 1',(end,)).fetchone()
             stage.execute('DELETE FROM native WHERE ts<? OR ts>=?',(start,end))
@@ -1021,13 +1172,16 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
         for ident,qty,stamp in stage.execute('SELECT id,qty,ts FROM native ORDER BY ts,id'):
             if previous is not None and ident!=previous+1:gaps.append((previous,ident))
             previous=ident;volume=arithmetic.add(volume,Decimal(qty))
-        if gaps:issues.append(f'Native ID continuity incomplete: {gaps[:5]}')
+        if gaps and source_evidence is None:issues.append(f'Native ID continuity incomplete: {gaps[:5]}')
         if before is None or before[1]+1!=first_id:
             issues.append('Native CSV does not prove the left UTC boundary: supply the preceding native trade')
         if after is None or after[1]!=last_id+1:
             issues.append('Native CSV does not prove the right UTC boundary: supply the following native trade')
         removed=overlap=conflicts=0;old_volume=Decimal(0);edge_before=edge_after=None
-        parents=list(discovery_parents)
+        parents=list(discovery_parents);mixed={};enclosing_start=start//60000*60000;enclosing_end=(end+59999)//60000*60000
+        def legacy_decimal(text):
+            value=Decimal(text);binary=float(value)
+            return Decimal(str(binary)) if value==Decimal.from_float(binary) else value
         for part in parts:
             if part in affected:
                 print(f'Validate repair partition: {part["month"]}',file=sys.stderr,flush=True)
@@ -1054,6 +1208,8 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
                         if a<first_id or b>last_id:
                             conflicts+=1;issues.append(f'Aggregate/native range {a}..{b} crosses replacement bounds; expand UTC interval')
                     else:
+                        if source_evidence is not None and enclosing_start<=stamp<enclosing_end:
+                            _minute_add(mixed,stamp,a,legacy_decimal(row['price']),legacy_decimal(row['qty']),row['is_buyer_maker'])
                         if a<=last_id and b>=first_id:
                             conflicts+=1;issues.append(f'Retained aggregate/native range {a}..{b} overlaps replacement IDs; expand UTC interval')
                         edge=(stamp,a,b)
@@ -1065,8 +1221,26 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
             issues.append('Existing right native-ID coverage does not join replacement; expand repair UTC bounds')
         months=[r[0] for r in stage.execute("SELECT DISTINCT strftime('%Y-%m',ts/1000,'unixepoch') FROM native ORDER BY 1")]
         if months!=[p['month'] for p in affected]:issues.append('Replacement needs existing partitions and native rows in every affected month')
+        source_proof=None
+        if source_evidence is not None:
+            for i,p,q,t,m in stage.execute('SELECT id,price,qty,ts,maker FROM native ORDER BY ts,id'):
+                _minute_add(mixed,t,i,Decimal(p),Decimal(q),m)
+            mixed_hash=sha256();mixed_failures=[]
+            for stamp in range(enclosing_start,enclosing_end,60000):
+                reference=verified_minutes.get(stamp);observed=mixed.get(stamp)
+                if reference is not None and reference['count']==0 and observed is None:observed=reference
+                if reference is None or observed is None or any(observed[k]!=reference[k] for k in EVIDENCE_FIELDS if k!='count'):
+                    mixed_failures.append(stamp)
+                else:mixed_hash.update(json.dumps([stamp,*[str(observed[k]) for k in EVIDENCE_FIELDS if k!='count']]).encode()+b'\n')
+            if mixed_failures:issues.append(f'Mixed repair does not reconcile to source evidence at minute(s) {mixed_failures[:5]}')
+            else:
+                source_proof=dict(source_evidence,segment=segment,start_ms=start,end_ms=end,
+                    allowed_gap_pairs=[list(pair) for pair in gaps],mixed_status='matched',
+                    mixed_minutes_verified=(enclosing_end-enclosing_start)//60000,mixed_minute_sha256=mixed_hash.hexdigest())
+                source_proof['proof_sha256']=_proof_hash(source_proof)
         operation=dict(contract='native_repair_v1',market=list(identity),segment=segment,start_ms=start,end_ms=end,sources=provenance)
         semantic=dict(operation,sources=[{k:p[k] for k in ('sha256','source_type','unit')} for p in provenance])
+        if source_proof is not None:semantic['source_proof_sha256']=source_proof['proof_sha256']
         repair_id=sha256(json.dumps(semantic,sort_keys=True).encode()).hexdigest()
         summary=dict(**operation,repair_id=repair_id,parents=parents,rows=count,source_rows=read,
                      start_utc=datetime.fromtimestamp(start/1000,timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'),
@@ -1077,18 +1251,19 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
                      native_id_gaps=gaps,boundary_native_trades=dict(before=before,after=after),
                      publishable=not issues,unverified_coverage='Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.')
         if detection is not None:summary['detection']=detection
+        if source_proof is not None:summary['source_proof']=source_proof
         summary['preview_sha256']=sha256(json.dumps(summary,sort_keys=True).encode()).hexdigest()
         yield summary,stage,affected
 
 
-def native_repair(root, paths, identity, segment, start, end, unit, expected=None, *, auto_bounds=False):
+def native_repair(root, paths, identity, segment, start, end, unit, expected=None, *, auto_bounds=False, native_archives=()):
     """Mandatory preview, then explicit token-bound atomic repair publication."""
     from uuid import uuid4
     from heapq import merge
     from model_development.research_storage import exclusive_lock,digest
     root=physical_path(root)
     def execute():
-        with native_repair_plan(root,paths,identity,segment,start,end,unit,auto_bounds=auto_bounds) as (preview,stage,parts):
+        with native_repair_plan(root,paths,identity,segment,start,end,unit,auto_bounds=auto_bounds,native_archives=native_archives) as (preview,stage,parts):
             if expected is None:return preview
             if not preview['publishable']:raise ValueError('Repair cannot publish: '+'; '.join(preview['issues']))
             if preview.get('status')=='no_repair_needed':
@@ -1133,13 +1308,14 @@ def native_repair(root, paths, identity, segment, start, end, unit, expected=Non
                         target=root/filename;target.parent.mkdir(parents=True,exist_ok=True);generated.append(target)
                         with pq.ParquetFile(root/part['path']) as old:history=repair_metadata(old.schema_arrow)
                         note={k:v for k,v in preview.items() if k not in ('parents','preview_sha256')}
+                        permissions=native_gap_permissions(history+[note])
                         schema=NATIVE_SCHEMA.with_metadata({REPAIR_KEY:json.dumps(history+[note],sort_keys=True).encode()})
                         count=0;first=last=None;buffer=[];previous_event=None;previous_order=None
                         with closing(retained()) as old_rows, closing(native_rows()) as incoming, pq.ParquetWriter(target,schema,compression='zstd') as writer:
                             for row in merge(old_rows,incoming,key=lambda r:(r['timestamp'],r['first_trade_id'])):
                                 order=(row['timestamp'],row['first_trade_id'])
                                 if previous_order is not None and order<=previous_order:raise ValueError('Repair event order/identity conflicts')
-                                previous_order=order;previous_event=validate_source_event(row,previous_event)
+                                previous_order=order;previous_event=validate_source_event(row,previous_event,native_gaps=permissions)
                                 first=row['timestamp'] if first is None else first;last=row['timestamp'];buffer.append(row);count+=1
                                 if len(buffer)>=BATCH_SIZE:
                                     writer.write_table(pa.Table.from_pylist(buffer,schema=schema));buffer.clear()
@@ -1151,6 +1327,8 @@ def native_repair(root, paths, identity, segment, start, end, unit, expected=Non
                         if digest(root/parent['path'])!=parent['sha256']:raise ValueError('Source partition changed during repair')
                     for source in preview['sources']:
                         if digest(Path(source['path']))!=source['sha256']:raise ValueError('Native CSV changed during repair publication')
+                    for archive in preview.get('source_proof',{}).get('native_archives',[]):
+                        if digest(Path(archive['path']))!=archive['sha256']:raise ValueError('Native evidence archive changed during publication')
                     receipt=dict(preview,status='committed',months=[r[1] for r in changed],partitions=[dict(month=r[1],path=r[2],sha256=r[3],rows=r[6]) for r in changed])
                     for row in changed:db.execute('INSERT OR REPLACE INTO partitions VALUES (?,?,?,?,?,?,?,?)',row)
                     db.execute("UPDATE imports SET status='COMMITTED',summary=? WHERE id=?",(json.dumps(receipt),run))
@@ -1237,6 +1415,7 @@ def local_snapshot(root, parts, start, end, output):
                    .append(pa.field('native_trade_id',pa.int64())).append(pa.field('source_type',pa.string()))
                    .append(pa.field('event_id',pa.int64())).with_metadata({EVENT_KEY:json.dumps(contract,sort_keys=True).encode()})) if repairs else SCHEMA
     previous_event=None
+    permissions=native_gap_permissions(repairs)
     with TemporaryDirectory(dir=output.parent,prefix=".snapshot-") as tmp:
         pending=Path(tmp)/"snapshot.parquet"
         with pq.ParquetWriter(pending,output_schema,compression="zstd") as writer:
@@ -1252,7 +1431,7 @@ def local_snapshot(root, parts, start, end, output):
                         for row in table.to_pylist():
                             kind=row.get('source_type','aggTrades')
                             original=dict(row,source_type=kind,native_trade_id=row.get('native_trade_id'))
-                            previous_event=validate_source_event(original,previous_event)
+                            previous_event=validate_source_event(original,previous_event,native_gaps=permissions)
                             projected.append(dict(row,source_agg_trade_id=row['agg_trade_id'],
                                 native_trade_id=original['native_trade_id'],source_type=kind,
                                 price=float(row['price']),qty=float(row['qty']),
@@ -1279,7 +1458,7 @@ def local_snapshot(root, parts, start, end, output):
     return dict(rows=count,**({'event_contract':contract} if contract else {}))
 
 
-def validate_source_event(row, previous=None):
+def validate_source_event(row, previous=None, *, native_gaps=None):
     """Validate actual source domains; replay ordinals never prove source coverage."""
     kind=row['source_type']; agg=row['agg_trade_id'];native=row.get('native_trade_id')
     first,last,stamp=row['first_trade_id'],row['last_trade_id'],row['timestamp']
@@ -1298,7 +1477,9 @@ def validate_source_event(row, previous=None):
             if agg!=previous['agg_trade_id']+1:raise ValueError('Aggregate ID discontinuity outside native repair')
             if first<=previous['last_trade_id']:raise ValueError('Overlapping underlying native-ID ranges in aggregates')
         elif first!=previous['last_trade_id']+1:
-            raise ValueError('Native trade coverage incomplete at repair boundary')
+            scopes=(native_gaps or {}).get((previous['last_trade_id'],first),[])
+            if kind!=previous['source_type'] or kind!='trades' or not any(a<=previous['timestamp']<=stamp<b for a,b in scopes):
+                raise ValueError('Native trade coverage incomplete at repair boundary or unproved ID skip')
     return row
 
 
@@ -1341,6 +1522,7 @@ def parser():
             command.add_argument('--'+name,required=True)
         command.add_argument('--unit',choices=FACTORS,required=True)
         command.add_argument('--auto-bounds',action='store_true',help='Find uncovered native trades and whole-aggregate replacement bounds from supplied CSVs')
+        command.add_argument('--native-archive',type=Path,nargs='+',default=[],help='Exact daily native ZIP(s); verify official checksums and 1m reconciliation before allowing evidenced ID skips')
         command.add_argument('--from',dest='start',type=utc_ms)
         command.add_argument('--to',dest='end',type=utc_ms)
         if action=='repair-publish':command.add_argument('--expected-preview',required=True)
@@ -1376,7 +1558,7 @@ def parser():
 def run(args):
     if args.action in ('repair-preview','repair-publish'):
         return native_repair(local_root(),args.input,(args.venue,args.product,args.symbol),args.segment,
-                             args.start,args.end,args.unit,getattr(args,'expected_preview',None),auto_bounds=args.auto_bounds)
+                             args.start,args.end,args.unit,getattr(args,'expected_preview',None),auto_bounds=args.auto_bounds,native_archives=args.native_archive)
     if args.action == "local-list":
         root=local_root()
         assets=[a for a in local_assets(root) if args.symbol is None or a["symbol"]==args.symbol]

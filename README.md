@@ -96,6 +96,7 @@ pembanding pada katalog aset/segmen yang sudah ada:
 ```powershell
 $repairArgs = @('--venue','binance','--product','usd-m','--symbol','BTCUSDC',
     '--segment','oct-nov-2026-sequence','--unit','ms','--auto-bounds',
+    '--native-archive','C:\Users\adjop\Downloads\BTCUSDC-trades-2026-10-27.zip',
     '--input','C:\Users\adjop\Downloads\BTCUSDC-trades-2026-10-27\BTCUSDC-trades-2026-10-27.csv')
 $preview = .\.venv\Scripts\python.exe -B -m utils.dataset_store repair-preview @repairArgs | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Preview gagal; periksa sumber.' }
@@ -121,9 +122,32 @@ terpendek float yang persis sama; ini bukan toleransi harga/volume. Perbandingan
 tersebut dihitung di `legacy_binary64_comparisons`; nilai sumber tidak ditulis ulang.
 Input diindeks di scratch SQLite sementara; tidak perlu memuat CSV dalam RAM.
 
-Preview otomatis tetap read-only. Native ID yang tidak kontinu tetap menahan
-publikasi sampai ada bukti/kontrak cakupan yang mendukungnya; mengurutkan data
-tidak membuktikan kelengkapannya. Tidak ada unduhan atau bypass validasi otomatis.
+Preview otomatis tetap read-only. Tanpa `--native-archive`, native ID yang tidak
+kontinu tetap menahan publikasi dan tool tidak menghubungi Binance. Mengurutkan
+data tidak membuktikan kelengkapannya.
+
+Opsi `--native-archive` menerima satu ZIP native lokal per CSV dengan nama
+`SYMBOL-trades-YYYY-MM-DD.zip/.csv` dan unit `ms`. Mode bukti ini memverifikasi
+SHA-256 ZIP terhadap `.CHECKSUM` resmi Binance, lalu mencocokkan isi CSV dengan
+member ZIP. Tool mengambil checksum dan ZIP kline 1m resmi yang kecil ke memori;
+tidak mengunduh ulang arsip native. Semua 1.440 menit setiap hari sumber harus
+cocok persis dalam OHLC, jumlah transaksi, base/quote volume, dan taker-buy
+base/quote volume. Quote quantity tiap native harus sama dengan price x quantity.
+Bin kosong yang sah diverifikasi tanpa membuat event sintetis.
+
+Kandidat campuran harus cocok dalam delapan field harga/volume pada seluruh menit
+yang melingkupi interval repair, termasuk menit batas yang hanya diganti sebagian.
+Hanya pasangan loncatan native yang tercantum dalam `source_proof` sah di interval
+dan sumber tersebut. Sambungan aggregate/native tetap wajib rapat; konflik,
+duplikat, timestamp/ID mundur, dan aggregate terpotong tetap ditolak. Bukti dibangun
+ulang saat publish di bawah writer lock, bukan diterima dari klaim JSON eksternal.
+
+Receipt/partisi dan snapshot membawa bukti hash, sumber, batas, pasangan ID, serta
+hasil rekonsiliasi. Reader snapshot/Observe/cache/Backtest memeriksa integritas dan
+ikatan bukti secara offline, tanpa membutuhkan ZIP asal di mesin pembaca. Hash
+bukti adalah pemeriksaan integritas dalam protokol pin dataset, bukan tanda tangan
+atau attestation independen. Coverage ditulis `reconciled_to_official_1m`; tidak
+diklaim sebagai seluruh event exchange atau bukti penyebab ADL untuk setiap ID.
 Sesudah preview diperiksa dan `publishable` bernilai true, gunakan argumen
 yang sama pada `repair-publish --expected-preview $preview.preview_sha256`.
 Publish mengulang deteksi di bawah writer lock dan menolak token yang berubah.

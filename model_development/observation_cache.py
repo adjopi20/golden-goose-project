@@ -33,7 +33,7 @@ LEGACY_V2_BUILDERS = {'df01ceda77bccf4a22d3cc3828c1bf3695a1decf9d36a3a55855fc6f1
                       '567af8bcf7882b58f171880d00cea2a34d745a2e3dda9dcae07f91cd6c062799'}
 
 
-def validate_event_projection(batch, previous=None):
+def validate_event_projection(batch, previous=None, *, native_gaps=None):
     """The legacy replay ID alias is explicit; validate original source identities too."""
     from utils.dataset_store import validate_source_event
     required={'event_id','source_agg_trade_id','native_trade_id','source_type','first_trade_id','last_trade_id'}
@@ -43,7 +43,7 @@ def validate_event_projection(batch, previous=None):
             raise ValueError('Research event ordinal/compatibility alias mismatch')
         if previous is not None and row['event_id']!=previous['event_id']+1:
             raise ValueError('Research event ordinals are not consecutive')
-        previous=validate_source_event(dict(row,agg_trade_id=row['source_agg_trade_id']),previous)
+        previous=validate_source_event(dict(row,agg_trade_id=row['source_agg_trade_id']),previous,native_gaps=native_gaps)
     return previous
 
 
@@ -122,8 +122,9 @@ def candle_cache(paths, directory, id_policy='error'):
     event_contracts=[]; native_previous=None
     for path in paths:
         source = pq.ParquetFile(path)
-        from utils.dataset_store import event_contract
+        from utils.dataset_store import event_contract,native_gap_permissions
         contract=event_contract(source.schema_arrow)
+        permissions=native_gap_permissions(contract.get('repairs',[])) if contract else None
         if contract:
             if contract.get('contract')!='research_events_v1':raise ValueError('Unsupported research event contract')
             event_contracts.append(contract)
@@ -148,7 +149,7 @@ def candle_cache(paths, directory, id_policy='error'):
             if any(batch.column(i).null_count for i,name in enumerate(columns)
                    if name not in ('source_agg_trade_id','native_trade_id')):
                 raise ValueError('Null raw trade fields')
-            if contract:native_previous=validate_event_projection(batch,native_previous)
+            if contract:native_previous=validate_event_projection(batch,native_previous,native_gaps=permissions)
             a = {name: batch.column(i).to_numpy(zero_copy_only=False) for i,name in enumerate(columns)}
             ts, price, qty, ids = (a[n] for n in columns[:4])
             if not len(ts):
@@ -261,13 +262,13 @@ class RawPrints:
     def arrays(self, group):
         if group not in self.cache:
             source,index,_,_ = self.groups[group]
-            from utils.dataset_store import event_contract
+            from utils.dataset_store import event_contract,native_gap_permissions
             contract=event_contract(source.schema_arrow)
             names=['timestamp','price','agg_trade_id']
             if contract:names+=['source_agg_trade_id','native_trade_id','source_type','event_id','first_trade_id','last_trade_id']
             table = source.read_row_group(index,columns=names)
             if contract:
-                validate_event_projection(table.to_batches()[0])
+                validate_event_projection(table.to_batches()[0],native_gaps=native_gap_permissions(contract.get('repairs',[])))
                 self.source_ids[group]={name:table[name].to_pylist() for name in names[3:7]}
             self.cache[group] = tuple(table[n].combine_chunks().to_numpy() for n in names[:3])
             if len(self.cache)>8:

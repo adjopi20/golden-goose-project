@@ -1,5 +1,6 @@
 """Parser regressions and opt-in integration against an isolated pilot database."""
 import csv
+from contextlib import contextmanager
 from decimal import Decimal
 import os
 from pathlib import Path
@@ -449,6 +450,263 @@ class NativeRepair(unittest.TestCase):
                     self.assertTrue(all((root/p['path']).is_file() for p in active))
                 retried=self.repair(root,path,preview['preview_sha256'])
                 self.assertEqual(retried['status'],'already_committed' if lost_ack else 'committed')
+
+
+class NativeEvidence(unittest.TestCase):
+    identity=('binance','usd-m','SYNTHUSDT')
+    source=dict(venue='binance',product='usd-m',symbol='SYNTHUSDT',segment='main')
+
+    @contextmanager
+    def model_modules(self):
+        import sys
+        prefixes=('observe_model_','_phase2_model_')
+        saved={k:v for k,v in sys.modules.items() if k.startswith(prefixes)}
+        try:yield
+        finally:
+            for name in list(sys.modules):
+                if name.startswith(prefixes) and name not in saved:sys.modules.pop(name)
+            sys.modules.update(saved)
+
+    def fixture(self,base):
+        from utils.dataset_store import local_import
+        root=base/'datasets'
+        # 102 and 105 need repair; 103 is an unpublished integer, not a source print.
+        rows=[(10,'100','2',100,101,T+1000,'false'),(11,'100','1',104,104,T+2000,'false'),
+              (12,'100','2',106,107,T+3000,'false')]
+        local_import(root,csv_source(base,'agg.csv',rows),self.identity,'main',Selection('ms'))
+        path=NativeRepair.native(self,base,[(100,100,T+1000,False),(101,100,T+1000,False),
+            (102,100,T+1500,False),(104,100,T+2000,False),(105,100,T+2500,False),
+            (106,100,T+3000,False),(107,100,T+3000,False)])
+        path=path.rename(base/'SYNTHUSDT-trades-2026-11-01.csv')
+        archive,responses=self.archives(path)
+        return root,path,archive,responses
+
+    def archives(self,path):
+        import hashlib,io,zipfile
+        from decimal import localcontext
+        archive=path.with_suffix('.zip')
+        with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED) as zipped:zipped.write(path,path.name)
+        rows=list(csv.DictReader(path.open(newline='')));buckets={}
+        for r in rows:buckets.setdefault(int(r['time'])//60000*60000,[]).append(r)
+        text=io.StringIO();writer=csv.writer(text)
+        writer.writerow(['open_time','open','high','low','close','volume','close_time','quote_volume','count','taker_buy_volume','taker_buy_quote_volume','ignore'])
+        start=min(buckets)//86400000*86400000;last=Decimal(rows[0]['price'])
+        with localcontext() as context:
+            context.prec=4096
+            for stamp in range(start,start+86400000,60000):
+                values=buckets.get(stamp,[]);prices=[Decimal(r['price']) for r in values]
+                buy=[r for r in values if r['is_buyer_maker']=='false']
+                writer.writerow([stamp,prices[0] if prices else last,max(prices) if prices else last,
+                    min(prices) if prices else last,prices[-1] if prices else last,
+                    sum((Decimal(r['qty']) for r in values),Decimal(0)),stamp+59999,
+                    sum((Decimal(r['quote_qty']) for r in values),Decimal(0)),len(values),
+                    sum((Decimal(r['qty']) for r in buy),Decimal(0)),sum((Decimal(r['quote_qty']) for r in buy),Decimal(0)),0])
+                if prices:last=prices[-1]
+        kname=path.name.replace('-trades-','-1m-');memory=io.BytesIO()
+        with zipfile.ZipFile(memory,'w',compression=zipfile.ZIP_DEFLATED) as zipped:zipped.writestr(kname,text.getvalue())
+        base='https://data.binance.vision/data/futures/um/daily/';symbol=path.name.split('-trades-')[0]
+        url=base+'trades/'+symbol+'/'+archive.name
+        kurl=base+'klines/'+symbol+'/1m/'+kname.replace('.csv','.zip')
+        responses={url+'.CHECKSUM':(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name).encode(),kurl:memory.getvalue()}
+        responses[kurl+'.CHECKSUM']=(hashlib.sha256(memory.getvalue()).hexdigest()+'  '+kname.replace('.csv','.zip')).encode()
+        return archive,responses
+
+    def preview(self,root,path,archive,expected=None):
+        from utils.dataset_store import native_repair
+        return native_repair(root,[path],self.identity,'main',None,None,'ms',expected,
+                             auto_bounds=True,native_archives=[archive])
+
+    def test_verified_sparse_ids_publish_snapshot_cold_warm_and_readers(self):
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        from model_development.observation_cache import candle_cache,RawPrints,validate_event_projection
+        from model_development.phase_1.observe import ticks
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path,archive,responses=self.fixture(base)
+            strict=store.native_repair(root,[path],self.identity,'main',None,None,'ms',auto_bounds=True)
+            self.assertFalse(strict['publishable'])
+            old=store.local_parts(root,self.source);old_bytes=[(root/p['path']).read_bytes() for p in old]
+            with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]):
+                preview=self.preview(root,path,archive)
+                self.assertTrue(preview['publishable'],preview['issues'])
+                self.assertEqual(preview['source_proof']['allowed_gap_pairs'],[[102,104]])
+                self.assertEqual(preview['source_proof']['minutes_verified'],1440)
+                self.assertEqual(preview['source_proof']['native_rows'],7)
+                self.assertEqual(preview['source_proof']['mixed_minutes_verified'],1)
+                self.assertEqual(store.local_parts(root,self.source),old)
+                receipt=self.preview(root,path,archive,preview['preview_sha256'])
+                self.assertEqual(receipt['status'],'committed')
+                self.assertEqual(self.preview(root,path,archive,preview['preview_sha256'])['status'],'already_committed')
+            output=base/'SYNTHUSDT-repaired.parquet'
+            store.local_snapshot(root,store.local_parts(root,self.source),T+1000,T+3001,output)
+            table=pq.read_table(output);contract=store.event_contract(table.schema)
+            self.assertEqual(table['native_trade_id'].to_pylist(),[None,102,104,105,None])
+            self.assertEqual(sum(table['qty'].to_pylist()),7.)
+            permission=store.native_gap_permissions(contract['repairs'])
+            validate_event_projection(table.to_batches()[0],native_gaps=permission)
+            with self.assertRaisesRegex(ValueError,'unproved ID skip'):
+                validate_event_projection(table.to_batches()[0])
+            manifest=[];list(ticks([output],T+1000,T+3000,manifest))
+            self.assertEqual(manifest[0]['event_contract']['repairs'][0]['source_proof'],preview['source_proof'])
+            cold,info=candle_cache([output],base/'cache');warm,reused=candle_cache([output],base/'cache')
+            self.assertTrue(cold.equals(warm));self.assertTrue(reused['reused'])
+            reader=RawPrints([output])
+            try:self.assertEqual(reader.tick(reader.first(T+2000))['native_trade_id'],104)
+            finally:reader.close()
+            self.assertEqual([(root/p['path']).read_bytes() for p in old],old_bytes)
+            # A dense replay ordinal cannot hide a newly removed source print.
+            missing=table.take(pa.array([0,1,3,4]))
+            for name in ('agg_trade_id','event_id'):
+                missing=missing.set_column(missing.schema.get_field_index(name),name,pa.array(range(4)))
+            with self.assertRaisesRegex(ValueError,'unproved ID skip'):
+                validate_event_projection(missing.to_batches()[0],native_gaps=permission)
+
+    def test_proof_binding_and_scope_cannot_grant_new_skips(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        with TemporaryDirectory() as folder:
+            root,path,archive,responses=self.fixture(Path(folder))
+            with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]):note=self.preview(root,path,archive)
+            for change in ('checksum','pair','source','scope','archives','count_evidence','missing_sources','malformed_proof'):
+                bad=deepcopy(note)
+                if change=='checksum':bad['source_proof']['proof_sha256']='0'*64
+                if change=='pair':bad['source_proof']['allowed_gap_pairs']=[[102,105]]
+                if change=='source':bad['sources'][0]['sha256']='0'*64
+                if change=='scope':bad['end_ms']+=1
+                if change=='archives':bad['source_proof']['native_archives']=[]
+                if change=='count_evidence':bad['source_proof']['checked_fields'].remove('count')
+                if change=='missing_sources':del bad['sources']
+                if change=='malformed_proof':bad['source_proof']=[]
+                if change in ('archives','count_evidence'):
+                    bad['source_proof']['proof_sha256']=store._proof_hash({k:v for k,v in bad['source_proof'].items() if k!='proof_sha256'})
+                with self.subTest(change=change),self.assertRaisesRegex(ValueError,'proof'):
+                    store.native_gap_permissions([bad])
+            permissions=store.native_gap_permissions([note])
+            row=dict(agg_trade_id=None,native_trade_id=104,first_trade_id=104,last_trade_id=104,source_type='trades',timestamp=T+2000)
+            prior=dict(agg_trade_id=None,native_trade_id=102,first_trade_id=102,last_trade_id=102,source_type='trades',timestamp=T+1500)
+            store.validate_source_event(row,prior,native_gaps=permissions)
+            for mutated in (dict(row,timestamp=note['end_ms']),dict(row,agg_trade_id=11,native_trade_id=None,source_type='aggTrades')):
+                with self.assertRaisesRegex(ValueError,'unproved ID skip'):
+                    store.validate_source_event(mutated,prior,native_gaps=permissions)
+
+    def test_changed_csv_archive_or_kline_cannot_reuse_evidence(self):
+        import io,zipfile,hashlib
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        for failure in ('csv','archive','missing_print','kline','quote','duplicate','checksum_name'):
+            with self.subTest(failure=failure),TemporaryDirectory() as folder:
+                root,path,archive,responses=self.fixture(Path(folder));old=store.local_parts(root,self.source)
+                if failure in ('csv','missing_print'):
+                    path.write_text('\n'.join(line for line in path.read_text().splitlines() if not line.startswith('104,'))+'\n')
+                    if failure=='missing_print':
+                        original=dict(responses);archive,responses=self.archives(path)
+                        # The official reference bars still count the missing print.
+                        responses.update({k:v for k,v in original.items() if '/klines/' in k})
+                if failure=='archive':archive.write_bytes(archive.read_bytes()+b'changed')
+                if failure=='quote':path.write_text(path.read_text().replace('102,100,1,100,','102,100,1,101,'))
+                if failure=='duplicate':
+                    lines=path.read_text().splitlines();lines.insert(2,lines[1]);path.write_text('\n'.join(lines)+'\n')
+                if failure=='checksum_name':
+                    url=next(k for k in responses if '/trades/' in k);responses[url]=responses[url].replace(archive.name.encode(),b'OTHER.zip')
+                if failure=='kline':
+                    kurl=next(k for k in responses if '/klines/' in k and k.endswith('.zip'))
+                    with zipfile.ZipFile(io.BytesIO(responses[kurl])) as zipped:
+                        name=zipped.namelist()[0];text=zipped.read(name).decode()
+                    text=text.replace(',700,7,7,700,',',700,8,7,700,')
+                    memory=io.BytesIO()
+                    with zipfile.ZipFile(memory,'w') as zipped:zipped.writestr(name,text)
+                    responses[kurl]=memory.getvalue();responses[kurl+'.CHECKSUM']=(hashlib.sha256(memory.getvalue()).hexdigest()+'  '+name.replace('.csv','.zip')).encode()
+                with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]),self.assertRaises(ValueError):
+                    self.preview(root,path,archive)
+                self.assertEqual(store.local_parts(root,self.source),old)
+
+    def test_explicit_proof_and_cli_flag_reuse_existing_publication(self):
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        with TemporaryDirectory() as folder:
+            root,path,archive,responses=self.fixture(Path(folder))
+            args=store.parser().parse_args(['repair-preview','--venue','binance','--product','usd-m','--symbol','SYNTHUSDT',
+                '--segment','main','--unit','ms','--from','2026-11-01T00:00:01.500Z','--to','2026-11-01T00:00:02.501Z',
+                '--input',str(path),'--native-archive',str(archive)])
+            with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]),patch.object(store,'local_root',return_value=root):
+                preview=store.run(args)
+            self.assertTrue(preview['publishable'],preview['issues'])
+            self.assertEqual(preview['source_proof']['allowed_gap_pairs'],[[102,104]])
+
+    def test_evidenced_sparse_snapshot_existing_backtest_parity(self):
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        from model_development.tests.test_phase2_batch import Phase2Batch,ORIGIN
+        from model_development.phase_2.batch import run_batch
+        with TemporaryDirectory() as folder,self.model_modules():
+            base=Path(folder);fixture=Phase2Batch();fixture.fixture(base)
+            original=base/'AAAUSDT-aggTrades-test.parquet';table=pq.read_table(original)
+            ids=[i+(i>=3) for i in table['agg_trade_id'].to_pylist()]
+            full=table.append_column('first_trade_id',pa.array(ids)).append_column('last_trade_id',pa.array(ids))
+            full=full.append_column('is_buyer_maker',pa.array([False]*len(ids)))
+            source=base/'full.parquet';pq.write_table(full,source);root=base/'datasets';identity=('binance','usd-m','AAAUSDT')
+            store.local_import(root,source,identity,'main',Selection('ms'))
+            path=NativeRepair.native(self,base,[(i,r['price'],r['timestamp'],False) for i,r in zip(ids,table.to_pylist())])
+            path=path.rename(base/'AAAUSDT-trades-2026-08-01.csv');archive,responses=self.archives(path)
+            with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]):
+                preview=store.native_repair(root,[path],identity,'main',ORIGIN+2000,ORIGIN+2002,'ms',native_archives=[archive])
+                self.assertTrue(preview['publishable'],preview['issues'])
+                store.native_repair(root,[path],identity,'main',ORIGIN+2000,ORIGIN+2002,'ms',preview['preview_sha256'],native_archives=[archive])
+            repaired=base/'AAAUSDT-aggTrades-repaired.parquet'
+            store.local_snapshot(root,store.local_parts(root,dict(venue='binance',product='usd-m',symbol='AAAUSDT',segment='main')),ORIGIN,ORIGIN+10000,repaired)
+            args=fixture.args(base,'evidence');args.input[0]=repaired;result=run_batch(args)
+            self.assertEqual(result['status'],'complete')
+            self.assertTrue(all(j['metadata']['event_contracts'][0]['repairs'][0]['source_proof'] for j in result['jobs'] if j['instrument']=='AAAUSDT'))
+            baseline=fixture.args(base,'baseline');run_batch(baseline)
+            columns=['record_type','entry_timestamp_ms','exit_timestamp_ms','entry_price','exit_price','quantity','fees','net_pnl']
+            self.assertEqual(pq.read_table(args.output_dir/'trades.parquet').select(columns),pq.read_table(baseline.output_dir/'trades.parquet').select(columns))
+
+    def test_evidenced_sparse_existing_observe_dispatch_cold_warm(self):
+        from decimal import localcontext
+        from unittest.mock import patch
+        from pytest import MonkeyPatch
+        from model_development.tests.test_research_rolling_gui import environment,settings,defaults
+        from model_development import research_run as run,research_plan as plan
+        from model_development.research_storage import read_batch
+        from utils import dataset_store as store
+        with TemporaryDirectory() as folder,self.model_modules():
+            monkeypatch=MonkeyPatch()
+            try:
+                base=Path(folder);_,dataset,_=environment.__wrapped__(base,monkeypatch)
+                table=pq.read_table(dataset);rows=table.to_pylist();day=1737331200000
+                first=next(r['agg_trade_id'] for r in rows if r['timestamp']==day+3600000);gap=2*first+1
+                def native_id(i):return i+(i>=gap)
+                full=table.append_column('first_trade_id',pa.array([native_id(2*r['agg_trade_id']) for r in rows]))
+                full=full.append_column('last_trade_id',pa.array([native_id(2*r['agg_trade_id']+1) for r in rows]))
+                full=full.append_column('is_buyer_maker',pa.array([False]*len(rows)))
+                source=base/'full.parquet';pq.write_table(full,source);root=base/'datasets'
+                store.local_import(root,source,('binance','usd-m','TESTUSDT'),'main',Selection('ms'))
+                path=base/'TESTUSDT-trades-2025-01-20.csv'
+                with path.open('w',newline='') as f,localcontext() as context:
+                    context.prec=4096;writer=csv.writer(f);writer.writerow(['id','price','qty','quote_qty','time','is_buyer_maker'])
+                    for r in rows:
+                        if not day<=r['timestamp']<day+86400000:continue
+                        p=Decimal(str(r['price']));q=Decimal(str(r['qty']))/2
+                        for offset in (0,1):writer.writerow([native_id(2*r['agg_trade_id']+offset),p,q,p*q,r['timestamp'],'false'])
+                archive,responses=self.archives(path)
+                with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]):
+                    preview=store.native_repair(root,[path],('binance','usd-m','TESTUSDT'),'main',day+3600000,day+7200000,'ms',native_archives=[archive])
+                    self.assertTrue(preview['publishable'],preview['issues'])
+                    store.native_repair(root,[path],('binance','usd-m','TESTUSDT'),'main',day+3600000,day+7200000,'ms',preview['preview_sha256'],native_archives=[archive])
+                monkeypatch.setenv('GG_DATASET_ROOT',str(root))
+                selected={**settings(dataset),'dataset':None,'pilot':dict(backend='monthly',venue='binance',product='usd-m',symbol='TESTUSDT',segment='main')}
+                cases,_,_=plan.rolling_profile_cases(defaults());snapshots=[]
+                for repeat in (False,True):
+                    ident=run.launch_run(selected,cases);run.worker(ident);job=run.read_json(run.JOBS/ident/'job.json')
+                    self.assertEqual(job['status'],'complete',job.get('error'))
+                    self.assertEqual(job['research_data']['snapshot_cache']['reused'],repeat)
+                    result=read_batch(run.job_output(job)/'run.json',verify=True)
+                    proof=result['research_data']['event_contract']['repairs'][0]['source_proof']
+                    self.assertEqual(proof['allowed_gap_pairs'],[[gap-1,gap+1]])
+                    snapshots.append(Path(job['research_data']['snapshot']['path']))
+                self.assertEqual(snapshots[0],snapshots[1])
+            finally:monkeypatch.undo()
 
 
 class Readers(unittest.TestCase):
