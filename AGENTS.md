@@ -4,6 +4,8 @@ Use dataset_store repair-preview before token-bound repair-publish.
 Use --auto-bounds instead of --from/--to to discover source-backed omissions and
 close the previewed replacement envelope over whole aggregates/same-ms events.
 Automatic bounds do not waive source continuity/conflict checks or authorize publish.
+The source investigation in the existing system decision documents a proposed
+proof-bound sparse-ID exception; it is not implemented and is not a global gap bypass.
 Native and aggregate exchange IDs remain separate in typed immutable parts; never import
 them as ordinary seven-column aggTrades. Existing readers use an explicitly
 declared research-events snapshot contract with replay ordinals and preserved

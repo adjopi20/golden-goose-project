@@ -32,6 +32,41 @@ First delivery is synthetic capability verification only; user datasets and
 historical runs are not repaired or rewritten. Native ID skips need source
 review; matching OHLC/volume alone is not proof that every ID is present.
 
+Read-only native-ID investigation (2026-12-11, implementation b701fb9): all
+599,316 native rows reconstruct all 1,440 official daily 1m candles exactly in
+nine fields: OHLC, count, base/quote volumes and taker-buy base/quote volumes.
+Native and agg ZIPs match Binance CHECKSUMs; extracted CSVs match ZIP members.
+The 1m ZIP is checksum-verified. No duplicates, backward IDs/times or quote_qty
+product discrepancies were found. The repair's 84 gap pairs skip 95 integer IDs
+(75 single-ID, seven two-ID, two three-ID runs). Full-day IDs skip 2,568 values
+in 2,193 pairs. The in-memory mixed repair candidate matches native OHLC and all
+four volume fields for all 29 enclosing minutes, including the partial-minute
+seams. This is agreement with published market data, not independent proof of
+every exchange event. Individual absent-ID causes are unverified.
+
+Binance's public-data README maps USD-M native archives to /fapi/v1/trades.
+The official market-data contract excludes insurance-fund and ADL transactions
+from public market trades; it does not establish a dense-ID guarantee or identify
+which excluded class, if any, caused each skip. Additional direct REST kline
+verification was blocked by certificate hostname mismatch; TLS was not bypassed.
+Sources: https://github.com/binance/binance-public-data#futures and
+https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data#recent-trades-list.
+
+Proposed next change, NOT implemented by this audit: retain strict default gates,
+but accept exact native skip pairs only under a versioned, hash-bound source proof
+in the existing repair receipt/part metadata. Pin market, CSV/archive/CHECKSUM and
+kline archive identities, full enclosing-minute reconciliation including trade
+counts and side volumes, skipped pairs and UTC bounds. Recompute/verify the proof
+under the writer lock; new skips, changed hashes, duplicate/backward IDs, monetary
+conflicts, cut aggregates and unproved seams still block publication. Keep the
+native IDs, never fabricate prints; classify coverage as reconciled_to_official_1m,
+not universally complete. Carry proof through typed snapshots and the shared
+validate_source_event / validate_event_projection callers (publication, snapshot,
+Observe/cache/Backtest); removing only the preview rejection is insufficient.
+Regress dropped/changed native rows, altered source/proof, new/unlisted skips,
+same-ms ordering, interval seams, legacy strict behavior and cold/warm runner reads.
+No source code, active dataset, run, cache or catalog was changed by this audit.
+
 ## Checkpoint publication correction — 2026-12-06
 
 The atomic verified checkpoint JSON is the commit boundary. BatchStore must

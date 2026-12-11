@@ -15,6 +15,15 @@ at [00:02:53.764,00:30:00.544) UTC. Seams join and source conflicts are zero aft
 recognizing exact legacy binary64 expansions. Still NOT publishable: 84 native-ID
 gap pairs need source review. No user data was repaired. The earlier 15-minute
 audit remains a subset, not the whole missing interval.
+Source review (2026-12-11): 84 pairs skip 95 IDs; all 599,316 native rows exactly
+reconcile with every one of 1,440 checksum-verified official 1m candles (OHLC,
+count, volumes and taker-buy volumes). All 29 mixed-candidate seam minutes match
+native price/volume fields. No evidence of missing eligible prints relative to
+those published candles; individual skipped-ID causes remain unproved. Public
+Futures trades exclude insurance/ADL, so dense IDs must not be assumed universally.
+Proposed proof-bound exception and reader changes are in the existing system
+decision document; NOT implemented or published to the dataset. Strict guards
+still apply. Extra REST verification was TLS-blocked, with no bypass.
 
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di
