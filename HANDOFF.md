@@ -1,14 +1,20 @@
 # Shared AI context — Golden Goose
 
 Native repair capability (2026-12-11): dataset_store now offers repair-preview
-and token-bound repair-publish for supplied Binance USD-M native CSVs. Typed
-immutable monthly parts preserve source IDs; existing snapshots/readers carry
+and token-bound repair-publish for supplied Binance USD-M native CSVs.
+Use --auto-bounds instead of explicit --from/--to for source-backed gap discovery
+and aggregate-safe replacement bounds; inspect detection and publishable first.
+Automatic discovery preserves the same continuity/conflict guards and does not
+authorize user publication. Typed immutable monthly parts preserve source IDs;
+existing snapshots/readers carry
 an explicit event-ordinal compatibility contract and provenance/coverage notes.
 Read README's native repair section before interpreting legacy-named ledger IDs.
 Implementation/tests only: no user dataset was repaired or market run launched.
-The supplied Oct-27 00:15-00:30 CSV matches 3,751 rows / 209.141 BTC / reported
-OHLC, but its native ID range is not dense; conservative repair v1 rejects
-unproved continuity or cut seams. Investigate coverage before any real publish.
+Read-only automatic Oct-27 preview found 9,140 uncovered native rows / 440.227 BTC
+at [00:02:53.764,00:30:00.544) UTC. Seams join and source conflicts are zero after
+recognizing exact legacy binary64 expansions. Still NOT publishable: 84 native-ID
+gap pairs need source review. No user data was repaired. The earlier 15-minute
+audit remains a subset, not the whole missing interval.
 
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di

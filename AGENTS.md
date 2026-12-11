@@ -1,7 +1,10 @@
 ## Native trade research repair — 2026-12-11
 
-Use dataset_store repair-preview before token-bound repair-publish. Native and
-aggregate exchange IDs remain separate in typed immutable parts; never import
+Use dataset_store repair-preview before token-bound repair-publish.
+Use --auto-bounds instead of --from/--to to discover source-backed omissions and
+close the previewed replacement envelope over whole aggregates/same-ms events.
+Automatic bounds do not waive source continuity/conflict checks or authorize publish.
+Native and aggregate exchange IDs remain separate in typed immutable parts; never import
 them as ordinary seven-column aggTrades. Existing readers use an explicitly
 declared research-events snapshot contract with replay ordinals and preserved
 source IDs/provenance. Read README native-repair contract before interpreting

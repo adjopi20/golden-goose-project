@@ -618,3 +618,18 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Tested no double volume, same-ms order, boundary-cut and incomplete-input rejection, native conflicts/exact duplicates, stale preview, identical retry, before/after-commit failure, second-month rollback/handle closure, historical parts, cold/warm repaired Observe and unchanged complete-source Backtest economic fields. No hash guard was weakened.
 - Read-only user CSV audit matched supplied rows/volume/OHLC, but native IDs are not dense. Conservative v1 blocks unproved native continuity; review source coverage and UTC seams before any real publish. No repair, archive deletion, user market study, production action or dependency install was performed.
 - Existing rules/CLI README/decision/handoff updated. User log edits and local skills remain excluded. Next: review the committed capability; actual repair is a separate authorized operation after a publishable preview.
+
+### 2026-12-11 WIB - Codex - Project System - automatic native repair bounds - berjalan
+
+- Scope: extend existing dataset_store repair CLI with automatic source-backed gap detection and aggregate-safe UTC bounds; synthetic tests first. No user publication or market run authorized.
+- Local/GitHub main d5d9ac8 matched; existing user log changes and untracked skills preserved. Plan: stage source identities, compare native coverage, close replacement bounds over whole aggregates/same-ms events, retain preview token and fail-closed continuity; reuse publication/readers.
+- Files: utils/dataset_store.py, existing dataset tests, README and existing context docs. Next: synthetic seam, overlap, incomplete-source, retry and runner regressions.
+
+### 2026-12-11 WIB - Codex - Project System - automatic native repair bounds - selesai
+
+- Extended existing repair-preview/repair-publish with --auto-bounds (exclusive with --from/--to). Compare source-native ranges, close one envelope over whole aggregates/same-ms events, display UTC bounds and discovery evidence; preserve source IDs, token/lock, immutable parts and existing readers. No downloader/new runner.
+- Source conflicts fail closed. Legacy binary64 expansions match only the exact shortest decimal representative of that same float; no numeric tolerance or source rewriting. Comparison counts are disclosed.
+- Verification: full reader/export/Observe/Backtest gate 125 passed, 2 PostgreSQL skips, 23 subtests (259.79s). Final updated dataset plus existing Observe/Backtest repair checks: 27 passed, 2 PostgreSQL skips, 14 subtests (16.54s). Focused fixture assertions were corrected for snapshot warmup and event rows versus volume; one mistyped test class collected no tests and was rerun correctly.
+- Covered same-ms closure, multiple gaps/month seam, missing context/partial aggregates, sparse native rejection, source conflicts and global order, no-gap time pause, explicit CLI compatibility, stale token, before-commit failure and lost ACK, retry/no-op, old-part retention, sorted original identities and no double volume.
+- Read-only BTC preview found 9,140 uncovered native trades / 440.227 BTC at [2026-10-27T00:02:53.764Z,2026-10-27T00:30:00.544Z). Native-ID seams join and source conflicts are zero; NOT publishable because 84 internal native-ID gap pairs remain unverified. No real publish, archive mutation, historical run change, market study or production action.
+- README, existing decision/AGENTS/HANDOFF updated; source/doc-only commit on main. User log edits and local skills excluded. Next: investigate native source continuity before any actual repair; automatic bounds do not waive that gate.

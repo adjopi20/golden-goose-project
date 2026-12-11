@@ -9,6 +9,17 @@ existing writer lock and one catalog transaction. Native CSV is authoritative
 inside the replacement; overlapping aggregates are removed, never volume-added.
 Reject ID conflicts, incomplete native continuity, and cut native ranges at seams.
 
+Automatic bounds extension: `--auto-bounds` compares supplied native IDs against
+existing source-native ranges, then closes one replacement envelope over whole
+aggregate ranges and same-ms events. A time pause alone is not a gap. All detected
+omissions in the supplied CSVs participate, so separated gaps can widen replacement.
+Validate price/maker and exact aggregate volume where the full native range is
+supplied. Conflicts, partial boundary aggregates and unproved continuity fail closed.
+Recognize legacy binary64 expansions only when the incoming value is that float's
+exact shortest decimal representative; no price/volume tolerance or source rewrite.
+The computed UTC bounds and discovery parent hashes are bound to the same preview
+token and existing atomic publication. No new runner, downloader or gap bypass.
+
 Mixed monthly parts retain real aggregate IDs (nullable for native rows), native
 IDs and source type. Existing runner APIs use a versioned, explicit event-ordinal
 snapshot with original source IDs retained in additional columns and receipt

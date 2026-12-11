@@ -59,6 +59,206 @@ class NativeRepair(unittest.TestCase):
         from utils.dataset_store import native_repair
         return native_repair(root,[path],self.identity,'main',T,T+25,'ms',expected)
 
+    def automatic_fixture(self,base):
+        from utils.dataset_store import local_import
+        root=base/'datasets'
+        # ID 102 is absent from aggregates, at the same millisecond as aggregate 11.
+        rows=[(10,'100','2',100,101,T+1,'false'),(11,'100','2',103,104,T+10,'false'),
+              (12,'102','2',105,106,T+21,'true')]
+        local_import(root,csv_source(base,'agg.csv',rows),self.identity,'main',Selection('ms'))
+        path=self.native(base,[(100,100,T,False),(101,100,T+1,False),(102,100,T+10,False),
+                               (103,100,T+10,False),(104,100,T+11,False),
+                               (105,102,T+20,True),(106,102,T+21,True)])
+        return root,path
+
+    def automatic(self,root,path,expected=None):
+        from utils.dataset_store import native_repair
+        return native_repair(root,[path],self.identity,'main',None,None,'ms',expected,auto_bounds=True)
+
+    def test_auto_detect_expand_same_ms_and_publish_without_double_volume(self):
+        from utils.dataset_store import local_parts,local_snapshot
+        from model_development.observation_cache import RawPrints
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.automatic_fixture(base)
+            old=local_parts(root,self.source);old_bytes=[(root/p['path']).read_bytes() for p in old]
+            preview=self.automatic(root,path)
+            self.assertTrue(preview['publishable'],preview['issues'])
+            self.assertEqual(preview['detection']['uncovered_native_rows'],1)
+            self.assertEqual(preview['detection']['seed_window_ms'],[T+10,T+11])
+            self.assertTrue(preview['detection']['expanded_for_aggregate_boundaries'])
+            self.assertEqual((preview['start_ms'],preview['end_ms']),(T+10,T+12))
+            self.assertEqual(preview['start_utc'],'2026-11-01T00:00:00.010Z')
+            self.assertEqual(preview['end_exclusive_utc'],'2026-11-01T00:00:00.012Z')
+            self.assertEqual((preview['rows'],preview['removed_rows'],preview['volume'],preview['removed_volume']),(3,1,'3','2'))
+            self.assertEqual(local_parts(root,self.source),old)
+            result=self.automatic(root,path,preview['preview_sha256'])
+            self.assertEqual(result['status'],'committed')
+            parts=local_parts(root,self.source)
+            snapshot_path=base/'snapshot.parquet'
+            local_snapshot(root,parts,T+1,T+22,snapshot_path)
+            table=pq.read_table(snapshot_path)
+            self.assertEqual(table['source_agg_trade_id'].to_pylist(),[10,None,None,None,12])
+            self.assertEqual(table['native_trade_id'].to_pylist(),[None,102,103,104,None])
+            self.assertEqual(table['timestamp'].to_pylist(),[T+1,T+10,T+10,T+11,T+21])
+            self.assertEqual(sum(table['qty'].to_pylist()),7.)
+            reader=RawPrints([snapshot_path])
+            try:self.assertEqual(reader.tick(reader.first(T+10))['native_trade_id'],102)
+            finally:reader.close()
+            self.assertEqual(self.automatic(root,path)['status'],'no_repair_needed')
+            self.assertEqual(self.automatic(root,path,preview['preview_sha256'])['status'],'already_committed')
+            self.assertEqual(local_parts(root,self.source),parts)
+            self.assertEqual([(root/p['path']).read_bytes() for p in old],old_bytes)
+
+    def test_auto_refuses_conflicts_missing_context_and_sparse_native(self):
+        from utils.dataset_store import local_parts
+        for variant in ('conflict','left_context','native_hole'):
+            with self.subTest(variant=variant),TemporaryDirectory() as folder:
+                base=Path(folder);root,path=self.automatic_fixture(base)
+                lines=path.read_text().splitlines()
+                if variant=='conflict':lines=[line.replace('103,100,','103,999,') for line in lines]
+                if variant=='left_context':lines=[lines[0],*lines[3:]]
+                if variant=='native_hole':lines=[line for line in lines if not line.startswith('103,')]
+                path.write_text('\n'.join(lines)+'\n')
+                old=local_parts(root,self.source);preview=self.automatic(root,path)
+                self.assertFalse(preview['publishable'])
+                expected={'conflict':'conflicts','left_context':'left UTC boundary','native_hole':'Native ID continuity incomplete'}[variant]
+                self.assertTrue(any(expected in issue for issue in preview['issues']),preview['issues'])
+                with self.assertRaisesRegex(ValueError,'cannot publish'):
+                    self.automatic(root,path,preview['preview_sha256'])
+                self.assertEqual(local_parts(root,self.source),old)
+
+    def test_auto_does_not_infer_missing_trades_from_time_pause(self):
+        from utils.dataset_store import local_import,local_parts
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root=base/'datasets'
+            local_import(root,csv_source(base,'agg.csv',[
+                (1,'100','2',100,101,T,'false'),(2,'100','2',102,103,T+3600000,'false')]),
+                self.identity,'main',Selection('ms'))
+            path=self.native(base,[(100,100,T,False),(101,100,T,False),
+                                   (102,100,T+3600000,False),(103,100,T+3600000,False)])
+            old=local_parts(root,self.source);preview=self.automatic(root,path)
+            self.assertEqual(preview['status'],'no_repair_needed')
+            self.assertEqual(preview['detection']['uncovered_native_rows'],0)
+            self.assertEqual(self.automatic(root,path,preview['preview_sha256'])['status'],'no_repair_needed')
+            self.assertEqual(local_parts(root,self.source),old)
+
+    def test_auto_cli_requires_choice_and_preview_token(self):
+        import json,subprocess,sys
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.automatic_fixture(base)
+            env=dict(os.environ,GG_DATASET_ROOT=str(root))
+            args=['--venue','binance','--product','usd-m','--symbol','SYNTHUSDT','--segment','main',
+                  '--unit','ms','--input',str(path)]
+            def call(action,extra=()):
+                return subprocess.run([sys.executable,'-B','-m','utils.dataset_store',action,*args,*extra],
+                    cwd=Path(__file__).resolve().parents[1],env=env,capture_output=True,text=True,timeout=30)
+            self.assertNotEqual(call('repair-preview').returncode,0)
+            self.assertNotEqual(call('repair-preview',['--auto-bounds','--from','2026-11-01T00:00:00Z']).returncode,0)
+            response=call('repair-preview',['--auto-bounds'])
+            self.assertEqual(response.returncode,0,response.stderr)
+            preview=json.loads(response.stdout)
+            self.assertTrue(preview['publishable'])
+            self.assertNotEqual(call('repair-publish',['--auto-bounds','--expected-preview','wrong']).returncode,0)
+            result=call('repair-publish',['--auto-bounds','--expected-preview',preview['preview_sha256']])
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads(result.stdout)['status'],'committed')
+
+    def test_auto_multiple_gaps_cross_month_and_atomic_retry(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        for lost_ack in (False,True):
+            with self.subTest(lost_ack=lost_ack),TemporaryDirectory() as folder:
+                base=Path(folder);root=base/'datasets'
+                # Two omissions bracket a retained aggregate across the month boundary.
+                rows=[(10,'100','2',100,101,T-10,'false'),(11,'100','2',103,104,T+2,'false'),
+                      (12,'102','2',106,107,T+21,'true')]
+                store.local_import(root,csv_source(base,'agg.csv',rows),self.identity,'main',Selection('ms'))
+                path=self.native(base,[(100,100,T-11,False),(101,100,T-10,False),(102,100,T-2,False),
+                    (103,100,T+1,False),(104,100,T+2,False),(105,100,T+10,False),
+                    (106,102,T+20,True),(107,102,T+21,True)])
+                preview=self.automatic(root,path);old=store.local_parts(root,self.source)
+                self.assertTrue(preview['publishable'],preview['issues'])
+                self.assertEqual(preview['detection']['uncovered_native_rows'],2)
+                self.assertEqual((preview['start_ms'],preview['end_ms']),(T-2,T+11))
+                real=store.catalog
+                @contextmanager
+                def broken(root):
+                    with real(root) as db:
+                        class Proxy:
+                            commits=0
+                            def __getattr__(self,name):return getattr(db,name)
+                            def commit(self):
+                                self.commits+=1
+                                if self.commits==2:
+                                    if lost_ack:db.commit()
+                                    raise OSError('automatic publication interrupted')
+                                db.commit()
+                        yield Proxy()
+                with patch.object(store,'catalog',broken),self.assertRaisesRegex(OSError,'publication interrupted'):
+                    self.automatic(root,path,preview['preview_sha256'])
+                if not lost_ack:self.assertEqual(store.local_parts(root,self.source),old)
+                receipt=self.automatic(root,path,preview['preview_sha256'])
+                self.assertEqual(receipt['status'],'already_committed' if lost_ack else 'committed')
+                self.assertEqual(receipt['months'],['2026-10','2026-11'])
+                parts=store.local_parts(root,self.source)
+                self.assertEqual(sum(p['rows'] for p in parts),6)
+                self.assertEqual(sum(Decimal(q) for p in parts for q in pq.read_table(root/p['path'])['qty'].to_pylist()),Decimal(8))
+
+    def test_auto_partial_boundary_aggregate_needs_more_source(self):
+        from utils.dataset_store import local_import
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root=base/'datasets'
+            rows=[(10,'100','2',100,101,T,'false'),(11,'100','3',103,105,T+10,'false'),
+                  (12,'100','1',106,106,T+11,'false')]
+            local_import(root,csv_source(base,'agg.csv',rows),self.identity,'main',Selection('ms'))
+            path=self.native(base,[(100,100,T,False),(101,100,T,False),(102,100,T+10,False),
+                                   (103,100,T+10,False),(104,100,T+10,False)])
+            preview=self.automatic(root,path)
+            self.assertFalse(preview['publishable'])
+            self.assertTrue(any('complete boundary aggregate' in issue for issue in preview['issues']))
+
+    def test_auto_global_order_conflicts_between_files_are_rejected(self):
+        from utils.dataset_store import native_repair
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root,path=self.automatic_fixture(base)
+            other=base/'extra';other.mkdir()
+            reversed_time=self.native(other,[(99,100,T+50,False)])
+            with self.assertRaisesRegex(ValueError,'global native-ID/time order'):
+                native_repair(root,[path,reversed_time],self.identity,'main',None,None,'ms',auto_bounds=True)
+
+    def test_auto_conflict_without_omission_is_not_success(self):
+        from utils.dataset_store import local_import
+        with TemporaryDirectory() as folder:
+            base=Path(folder);root=base/'datasets'
+            local_import(root,csv_source(base,'agg.csv',[(1,'100','2',100,101,T,'false')]),
+                         self.identity,'main',Selection('ms'))
+            path=self.native(base,[(100,100,T,False),(101,999,T,False)])
+            preview=self.automatic(root,path)
+            self.assertEqual(preview['status'],'blocked')
+            self.assertFalse(preview['publishable'])
+            self.assertEqual(preview['detection']['uncovered_native_rows'],0)
+
+    def test_auto_legacy_binary64_expansion_is_not_a_price_tolerance(self):
+        from utils.dataset_store import local_import
+        for price in ('80011.1','80011.2','80011.100000000001'):
+            with self.subTest(price=price),TemporaryDirectory() as folder:
+                base=Path(folder);root=base/'datasets'
+                legacy_price=format(Decimal.from_float(80011.1),'f')
+                legacy_qty=format(Decimal.from_float(.2),'f')
+                local_import(root,csv_source(base,'agg.csv',[(1,legacy_price,legacy_qty,100,101,T,'false')]),
+                             self.identity,'main',Selection('ms'))
+                path=base/'native.csv'
+                path.write_text('id,price,qty,quote_qty,time,is_buyer_maker\n'
+                    f'100,{price},0.1,8001.11,{T},false\n101,{price},0.1,8001.11,{T},false\n')
+                preview=self.automatic(root,path)
+                if price=='80011.1':
+                    self.assertTrue(preview['publishable'],preview['issues'])
+                    self.assertEqual(preview['detection']['legacy_binary64_comparisons'],3)
+                else:
+                    self.assertFalse(preview['publishable'])
+                    self.assertEqual(preview['detection']['source_conflicts'],1)
+
     def test_preview_publish_identity_volume_history_and_retry(self):
         from utils.dataset_store import local_parts,local_snapshot,event_contract
         from model_development.observation_cache import candle_cache,RawPrints

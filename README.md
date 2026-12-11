@@ -90,6 +90,46 @@ untuk pemakaian GUI.
 
 ### Repair penelitian dari Binance USD-M native trades
 
+Untuk mencari gap dan batas penggantian otomatis, gunakan CSV native sebagai
+pembanding pada katalog aset/segmen yang sudah ada:
+
+```powershell
+$repairArgs = @('--venue','binance','--product','usd-m','--symbol','BTCUSDC',
+    '--segment','oct-nov-2026-sequence','--unit','ms','--auto-bounds',
+    '--input','C:\Users\adjop\Downloads\BTCUSDC-trades-2026-10-27\BTCUSDC-trades-2026-10-27.csv')
+$preview = .\.venv\Scripts\python.exe -B -m utils.dataset_store repair-preview @repairArgs | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Preview gagal; periksa sumber.' }
+$preview | ConvertTo-Json -Depth 15
+```
+
+`--auto-bounds` menggantikan pasangan `--from/--to`; jangan menggabungkannya.
+Tool membandingkan native ID dengan rentang `first_trade_id/last_trade_id`
+existing, bukan menyimpulkan gap dari jeda waktu. Semua native yang tidak
+tercakup dalam CSV masukan menjadi kandidat. Satu envelope penggantian meliputi
+seluruh kandidat dan diperluas sampai aggregate utuh dan event pada milidetik
+yang sama tercakup. Bila terdapat beberapa gap berjauhan, envelope juga
+mengganti data di antaranya; periksa cakupannya pada preview.
+
+Field `detection` mencatat jumlah/contoh native yang tidak tercakup, batas sumber,
+batas kandidat dan hasil perluasan. Harga, maker dan total kuantitas aggregate
+yang seluruh rentang ID-nya tersedia dibandingkan dengan native; konflik
+menahan publikasi. CSV yang memotong aggregate atau tidak menyediakan konteks
+tepi perlu dilengkapi, bukan dipaksa lolos. `no_repair_needed` hanya berarti
+baris native yang diberikan sudah tercakup, bukan sertifikasi kelengkapan global.
+Ekspansi binary64 dari Parquet legacy hanya cocok dengan representasi desimal
+terpendek float yang persis sama; ini bukan toleransi harga/volume. Perbandingan
+tersebut dihitung di `legacy_binary64_comparisons`; nilai sumber tidak ditulis ulang.
+Input diindeks di scratch SQLite sementara; tidak perlu memuat CSV dalam RAM.
+
+Preview otomatis tetap read-only. Native ID yang tidak kontinu tetap menahan
+publikasi sampai ada bukti/kontrak cakupan yang mendukungnya; mengurutkan data
+tidak membuktikan kelengkapannya. Tidak ada unduhan atau bypass validasi otomatis.
+Sesudah preview diperiksa dan `publishable` bernilai true, gunakan argumen
+yang sama pada `repair-publish --expected-preview $preview.preview_sha256`.
+Publish mengulang deteksi di bawah writer lock dan menolak token yang berubah.
+Retry setelah commit yang konfirmasinya hilang mengenali receipt/partisi aktif
+yang sama, sehingga tidak menambahkan transaksi dua kali.
+
 Gunakan `repair-preview` dahulu. Contoh di bawah memakai placeholder SYMBOL,
 segmen main, CSV native resmi dengan header
 `id,price,qty,quote_qty,time,is_buyer_maker`, dan unit timestamp eksplisit.

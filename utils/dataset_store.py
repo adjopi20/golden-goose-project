@@ -613,7 +613,7 @@ def local_parts(root, source):
     return [dict(zip(("month","path","sha256","first","last","rows"), row)) for row in rows]
 
 
-def part_batches(root, part, start=None, end=None):
+def part_batches(root, part, start=None, end=None, *, native_bounds=None):
     path = physical_path(Path(root) / part["path"])
     if not path.is_relative_to(physical_path(root)):
         raise ValueError("Invalid catalog data path")
@@ -624,7 +624,14 @@ def part_batches(root, part, start=None, end=None):
             stats = file.metadata.row_group(n).column(column).statistics
             if stats is None or not stats.has_min_max:
                 raise ValueError("Monthly part needs timestamp statistics")
-            if (start is None or stats.max >= start) and (end is None or stats.min < end):
+            matches_time=(start is None or stats.max >= start) and (end is None or stats.min < end)
+            matches_ids=False
+            if native_bounds is not None:
+                first=file.metadata.row_group(n).column(file.schema_arrow.get_field_index('first_trade_id')).statistics
+                last=file.metadata.row_group(n).column(file.schema_arrow.get_field_index('last_trade_id')).statistics
+                matches_ids=(first is None or last is None or not first.has_min_max or not last.has_min_max
+                             or first.min<=native_bounds[1] and last.max>=native_bounds[0])
+            if matches_time or matches_ids:
                 groups.append(n)
         yield from file.iter_batches(batch_size=BATCH_SIZE, row_groups=groups, use_threads=False)
 
@@ -845,24 +852,112 @@ def local_import_source(root, path, identity, segment, selection, *, replace_ran
             "inserted":sum(r["inserted"] for r in results),"months":results}
 
 
+def automatic_repair_bounds(root, parts, stage):
+    """Find source-backed omissions, then close one explicit envelope over whole events."""
+    from model_development.research_storage import digest
+    count,first_id,last_id,first_ms,last_ms=stage.execute(
+        'SELECT count(*),min(id),max(id),min(ts),max(ts) FROM native').fetchone()
+    if not count:raise ValueError('Native CSV has no trades')
+    if stage.execute('SELECT 1 FROM (SELECT ts,lag(ts) OVER (ORDER BY id) AS prior FROM native) WHERE ts<prior LIMIT 1').fetchone():
+        raise ValueError('Native CSVs disagree on global native-ID/time order')
+    stage.execute('CREATE INDEX native_time ON native(ts,id)')
+    stage.execute('CREATE TABLE coverage(a INTEGER PRIMARY KEY,b INTEGER,ts INTEGER,price TEXT,qty TEXT,maker INTEGER,kind TEXT)')
+    parents=[]; previous=None
+    left=datetime.fromtimestamp(first_ms/1000,timezone.utc).strftime('%Y-%m')
+    right=datetime.fromtimestamp(last_ms/1000,timezone.utc).strftime('%Y-%m')
+    for part in parts:
+        if not left<=part['month']<=right:continue
+        print(f'Detect native coverage: {part["month"]}',file=sys.stderr,flush=True)
+        if digest(root/part['path'])!=part['sha256']:raise ValueError('Catalog partition checksum mismatch')
+        parents.append(part)
+        with closing(part_batches(root,part,first_ms,last_ms+1,native_bounds=(first_id,last_id))) as batches:
+            for batch in batches:
+                selected=[]
+                for row in batch.to_pylist():
+                    a,b,t=row['first_trade_id'],row['last_trade_id'],row['timestamp']
+                    if a<0 or b<a or (previous and (a<=previous[1] or t<previous[2])):
+                        raise ValueError('Automatic repair requires ordered, non-overlapping source native-ID ranges')
+                    previous=(a,b,t)
+                    if a<=last_id and b>=first_id or first_ms<=t<=last_ms:
+                        selected.append((a,b,t,row['price'],row['qty'],int(row['is_buyer_maker']),row.get('source_type','aggTrades')))
+                stage.executemany('INSERT INTO coverage VALUES (?,?,?,?,?,?,?)',selected)
+    # Merge in native-ID order: an elapsed-time pause alone is not evidence of loss.
+    issues=[]; missing=0; seed_start=seed_end=None; examples=[]; arithmetic=Context(prec=4096)
+    conflicts=legacy_comparisons=0
+    def same_decimal(native,stored):
+        nonlocal legacy_comparisons
+        value=Decimal(stored)
+        if native==value:return True
+        # Old Parquet imports preserve binary64 expansions; accept only that float's
+        # exact shortest decimal representative, never a numeric tolerance.
+        legacy=float(value)
+        if native==Decimal(str(legacy)) and value==Decimal.from_float(legacy):
+            legacy_comparisons+=1
+            return True
+        return False
+    with closing(stage.execute('SELECT id,price,qty,ts,maker FROM native ORDER BY id')) as native, \
+         closing(stage.execute('SELECT * FROM coverage ORDER BY a')) as existing:
+        row=next(native,None)
+        def uncovered(value):
+            nonlocal missing,seed_start,seed_end
+            missing+=1; t=value[3]
+            seed_start=t if seed_start is None else min(seed_start,t)
+            seed_end=t+1 if seed_end is None else max(seed_end,t+1)
+            if len(examples)<10:examples.append(dict(native_trade_id=value[0],timestamp=t))
+        for a,b,t,p,q,m,kind in existing:
+            while row is not None and row[0]<a:
+                uncovered(row);row=next(native,None)
+            volume=Decimal(0); observed=0; mismatch=False
+            while row is not None and row[0]<=b:
+                observed+=1; volume=arithmetic.add(volume,Decimal(row[2]))
+                mismatch |= not same_decimal(Decimal(row[1]),p) or row[4]!=m or (kind=='trades' and row[3]!=t)
+                row=next(native,None)
+            if mismatch or (first_id<=a<=b<=last_id and (not observed or not same_decimal(volume,q))):
+                conflicts+=1
+                if conflicts<=10:issues.append(f'Native CSV conflicts with existing {kind} range {a}..{b}; automatic repair will not overwrite conflicts')
+        while row is not None:
+            uncovered(row);row=next(native,None)
+    detection=dict(mode='automatic',source_window_ms=[first_ms,last_ms+1],
+                   uncovered_native_rows=missing,uncovered_examples=examples,
+                   source_conflicts=conflicts,legacy_binary64_comparisons=legacy_comparisons,
+                   policy='One replacement envelope over source-backed omissions, closed over whole aggregates and same-ms events')
+    if conflicts:issues.append(f'Native CSV conflicts with {conflicts} existing source ranges')
+    if seed_start is None:return None,None,detection,issues,parents
+    start,end=seed_start,seed_end
+    # Time selection must include all IDs of every removed aggregate, and vice versa.
+    while True:
+        a,b=stage.execute('SELECT min(id),max(id) FROM native WHERE ts>=? AND ts<?',(start,end)).fetchone()
+        lo,hi,old_start,old_end=stage.execute(
+            'SELECT min(a),max(b),min(ts),max(ts) FROM coverage WHERE (ts>=? AND ts<?) OR (a<=? AND b>=?)',
+            (start,end,b,a)).fetchone()
+        if lo is None:break
+        native_start,native_end=stage.execute('SELECT min(ts),max(ts) FROM native WHERE id BETWEEN ? AND ?',(lo,hi)).fetchone()
+        if lo<first_id or hi>last_id:
+            issues.append('Native CSV does not cover the complete boundary aggregate; supply adjacent native CSVs')
+        new_start=min(start,old_start,native_start if native_start is not None else start)
+        new_end=max(end,old_end+1,native_end+1 if native_end is not None else end)
+        if (new_start,new_end)==(start,end):break
+        start,end=new_start,new_end
+    detection.update(seed_window_ms=[seed_start,seed_end],replacement_window_ms=[start,end],
+                     expanded_for_aggregate_boundaries=(start,end)!=(seed_start,seed_end))
+    return start,end,detection,issues,parents
+
+
 @contextmanager
-def native_repair_plan(root, paths, identity, segment, start, end, unit):
+def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto_bounds=False):
     """Read-only source/catalog preview. Scratch indexes never become catalog data."""
     import sqlite3
     from tempfile import TemporaryDirectory
     from model_development.research_storage import digest
-    if identity[:2] != ('binance','usd-m') or start>=end:
+    if auto_bounds and (start is not None or end is not None):
+        raise ValueError('--auto-bounds cannot be combined with --from/--to')
+    if identity[:2] != ('binance','usd-m') or (not auto_bounds and (start is None or end is None or start>=end)):
         raise ValueError('Native repair requires Binance USD-M and increasing UTC bounds')
     root=physical_path(root)
     with closing(sqlite3.connect((root/'catalog.sqlite').as_uri()+'?mode=ro',uri=True)) as db:
         records=db.execute('SELECT month,path,sha256,first_ms,last_ms,rows FROM partitions WHERE market=? ORDER BY month',
                            (market_key(identity,segment),)).fetchall()
     parts=[dict(zip(('month','path','sha256','first','last','rows'),r)) for r in records]
-    left=datetime.fromtimestamp(start/1000,timezone.utc).strftime('%Y-%m')
-    right=datetime.fromtimestamp((end-1)/1000,timezone.utc).strftime('%Y-%m')
-    affected=[p for p in parts if left<=p['month']<=right]
-    if not affected:
-        raise ValueError('No existing monthly partitions cover the repair period')
     provenance=[]; before=after=None; read=duplicates=0
     with TemporaryDirectory(prefix='gg-native-repair-') as folder, closing(sqlite3.connect(Path(folder)/'native.sqlite')) as stage:
         stage.execute('CREATE TABLE native(id INTEGER PRIMARY KEY,price TEXT,qty TEXT,ts INTEGER,maker INTEGER)')
@@ -886,9 +981,9 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit):
                     if previous and (ms<previous[0] or ident<previous[1]):
                         raise ValueError(f'Native CSV row {number}: native IDs/time are out of order')
                     previous=(ms,ident);read+=1
-                    if ms<start:
+                    if not auto_bounds and ms<start:
                         if before is None or (ms,ident)>before:before=(ms,ident)
-                    elif ms>=end:
+                    elif not auto_bounds and ms>=end:
                         if after is None or (ms,ident)<after:after=(ms,ident)
                     else:
                         item=(ident,format(price,'f'),format(qty,'f'),ms,int(MAKER[flag]))
@@ -901,10 +996,28 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit):
             checksum=digest(path)
             if file_identity(path)!=initial:raise ValueError('Native CSV changed during preview')
             provenance.append(dict(**initial,sha256=checksum,source_type='binance_usdm_trades',unit=unit))
+        detection=None; discovery_issues=[]; discovery_parents=[]
+        if auto_bounds:
+            start,end,detection,discovery_issues,discovery_parents=automatic_repair_bounds(root,parts,stage)
+            if start is None:
+                summary=dict(contract='native_repair_v1',market=list(identity),segment=segment,
+                             status='blocked' if discovery_issues else 'no_repair_needed',sources=provenance,parents=discovery_parents,
+                             detection=detection,rows=0,source_rows=read,issues=sorted(set(discovery_issues)),
+                             publishable=not discovery_issues,unverified_coverage='Only supplied native rows were compared; absent rows and coverage outside the CSV are not certified.')
+                summary['preview_sha256']=sha256(json.dumps(summary,sort_keys=True).encode()).hexdigest()
+                yield summary,stage,[]
+                return
+            before=stage.execute('SELECT ts,id FROM native WHERE ts<? ORDER BY ts DESC,id DESC LIMIT 1',(start,)).fetchone()
+            after=stage.execute('SELECT ts,id FROM native WHERE ts>=? ORDER BY ts,id LIMIT 1',(end,)).fetchone()
+            stage.execute('DELETE FROM native WHERE ts<? OR ts>=?',(start,end))
+        left=datetime.fromtimestamp(start/1000,timezone.utc).strftime('%Y-%m')
+        right=datetime.fromtimestamp((end-1)/1000,timezone.utc).strftime('%Y-%m')
+        affected=[p for p in parts if left<=p['month']<=right]
+        if not affected:raise ValueError('No existing monthly partitions cover the repair period')
         selected=stage.execute('SELECT count(*),min(id),max(id),min(ts),max(ts) FROM native').fetchone()
         count,first_id,last_id,first_ms,last_ms=selected
         if not count:raise ValueError('No native trades in the replacement interval')
-        issues=[]; gaps=[]; previous=None; volume=Decimal(0); arithmetic=Context(prec=4096)
+        issues=list(discovery_issues); gaps=[]; previous=None; volume=Decimal(0); arithmetic=Context(prec=4096)
         for ident,qty,stamp in stage.execute('SELECT id,qty,ts FROM native ORDER BY ts,id'):
             if previous is not None and ident!=previous+1:gaps.append((previous,ident))
             previous=ident;volume=arithmetic.add(volume,Decimal(qty))
@@ -914,13 +1027,13 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit):
         if after is None or after[1]!=last_id+1:
             issues.append('Native CSV does not prove the right UTC boundary: supply the following native trade')
         removed=overlap=conflicts=0;old_volume=Decimal(0);edge_before=edge_after=None
-        parents=[]
+        parents=list(discovery_parents)
         for part in parts:
             if part in affected:
                 print(f'Validate repair partition: {part["month"]}',file=sys.stderr,flush=True)
                 if digest(root/part['path'])!=part['sha256']:raise ValueError('Catalog partition checksum mismatch')
                 batches=part_batches(root,part)
-                parents.append(part)
+                if part not in parents:parents.append(part)
             elif part['last']<start and part==next((p for p in reversed(parts) if p['last']<start),None):
                 with pq.ParquetFile(root/part['path']) as file:
                     edge=file.read_row_group(file.num_row_groups-1)
@@ -956,26 +1069,41 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit):
         semantic=dict(operation,sources=[{k:p[k] for k in ('sha256','source_type','unit')} for p in provenance])
         repair_id=sha256(json.dumps(semantic,sort_keys=True).encode()).hexdigest()
         summary=dict(**operation,repair_id=repair_id,parents=parents,rows=count,source_rows=read,
+                     start_utc=datetime.fromtimestamp(start/1000,timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'),
+                     end_exclusive_utc=datetime.fromtimestamp(end/1000,timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'),
                      native_id_bounds=[first_id,last_id],observed_ms=[first_ms,last_ms],volume=str(volume),
                      removed_rows=removed,removed_volume=str(old_volume),overlap_native_ids=overlap,
-                     exact_native_duplicates=duplicates,conflicts=conflicts,issues=sorted(set(issues)),
+                     exact_native_duplicates=duplicates,conflicts=conflicts+(detection['source_conflicts'] if detection else 0),issues=sorted(set(issues)),
                      native_id_gaps=gaps,boundary_native_trades=dict(before=before,after=after),
                      publishable=not issues,unverified_coverage='Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.')
+        if detection is not None:summary['detection']=detection
         summary['preview_sha256']=sha256(json.dumps(summary,sort_keys=True).encode()).hexdigest()
         yield summary,stage,affected
 
 
-def native_repair(root, paths, identity, segment, start, end, unit, expected=None):
+def native_repair(root, paths, identity, segment, start, end, unit, expected=None, *, auto_bounds=False):
     """Mandatory preview, then explicit token-bound atomic repair publication."""
     from uuid import uuid4
     from heapq import merge
     from model_development.research_storage import exclusive_lock,digest
     root=physical_path(root)
     def execute():
-        with native_repair_plan(root,paths,identity,segment,start,end,unit) as (preview,stage,parts):
+        with native_repair_plan(root,paths,identity,segment,start,end,unit,auto_bounds=auto_bounds) as (preview,stage,parts):
             if expected is None:return preview
+            if not preview['publishable']:raise ValueError('Repair cannot publish: '+'; '.join(preview['issues']))
+            if preview.get('status')=='no_repair_needed':
+                if preview['preview_sha256']!=expected:
+                    with catalog(root) as db:
+                        active=dict(db.execute('SELECT month,path FROM partitions WHERE market=?',(market_key(identity,segment),)))
+                        for (saved,) in db.execute("SELECT summary FROM imports WHERE market=? AND status='COMMITTED' ORDER BY id DESC",(market_key(identity,segment),)):
+                            receipt=json.loads(saved)
+                            if (receipt.get('preview_sha256')==expected and receipt.get('sources')==preview['sources']
+                                and all(active.get(p['month'])==p['path'] for p in receipt.get('partitions',[]))):
+                                return dict(receipt,status='already_committed')
+                    raise ValueError('Repair preview changed; review a fresh preview before publication')
+                return preview
+            repair_start,repair_end=preview['start_ms'],preview['end_ms']
             with catalog(root) as db:
-                if not preview['publishable']:raise ValueError('Repair cannot publish: '+'; '.join(preview['issues']))
                 prior=db.execute("SELECT id,summary FROM imports WHERE fingerprint=? AND status='COMMITTED' ORDER BY id DESC LIMIT 1",(preview['repair_id'],)).fetchone()
                 if prior:
                     receipt=json.loads(prior[1])
@@ -993,7 +1121,7 @@ def native_repair(root, paths, identity, segment, start, end, unit, expected=Non
                             with closing(part_batches(root,part)) as batches:
                                 for batch in batches:
                                     for row in batch.to_pylist():
-                                        if not start<=row['timestamp']<end:
+                                        if not repair_start<=row['timestamp']<repair_end:
                                             yield dict(row,native_trade_id=row.get('native_trade_id'),source_type=row.get('source_type','aggTrades'))
                         month=part['month']
                         def native_rows():
@@ -1207,13 +1335,14 @@ def parser():
     local.add_argument("--skip",type=int,default=0)
     local.add_argument("--limit",type=int)
     for action in ('repair-preview','repair-publish'):
-        command=commands.add_parser(action,help='Preview/publish explicit Binance native-trade replacement')
+        command=commands.add_parser(action,help='Preview/publish Binance native-trade replacement with explicit or automatic bounds')
         command.add_argument('--input',type=Path,nargs='+',required=True)
         for name in ('venue','product','symbol','segment'):
             command.add_argument('--'+name,required=True)
         command.add_argument('--unit',choices=FACTORS,required=True)
-        command.add_argument('--from',dest='start',type=utc_ms,required=True)
-        command.add_argument('--to',dest='end',type=utc_ms,required=True)
+        command.add_argument('--auto-bounds',action='store_true',help='Find uncovered native trades and whole-aggregate replacement bounds from supplied CSVs')
+        command.add_argument('--from',dest='start',type=utc_ms)
+        command.add_argument('--to',dest='end',type=utc_ms)
         if action=='repair-publish':command.add_argument('--expected-preview',required=True)
     for action in ("inspect", "ingest", "bounds", "coverage", "snapshot"):
         command = commands.add_parser(action)
@@ -1247,7 +1376,7 @@ def parser():
 def run(args):
     if args.action in ('repair-preview','repair-publish'):
         return native_repair(local_root(),args.input,(args.venue,args.product,args.symbol),args.segment,
-                             args.start,args.end,args.unit,getattr(args,'expected_preview',None))
+                             args.start,args.end,args.unit,getattr(args,'expected_preview',None),auto_bounds=args.auto_bounds)
     if args.action == "local-list":
         root=local_root()
         assets=[a for a in local_assets(root) if args.symbol is None or a["symbol"]==args.symbol]
