@@ -354,3 +354,22 @@ def test_legacy_resume_rejection_preserves_original_request(tmp_path,monkeypatch
     with pytest.raises(ValueError,match="Legacy attempt"):
         research_run.worker("gui_legacy",resume=True)
     assert (directory/"job.json").read_bytes()==before
+
+
+def test_preparation_stages_do_not_commit_jobs(tmp_path):
+    store=storage.BatchStore(tmp_path,plan(1))
+    store.progress(stage='candles')
+    first=storage.read_progress(tmp_path)
+    assert first['completed']==0 and first['active'] is None
+    assert first['stage']['name']=='candles'
+    store.progress(stage='setups')
+    setup=storage.read_progress(tmp_path)['stage']
+    store.progress()
+    assert storage.read_progress(tmp_path)['stage']==setup
+    item=store.metadata['jobs'][0];item['status']='running'
+    store.progress(item,stage='replay')
+    assert storage.read_progress(tmp_path)['active']['number']==1
+    assert storage.read_progress(tmp_path)['completed']==0
+    complete(store,item);store.assemble();store.finish()
+    final=storage.read_progress(tmp_path)
+    assert final['completed']==1 and final['stage'] is None

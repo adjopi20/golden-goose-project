@@ -1215,7 +1215,12 @@ def show_run_status(strategy, mode):
     stage = labels[status]
     if status == "running":
         if job.get("preparing_data"):
-            stage = "Menyiapkan data"
+            stage = "Menyiapkan snapshot data"
+        elif (receipt or {}).get("stage"):
+            stage = {"candles": "Membangun atau membaca cache candle",
+                     "setups": "Membangun atau membaca cache setup",
+                     "replay": f"Replay job {active['number']} dari {total}" if active else "Replay",
+                     "finalizing": "Finalisasi hasil"}.get(receipt["stage"]["name"], stage)
         elif active:
             stage = f"Job {active['number']} dari {total} berjalan"
         elif completed >= total:
@@ -1238,6 +1243,10 @@ def show_run_status(strategy, mode):
         (datetime.fromisoformat(end) - clock_start).total_seconds() if end else None
     )
     times = [f"Waktu berjalan {format_elapsed(elapsed)}"] if elapsed is not None else []
+    preparation = (receipt or {}).get("stage")
+    if status == "running" and preparation and preparation["name"] in {"candles", "setups"}:
+        duration = max(0., (now-datetime.fromisoformat(preparation["started_at"])).total_seconds())
+        times.append(f"Tahap ini {format_elapsed(duration)}")
     if status == "running" and completed < total:
         if not recent:
             times.append("Estimasi sisa tersedia setelah satu job selesai tercatat.")

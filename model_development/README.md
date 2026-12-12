@@ -678,7 +678,16 @@ effort and logs secondary errors while preserving the original traceback.
 The GUI request `tmp/research_gui/<run_id>/job.json` owns process state
 (queued/running/failed); it is not evidence that a ledger is complete.
 `progress.json` is a small atomic display snapshot; the GUI polls it instead of
-loading the full plan. A process kill can require recomputing at most the last
+loading the full plan. Observe publishes candle-cache, setup-cache, replay and
+finalization stages before the first completed configuration; monthly snapshot
+preparation uses the existing worker status. Preparation elapsed time is shown,
+not a percentage or committed result. Old progress without stages remains readable.
+Typed readers validate source IDs in arrays, preserving exact nullable integers,
+proof-bound native skips and batch/group seams. Within an open immutable reader,
+LRU eviction does not discard successful validation; disk reload checks source
+identity. Source/cache hashes remain strict, so the first run after a reader
+change may rebuild candle/setup caches. Existing active workers are not restarted.
+A process kill can require recomputing at most the last
 uncommitted chunk. Orphan payloads and temporary job ledgers never count twice.
 
 `run.json` stays small while running. On success/failure it is published once

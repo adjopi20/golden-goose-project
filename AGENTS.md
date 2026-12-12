@@ -1,3 +1,17 @@
+## Research reader/progress invariant - 2026-12-12
+
+Typed event validation is vectorized without float coercion of nullable IDs.
+Preserve source domains, chronological/ordinal and cross-batch checks, strict
+aggregate/native seams and exact proof-bound sparse native pairs. RawPrints may
+reuse row-group validation only within the same open reader/source/proof lifetime;
+check pinned path/size/mtime before and after disk reloads, retain neighbor seam
+checks, and clear markers on close. Cached arrays remain that reader's pinned
+values; runners retain their final source identity check. No persistent trust cache.
+Observe stage/timing in progress.json is presentation only: snapshot, candles,
+setups, replay and finalization do not count as committed jobs. Keep existing
+checkpoint/source hash guards; changed reader code may require one cold cache build.
+Do not retrofit active workers or rewrite historical data/runs to apply optimization.
+
 ## Native trade research repair — 2026-12-11
 
 Use dataset_store repair-preview before token-bound repair-publish.

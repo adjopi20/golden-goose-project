@@ -138,5 +138,129 @@ class BatchTests(unittest.TestCase):
             pd.testing.assert_frame_equal(result.drop(columns='run_id'),pq.read_table(base/'second/trades.parquet').to_pandas().drop(columns='run_id'))
 
 
+class EventReaderTests(unittest.TestCase):
+    @staticmethod
+    def events(count=20):
+        # Above 2**53, adjacent integers must never pass through binary64.
+        offset = 2**53+20
+        rows = []
+        for i in range(count):
+            kind = 'aggTrades' if i < 5 or i >= 15 else 'trades'
+            original = offset+i
+            rows.append(dict(timestamp=1000+i//3, price=100.+i/10, qty=1.,
+                             agg_trade_id=i, event_id=i, source_type=kind,
+                             source_agg_trade_id=original if kind=='aggTrades' else None,
+                             native_trade_id=original if kind=='trades' else None,
+                             first_trade_id=original, last_trade_id=original))
+        return pa.Table.from_pylist(rows)
+
+    @staticmethod
+    def reference(batch, previous=None, *, native_gaps=None):
+        from utils.dataset_store import validate_source_event
+        for row in batch.to_pylist():
+            if row['agg_trade_id'] != row['event_id'] or row['event_id'] is None:
+                raise ValueError('alias')
+            if previous is not None and row['event_id'] != previous['event_id']+1:
+                raise ValueError('ordinal')
+            previous = validate_source_event(dict(row, agg_trade_id=row['source_agg_trade_id']),
+                                             previous, native_gaps=native_gaps)
+        return previous
+
+    def test_vectorized_matches_scalar_on_domains_gaps_and_boundaries(self):
+        from model_development.observation_cache import validate_event_projection as vector
+        table = self.events()
+        rows = table.to_pylist()
+        fixtures = [('valid', rows, None)]
+        for index, name, value in [(7,'agg_trade_id',999), (7,'event_id',None),
+              (7,'event_id',999), (7,'timestamp',0), (7,'first_trade_id',-1),
+              (7,'last_trade_id',0), (7,'native_trade_id',None),
+              (7,'source_agg_trade_id',2), (7,'source_type','unknown'),
+              (2,'source_agg_trade_id',None), (2,'native_trade_id',9),
+              (2,'source_agg_trade_id',33), (2,'first_trade_id',rows[1]['last_trade_id'])]:
+            bad = [dict(row) for row in rows]; bad[index][name] = value
+            fixtures.append((name+str(value),bad,None))
+        sparse = [dict(row) for row in rows]
+        for row in sparse[8:]:
+            for name in ('first_trade_id','last_trade_id','native_trade_id'):
+                if row[name] is not None: row[name] += 2
+        pair = (sparse[7]['last_trade_id'], sparse[8]['first_trade_id'])
+        fixtures.extend([('unproved',sparse,None),('proved',sparse,{pair:[(1000,2000)]}),
+                         ('wrong-scope',sparse,{pair:[(2000,3000)]})])
+        for name, values, permissions in fixtures:
+            batch = pa.Table.from_pylist(values,schema=table.schema).to_batches()[0]
+            for chunk in (len(values),1,5,8):
+                with self.subTest(case=name,chunk=chunk):
+                    outcomes = []
+                    for validator in (self.reference,vector):
+                        previous = None
+                        try:
+                            for part in pa.Table.from_batches([batch]).to_batches(max_chunksize=chunk):
+                                previous = validator(part,previous,native_gaps=permissions)
+                        except ValueError:
+                            outcomes.append('rejected')
+                        else:outcomes.append(previous)
+                    self.assertEqual(outcomes[0],outcomes[1])
+        empty=pa.RecordBatch.from_arrays([pa.array([],type=f.type) for f in table.schema],schema=table.schema)
+        previous=self.reference(table.to_batches()[0])
+        self.assertIs(vector(empty,previous),previous)
+        # All-aggregate chunks may encode the absent native column as Arrow null.
+        aggregate=pa.Table.from_pylist(rows[:5]).to_batches()[0]
+        self.assertEqual(vector(aggregate),self.reference(aggregate))
+        # Consecutive ordinals near the signed boundary cannot wrap around.
+        maximum = 2**63-1
+        for field in ('event_id','agg_trade_id'):
+            table=table.set_column(table.schema.get_field_index(field),field,pa.array(range(maximum-19,maximum+1)))
+        self.assertEqual(vector(table.to_batches()[0]),self.reference(table.to_batches()[0]))
+        wrapped=table.slice(0,2)
+        for name in ('event_id','agg_trade_id'):
+            wrapped=wrapped.set_column(wrapped.schema.get_field_index(name),name,pa.array([maximum,-2**63]))
+        with self.assertRaisesRegex(ValueError,'not consecutive'):vector(wrapped.to_batches()[0])
+
+    def test_row_group_validation_survives_eviction_but_not_source_mutation(self):
+        import os
+        from unittest.mock import patch
+        from model_development import observation_cache as cache
+        from utils.dataset_store import EVENT_KEY
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'events.parquet'
+            table=self.events().replace_schema_metadata({EVENT_KEY:b'{"contract":"research_events_v1","repairs":[]}'})
+            pq.write_table(table,path,row_group_size=2)
+            reader=RawPrints([path])
+            try:
+                with patch.object(cache,'validate_event_projection',wraps=cache.validate_event_projection) as validate:
+                    # Reverse first visits also verify seams with already read neighbors.
+                    for group in reversed(range(10)):reader.arrays(group)
+                    calls=validate.call_count
+                    self.assertNotIn(9,reader.cache)
+                    reader.arrays(9)
+                    self.assertEqual(validate.call_count,calls)
+                    self.assertEqual(reader.tick((4,0))['native_trade_id'],2**53+28)
+                    stat=path.stat();os.utime(path,ns=(stat.st_atime_ns,stat.st_mtime_ns+10000000))
+                    self.assertNotIn(7,reader.cache)
+                    with self.assertRaisesRegex(ValueError,'source changed'):reader.arrays(7)
+            finally:reader.close()
+            self.assertFalse(reader.validated)
+            with patch.object(cache,'validate_event_projection',wraps=cache.validate_event_projection) as validate:
+                fresh=RawPrints([path])
+                try:fresh.arrays(9)
+                finally:fresh.close()
+                self.assertEqual(validate.call_count,1)
+
+
+    def test_row_group_seam_rejects_conflict_in_either_visit_order(self):
+        from utils.dataset_store import EVENT_KEY
+        rows=self.events().to_pylist();rows[10]['timestamp']=0
+        table=pa.Table.from_pylist(rows).replace_schema_metadata({EVENT_KEY:b'{"contract":"research_events_v1","repairs":[]}'})
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'events.parquet';pq.write_table(table,path,row_group_size=10)
+            for order in ((0,1),(1,0)):
+                with self.subTest(order=order):
+                    reader=RawPrints([path])
+                    try:
+                        reader.arrays(order[0])
+                        with self.assertRaisesRegex(ValueError,'backwards'):reader.arrays(order[1])
+                    finally:reader.close()
+
+
 if __name__=='__main__':
     unittest.main()

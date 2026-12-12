@@ -95,10 +95,27 @@ validation. This identifies a component regression, not an end-to-end multiplier
 or proof that validation accounts for all setup time. Worker CPU sampling shows
 active computation, not writer-lock waiting; free RAM was ~3.1 GiB. An ETH importer
 also runs, but sampling does not establish it as the dominant cause.
-Minimum proposed fix: batch/vectorized identity checks with exact sparse-pair
-evidence, reuse validation tied to immutable source/proof identity, and stage
-progress/timing before the first checkpoint. Preserve current checks and cold/warm
-economic parity; no source/hash exemptions. No source or running job changed here.
+Approved implementation (2026-12-12): vectorize typed checks in observation_cache;
+keep nullable integers exact above 2**53, scalar checks at batch boundaries and
+only loop over exceptional native gap candidates with existing bound evidence.
+RawPrints keeps small first/last boundary records per validated group, tied to its
+open source/proof lifetime; still check adjacent visited groups in either order.
+Eviction drops arrays, not validation. Every disk reload checks path/size/mtime
+before and after reading; cached arrays retain pinned values. Existing runner
+final identity/hash guards remain, no persistent validation store or exemption.
+Arrow arrays replace four Python identity lists, preserving tick output values.
+
+Use existing BatchStore progress and GUI for candle/setup/replay/finalization
+stages and elapsed preparation; existing worker preparing_data covers snapshot.
+Progress never advances committed counts and old progress without stage is valid.
+No strategy callback, formula change, new runner/dependency or cache rebuild job.
+A changed builder hash can require one cold candle/prepared rebuild next run.
+
+Nine read-only 50k-row-group samples (groups 100/450/900, three trials) compare
+committed e1625d1 RawPrints against the optimized reader: median 0.5977562s versus
+0.0125382s (47.7x); validated reload 0.0072131s. All arrays and three sampled ticks
+per group match exactly. This bounded component result is not a full Observe
+benchmark. The original user worker completed 18/18 without being restarted.
 
 ## Checkpoint publication correction — 2026-12-06
 

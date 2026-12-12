@@ -393,13 +393,14 @@ def _run_batch(args):
             if sum(j['instrument']==instrument for j in completed_jobs)==len(configurations):
                 print(f'Resume: {instrument} already complete; carrying existing results without replay',flush=True)
                 continue
-            metadata['active_asset']=instrument;save()
+            metadata['active_asset']=instrument;store.progress(stage='candles')
             print(f'Asset {instrument}: prepare/reuse candle cache',flush=True)
             minutes,cache=candle_cache(paths,args.cache_dir/instrument,id_policy=getattr(args,'id_policy','error'))
             print(f"Candle cache {'reused' if cache['reused'] else 'built'}: {cache['path']}", flush=True)
             metadata['sources'][instrument]=cache
             reader=RawPrints(paths)
             for parameters in configurations:
+                store.progress(stage='setups')
                 model=observe.load_model(args.model,dict(base,**parameters))
                 window=model.prepare_observation_window(args.start,args.end,cache['source_start_ms'],cache['source_end_ms'])
                 start=int(pd.Timestamp(window['effective_start_utc']).timestamp()*1000)
@@ -440,7 +441,7 @@ def _run_batch(args):
                     folds=folds,fold_counts={str(f['fold']):dict(closed_train=0,purged_train=0,closed_test=0) for f in folds})
                 if hasattr(model, 'observation_diagnostics'):
                     job['diagnostics'] = model.observation_diagnostics
-                metadata['jobs'].append(job); store.progress(job)
+                metadata['jobs'].append(job); store.progress(job, stage='replay')
                 job_path=args.output/'checkpoints'/f'.pending-{len(metadata["jobs"]):08d}.parquet'
                 writer=pq.ParquetWriter(job_path,schema,compression='zstd')
                 def emit_job(row):
@@ -459,6 +460,7 @@ def _run_batch(args):
                     job["segments"] = []
                 for segment_start, segment_end in intervals:
                     if segmented:
+                        store.progress(job, stage='setups')
                         model = observe.load_model(args.model, dict(base, **parameters))
                         model.prepare_observation_window(args.start, args.end,
                                                          cache["source_start_ms"], cache["source_end_ms"])
@@ -468,6 +470,7 @@ def _run_batch(args):
                                        diagnostics=getattr(model, "observation_diagnostics", {}))
                         job["segments"].append(receipt)
                         save()
+                    store.progress(job, stage='replay')
                     lane=Lane(model,reader,identity,args,folds,emit_job)
                     last_progress=time.monotonic()
                     for opening,closing in schedule:
@@ -504,6 +507,7 @@ def _run_batch(args):
                 store.add(job,job_path)
                 print(f"Complete {instrument} {parameters}: {closed} closed trades",flush=True)
             reader.close()
+        store.progress(stage='finalizing')
         store.assemble(schema); store.finish()
     except BaseException as error:
         for resource in (writer, locals().get('reader')):

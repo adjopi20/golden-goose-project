@@ -34,17 +34,70 @@ LEGACY_V2_BUILDERS = {'df01ceda77bccf4a22d3cc3828c1bf3695a1decf9d36a3a55855fc6f1
 
 
 def validate_event_projection(batch, previous=None, *, native_gaps=None):
-    """The legacy replay ID alias is explicit; validate original source identities too."""
+    """Validate typed identities in arrays; inspect only evidenced skip candidates."""
     from utils.dataset_store import validate_source_event
-    required={'event_id','source_agg_trade_id','native_trade_id','source_type','first_trade_id','last_trade_id'}
-    if not required.issubset(batch.schema.names):raise ValueError('Research event contract missing identity columns')
-    for row in batch.to_pylist():
-        if row['agg_trade_id']!=row['event_id'] or row['event_id'] is None:
-            raise ValueError('Research event ordinal/compatibility alias mismatch')
-        if previous is not None and row['event_id']!=previous['event_id']+1:
+    required = {'agg_trade_id', 'timestamp', 'event_id', 'source_agg_trade_id',
+                'native_trade_id', 'source_type', 'first_trade_id', 'last_trade_id'}
+    if not required.issubset(batch.schema.names):
+        raise ValueError('Research event contract missing identity columns')
+    if not len(batch):
+        return previous
+    arrays, nulls = {}, {}
+    for name in required - {'source_type'}:
+        column = batch.column(batch.schema.get_field_index(name))
+        optional_null = name in ('source_agg_trade_id', 'native_trade_id') and pa.types.is_null(column.type)
+        if not (pa.types.is_integer(column.type) or optional_null):
+            raise ValueError('Research event timestamps/IDs must be integers')
+        nulls[name] = column.is_null().to_numpy(zero_copy_only=False)
+        # Never coerce nullable IDs through float64: exchange IDs can exceed 2**53.
+        if optional_null:
+            column = column.cast(pa.int64())
+        arrays[name] = column.fill_null(0).to_numpy(zero_copy_only=False)
+    if any(nulls[name].any() for name in ('timestamp', 'first_trade_id', 'last_trade_id')):
+        raise ValueError('Null research event timestamp/native-ID range')
+    ids, alias = arrays['event_id'], arrays['agg_trade_id']
+    if nulls['event_id'].any() or nulls['agg_trade_id'].any() or np.any(ids != alias):
+        raise ValueError('Research event ordinal/compatibility alias mismatch')
+    if np.any(ids[1:] <= ids[:-1]) or np.any(ids[1:] != ids[:-1]+1):
+        raise ValueError('Research event ordinals are not consecutive')
+    first, last, stamp = (arrays[n] for n in ('first_trade_id', 'last_trade_id', 'timestamp'))
+    if np.any(first < 0) or np.any(last < first):
+        raise ValueError('Invalid native-ID range in research events')
+    import pyarrow.compute as pc
+    kind = batch.column(batch.schema.get_field_index('source_type'))
+    if kind.null_count:
+        raise ValueError('Unknown research source type')
+    native = pc.equal(kind, 'trades').to_numpy(zero_copy_only=False)
+    aggregate = pc.equal(kind, 'aggTrades').to_numpy(zero_copy_only=False)
+    if not np.all(native | aggregate):
+        raise ValueError('Unknown research source type')
+    agg_id, native_id = arrays['source_agg_trade_id'], arrays['native_trade_id']
+    if np.any(native & (~nulls['source_agg_trade_id'] | nulls['native_trade_id'] |
+                        (native_id != first) | (native_id != last))):
+        raise ValueError('Native trade identity conflicts with aggregate domain')
+    if np.any(aggregate & (nulls['source_agg_trade_id'] | (agg_id < 0) | ~nulls['native_trade_id'])):
+        raise ValueError('Aggregate identity conflicts with native domain')
+    if np.any(stamp[1:] < stamp[:-1]):
+        raise ValueError('Research event time moved backwards')
+    adjacent_agg = aggregate[1:] & aggregate[:-1]
+    if np.any(adjacent_agg & ((agg_id[1:] <= agg_id[:-1]) | (agg_id[1:] != agg_id[:-1]+1))):
+        raise ValueError('Aggregate ID discontinuity outside native repair')
+    if np.any(adjacent_agg & (first[1:] <= last[:-1])):
+        raise ValueError('Overlapping underlying native-ID ranges in aggregates')
+    # Aggregate/native seams stay strict. Only exact native/native pairs with
+    # source-bound UTC evidence can bypass dense native coverage.
+    gaps = np.flatnonzero(~adjacent_agg & ((first[1:] <= last[:-1]) | (first[1:] != last[:-1]+1)))+1
+    for i in gaps:
+        scopes = (native_gaps or {}).get((int(last[i-1]), int(first[i])), [])
+        if not (native[i-1] and native[i] and any(a <= int(stamp[i-1]) <= int(stamp[i]) < b for a, b in scopes)):
+            raise ValueError('Native trade coverage incomplete at repair boundary or unproved ID skip')
+    if previous is not None:
+        head = batch.slice(0, 1).to_pylist()[0]
+        if head['event_id'] != previous['event_id']+1:
             raise ValueError('Research event ordinals are not consecutive')
-        previous=validate_source_event(dict(row,agg_trade_id=row['source_agg_trade_id']),previous,native_gaps=native_gaps)
-    return previous
+        validate_source_event(dict(head, agg_trade_id=head['source_agg_trade_id']), previous, native_gaps=native_gaps)
+    tail = batch.slice(len(batch)-1, 1).to_pylist()[0]
+    return dict(tail, agg_trade_id=tail['source_agg_trade_id'])
 
 
 def validate_batch(a, previous=None, *, policy='error', source='', row_offset=0):
@@ -240,7 +293,14 @@ def aggregate_candles(minutes, timeframe, start, end, *, allow_empty=False):
 class RawPrints:
     """Bounded row-group LRU; reuse compressed source instead of duplicating ticks."""
     def __init__(self, paths):
-        self.files = [pq.ParquetFile(path) for path in paths]
+        self.paths = [Path(path) for path in paths]
+        self.identities = source_identity(self.paths)
+        self.files = [pq.ParquetFile(path) for path in self.paths]
+        from utils.dataset_store import event_contract, native_gap_permissions
+        self.contracts = [event_contract(source.schema_arrow) for source in self.files]
+        self.permissions = [native_gap_permissions(c.get('repairs', [])) if c else None for c in self.contracts]
+        self.source_index = {id(source): i for i, source in enumerate(self.files)}
+        self.validated = {}
         self.groups = []
         self.cache = OrderedDict()
         self.source_ids = {}
@@ -256,20 +316,36 @@ class RawPrints:
     def close(self):
         self.cache.clear()
         self.source_ids.clear()
+        self.validated.clear()
         for source in self.files:
             source.close()
 
     def arrays(self, group):
         if group not in self.cache:
             source,index,_,_ = self.groups[group]
-            from utils.dataset_store import event_contract,native_gap_permissions
-            contract=event_contract(source.schema_arrow)
-            names=['timestamp','price','agg_trade_id']
-            if contract:names+=['source_agg_trade_id','native_trade_id','source_type','event_id','first_trade_id','last_trade_id']
-            table = source.read_row_group(index,columns=names)
+            file_index = self.source_index[id(source)]
+            # Cached arrays already belong to the pinned open reader. Before ANY
+            # disk reload (including an evicted validated group), reject mutation.
+            if source_identity([self.paths[file_index]])[0] != self.identities[file_index]:
+                raise ValueError('Raw source changed during observation reader lifetime')
+            contract = self.contracts[file_index]
+            names = ['timestamp', 'price', 'agg_trade_id']
             if contract:
-                validate_event_projection(table.to_batches()[0],native_gaps=native_gap_permissions(contract.get('repairs',[])))
-                self.source_ids[group]={name:table[name].to_pylist() for name in names[3:7]}
+                names += ['source_agg_trade_id', 'native_trade_id', 'source_type', 'event_id', 'first_trade_id', 'last_trade_id']
+            table = source.read_row_group(index, columns=names).combine_chunks()
+            if source_identity([self.paths[file_index]])[0] != self.identities[file_index]:
+                raise ValueError('Raw source changed during observation reader lifetime')
+            if contract:
+                if group not in self.validated:
+                    previous = self.validated.get(group-1, (None, None))[1]
+                    tail = validate_event_projection(table.to_batches()[0], previous, native_gaps=self.permissions[file_index])
+                    head = table.slice(0, 1).to_pylist()[0]
+                    if group+1 in self.validated:
+                        following = self.validated[group+1][0]
+                        validate_event_projection(pa.Table.from_pylist([following], schema=table.schema).to_batches()[0],
+                                                  tail, native_gaps=self.permissions[self.source_index[id(self.groups[group+1][0])]])
+                    self.validated[group] = (head, tail)
+                self.source_ids[group] = {name: table[name].chunk(0) for name in names[3:7]}
             self.cache[group] = tuple(table[n].combine_chunks().to_numpy() for n in names[:3])
             if len(self.cache)>8:
                 evicted,_=self.cache.popitem(last=False)
@@ -281,7 +357,7 @@ class RawPrints:
         ts,price,ids = self.arrays(ref[0])
         i=ref[1]
         return dict(timestamp_ms=int(ts[i]),price=float(price[i]),agg_trade_id=int(ids[i]),
-                    **{name:values[i] for name,values in self.source_ids.get(ref[0],{}).items()})
+                    **{name:values[i].as_py() for name,values in self.source_ids.get(ref[0],{}).items()})
 
     def first(self, timestamp):
         group = int(np.searchsorted(self.ends,timestamp,side='left'))

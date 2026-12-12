@@ -622,3 +622,24 @@ def test_atomic_json_waits_for_real_windows_reader(tmp_path):
         release.join()
     assert json.loads(target.read_text()) == {"new": True}
     assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize('stage,label',[(None,'Job 1 dari 18 berjalan'),
+    ('candles','cache candle'),('setups','cache setup'),('replay','Replay job 1'),('finalizing','Finalisasi')])
+def test_observe_progress_displays_preparation_without_completed_jobs(tmp_path,monkeypatch,stage,label):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui as gui
+    job=dict(id='synthetic',status='running',total=18,instrument='SYNTH',
+             created='2026-12-12T00:00:00+00:00',settings=dict(strategy='burst_breakout',mode='Observe'))
+    receipt=dict(schema_version=1,status='running',completed=0,total=18,buffered=0,recent=[],
+                 active=dict(number=1,started_at='2026-12-12T00:00:00+00:00',config={}))
+    if stage:receipt['stage']=dict(name=stage,started_at='2026-12-12T00:00:00+00:00')
+    monkeypatch.setattr(gui,'run_status',lambda:(job,True))
+    monkeypatch.setattr(gui,'read_progress',lambda _:receipt)
+    monkeypatch.setattr(gui,'job_output',lambda _:tmp_path)
+    monkeypatch.setattr(gui,'JOBS',tmp_path)
+    app=AppTest.from_string("from model_development.research_gui import show_run_status\nshow_run_status('burst_breakout','Observe')").run()
+    assert not app.exception
+    assert any(label in item.label for item in app.status)
+    assert '0 dari 18 job selesai' in app.get('progress')[0].proto.text
+    if stage in {'candles','setups'}:assert any('Tahap ini' in item.value for item in app.caption)

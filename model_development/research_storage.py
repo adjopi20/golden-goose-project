@@ -199,6 +199,7 @@ class BatchStore:
         self.completed = self.sequence = 0
         self.last_flush = monotonic()
         self.recent = []
+        self.stage = None
         self.metadata["storage_format"] = "research_checkpoints_v1"
         header = {k: v for k, v in metadata.items() if k not in ("jobs", "grid")}
         if resume:
@@ -227,7 +228,9 @@ class BatchStore:
             write_json_atomic(self.output/"run.json", {**header, "status": "running", "jobs": []}, allow_nan=False)
         self.progress()
 
-    def progress(self, current=None, *, status="running", error=None):
+    def progress(self, current=None, *, status="running", error=None, stage=None):
+        if stage is not None and (self.stage is None or self.stage["name"] != stage):
+            self.stage = dict(name=stage, started_at=datetime.now(timezone.utc).isoformat())
         active = None
         if current is not None and current.get("status") == "running":
             active = dict(number=self.completed+len(self.pending)+1,
@@ -236,6 +239,7 @@ class BatchStore:
         value = dict(schema_version=1, status=status, completed=self.completed,
                      buffered=len(self.pending), total=self.metadata.get("planned_jobs", len(self.metadata["jobs"])), active=active, recent=self.recent[-5:],
                      updated_at=datetime.now(timezone.utc).isoformat())
+        value["stage"] = self.stage if status == "running" else None
         if status != "running":
             value.update(finished_at=value["updated_at"], error=error)
         write_json_atomic(self.output/"progress.json", value, allow_nan=False)

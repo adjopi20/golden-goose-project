@@ -33,14 +33,19 @@ hash; readers use it offline. Publish recomputes under writer lock. Legacy/defau
 inputs and unlisted gaps/seams stay strict. No further data changes were performed.
 Extra REST verification was TLS-blocked; official archive verification succeeds.
 
-Observe performance audit (2026-12-12): gui_20261212_044042_428923_806b5e2e
-pins the repaired source, 61,791,000 rows. Cold snapshot ~21m, candle cache ~11m,
-then first prepared setup build ~55m (completed 13:07 WIB); worker remains active.
-Typed RawPrints validation is Python per-row and repeated after candle validation;
-three 50k-row-group samples measured ~0.60s versus ~0.0045s for legacy three-column
-reads (~133x component ratio, NOT end-to-end slowdown). Progress is silent during
-setup preparation. Optimization is proposed, not implemented; preserve validation
-semantics and source/proof pins. Existing worker/importer left running.
+Observe optimization (2026-12-12): vectorized exact typed-ID validation replaces
+per-row Python checks; open RawPrints readers retain validated group boundaries
+after LRU eviction. New disk reads check pinned file identity before/after reading;
+proof/ID/seam checks and existing source/cache hashes remain enforced. GUI shows
+snapshot, candle-cache, setup-cache and replay stages plus preparation elapsed time,
+without advancing committed counts. Source edits apply to new workers only.
+Read-only benchmark against committed e1625d1 reader: nine 50k-row samples across
+three existing BTC groups, median 0.59776s -> 0.01254s (47.7x component speedup);
+validated-group reload median 0.00721s. Arrays and sampled tick IDs match exactly.
+This is not an end-to-end speedup claim. Changed builder hash can cause a one-time
+candle/setup cache rebuild; no cache identity exemption was added.
+Original gui_20261212_044042_428923_806b5e2e completed 18/18 on its original worker;
+no strategy, dataset, snapshot or user run was changed by this optimization.
 
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di

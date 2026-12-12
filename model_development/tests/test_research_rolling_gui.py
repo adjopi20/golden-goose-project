@@ -408,6 +408,13 @@ def test_18_raw_observe_jobs_survive_locked_staging(environment,monkeypatch):
     cases,_,_=plan.rolling_profile_cases(choices)
     assert len(cases)==18
     monkeypatch.setattr(storage.BatchStore,'chunk_jobs',1)
+    stages=[]
+    progress=storage.BatchStore.progress
+    def record_stage(self,*args,**kwargs):
+        progress(self,*args,**kwargs)
+        snapshot=storage.read_progress(self.output)
+        if kwargs.get('stage'):stages.append(snapshot)
+    monkeypatch.setattr(storage.BatchStore,'progress',record_stage)
     unlink=Path.unlink
     def denied(path,*args,**kwargs):
         if path.name.startswith('.pending-'):
@@ -425,6 +432,14 @@ def test_18_raw_observe_jobs_survive_locked_staging(environment,monkeypatch):
         assert len({j['configuration_id'] for r,_ in records for j in r['jobs']})==18
         assert pq.read_metadata(output/'trades.parquet').num_rows==sum(r['rows'] for r,_ in records)
         assert read_batch(output/'run.json',verify=True)['status']=='complete'
+        names=[item['stage']['name'] for item in stages]
+        assert names[0]=='candles' and names[-1]=='finalizing'
+        assert names.index('setups')<names.index('replay')
+        first_setup=next(item for item in stages if item['stage']['name']=='setups')
+        assert first_setup['completed']==0 and first_setup['active'] is None
+        first_replay=next(item for item in stages if item['stage']['name']=='replay')
+        assert first_replay['completed']==0 and first_replay['active']['number']==1
+
 
 
 def test_observe_keeps_primary_error_when_failure_recording_fails(environment,monkeypatch,capsys,caplog):
