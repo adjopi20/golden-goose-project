@@ -23,6 +23,7 @@ from utils.closed_candle_context import CandleContext, timeframe_ms
 HOUR = timeframe_ms("1h")
 DAY = 24 * HOUR
 DISTANCE_ATR_BARS = 14
+DISTANCE_ATR_BANDS = {"0.5-1": (0.5, 1.0), "1-2": (1.0, 2.0)}
 LANE = "rolling_volume_profile"
 DAILY_ENTRY_LIMITS = {"1x": 1, "2x": 2, "4x": 4, "unlimited": None}
 
@@ -45,6 +46,12 @@ class Config:
     max_poc_distance: float | None = None
     max_fee_r: float | None = None
     max_fee_tp: float | None = None
+    tp_atr_band: str = "off"
+    sl_atr_band: str = "off"
+    minimum_stop_to_target: float = 1.0
+    min_extreme_stop_to_target: float | None = None
+    max_holding_hours: int | None = None
+    # Legacy CLI grids retain the original filters and their semantics.
     min_reward_risk: float | None = None
     atr_filter: str = "off"
     base_timeframe: str = field(default="1m", init=False)
@@ -53,6 +60,18 @@ class Config:
     observation_window: dict | None = None
 
     def __post_init__(self):
+        if self.tp_atr_band not in ("off", *DISTANCE_ATR_BANDS) or self.sl_atr_band not in ("off", "1-2"):
+            raise ValueError("Invalid TP/SL distance band for ATR(14) 1H")
+        if self.max_holding_hours is not None and (type(self.max_holding_hours) is not int
+                                                   or self.max_holding_hours not in (24, 48)):
+            raise ValueError("Maximum holding must be Off, 24 or 48 hours")
+        for ratio in (self.minimum_stop_to_target, self.min_extreme_stop_to_target):
+            if ratio is not None and (type(ratio) not in (int, float) or ratio not in (1., 1.2, 1.5)):
+                raise ValueError("Stop-to-target ratio must be 1, 1.2 or 1.5")
+        if self.minimum_stop_to_target is None:
+            raise ValueError("Minimum stop-to-target multiplier is required")
+        if self.min_extreme_stop_to_target is not None and self.stop_mode != "attempt_extreme":
+            raise ValueError("Structural stop ratio filter requires the attempt extreme stop")
         if self.max_fee_tp is not None and (type(self.max_fee_tp) not in (int, float)
                 or not 0 <= self.max_fee_tp <= 1):
             raise ValueError("Maximum fee/TP must be a fraction from zero to one, or None for Off")
@@ -66,10 +85,10 @@ class Config:
             raise ValueError("Maximum fee/R must be nonnegative and finite, or None for Off")
         if self.calculation_timeframe not in ("1h", "15m"):
             raise ValueError("Interval bar must be 1h or 15m")
-        if self.stop_mode == "attempt_extreme" and self.entry_mode != "extreme":
+        if self.stop_mode in ("attempt_extreme", "attempt_extreme_minimum") and self.entry_mode != "extreme":
             raise ValueError("Attempt extreme stop requires the extreme mechanism")
         if self.entry_mode == "extreme" and (self.stop_mode == "profile" or self.target_mode == "1r"):
-            raise ValueError("Extreme requires attempt_extreme or reward_risk and a profile target")
+            raise ValueError("Extreme requires an attempt extreme or ratio stop and a profile target")
         for count in (self.lookback_bars, self.profile_bins):
             if type(count) is not int or count < 1:
                 raise ValueError("Profile window and bin count must be positive integers")
@@ -81,8 +100,8 @@ class Config:
             raise ValueError("Daily trade limit must be 1x, 2x, 4x or unlimited")
         if self.target_mode not in ("poc", "opposite_va", "1r"):
             raise ValueError("Target mode must be poc, opposite_va or historical 1r")
-        if self.stop_mode not in ("profile", "reward_risk", "attempt_extreme"):
-            raise ValueError("Stop mode must be profile, attempt_extreme or reward_risk")
+        if self.stop_mode not in ("profile", "reward_risk", "attempt_extreme", "attempt_extreme_minimum"):
+            raise ValueError("Invalid stop mode")
         if type(self.reward_risk) not in (int, float) or not isfinite(self.reward_risk) or self.reward_risk <= 0:
             raise ValueError("Reward/risk must be positive and finite")
         if self.stop_mode == "reward_risk" and self.target_mode == "1r":
@@ -100,8 +119,14 @@ class Config:
                 or not 0 < self.value_area_fraction <= 1 or not 0 <= self.stop_buffer_fraction < 1):
             raise ValueError("Invalid value area or stop buffer fraction")
 
+    @property
+    def uses_hourly_atr_gate(self):
+        return self.tp_atr_band != "off" or self.sl_atr_band != "off"
+
     def warmup_start_ms(self, start_ms):
         profile_start = start_ms-self.lookback_bars*timeframe_ms(self.calculation_timeframe)
+        if self.uses_hourly_atr_gate:
+            profile_start = min(profile_start, start_ms//HOUR*HOUR-DAY)
         if self.atr_filter == "off":
             return profile_start
         # 15 daily candles seed ATR(14), then 14 more provide the reference and current ATR.
@@ -170,8 +195,10 @@ class RollingVolumeProfile:
     def prepare_observation_cached(self, minutes, *, start_ms, as_of_ms, prints, directory, identity):
         # These settings act only at fill. All non-None quotas prepare identical setup windows.
         settings = asdict(self.config)
-        for key in ("max_fee_r", "max_fee_tp", "min_reward_risk", "max_poc_distance"):
+        for key in ("max_fee_r", "max_fee_tp", "min_reward_risk", "max_poc_distance", "max_holding_hours",
+                    "minimum_stop_to_target", "min_extreme_stop_to_target", "tp_atr_band", "sl_atr_band"):
             del settings[key]
+        settings["uses_hourly_atr_gate"] = self.config.uses_hourly_atr_gate
         settings["daily_entry_profile"] = self.config.daily_entry_profile is not None
         dependencies = [__file__, _common.__file__, getfile(CandleContext),
                         getfile(build_basic_volume_profile), getfile(average_true_range)]
@@ -242,6 +269,11 @@ class RollingVolumeProfile:
         self.entry_geometry.clear()
         profile_start = start_ms - self.config.lookback_bars * timeframe_ms(timeframe)
         distance_bars = hours[hours.timestamp_ms >= profile_start]
+        if self.config.uses_hourly_atr_gate:
+            # Seed the same 1H series for every profile, independent of sweep warm-up.
+            distance_bars = aggregate_candles(minutes, "1h", start_ms//HOUR*HOUR-DAY,
+                                              as_of_ms//HOUR*HOUR, allow_empty=True)
+            distance_bars["end_ms"] = distance_bars.index.as_unit("ms").asi8 + HOUR
         self.distance_atr = {}
         for observed in self._observed_runs(distance_bars):
             atr = average_true_range(observed.high, observed.low, observed.close, window=DISTANCE_ATR_BARS)
@@ -712,6 +744,11 @@ class RollingVolumeProfile:
         target = price + sign * abs(price - signal["stop"]) if self.config.target_mode == "1r" else signal["target"]
         if not isfinite(target) or target <= 0:
             return None
+        reward = abs(target-price)
+        if self.config.stop_mode == "attempt_extreme_minimum":
+            stop = price - sign * max(abs(price-stop), self.config.minimum_stop_to_target * reward)
+            if not isfinite(stop) or stop <= 0:
+                return None
         if self.config.atr_filter != "off":
             day = timestamp_ms//DAY*DAY
             snapshot = self.atr_by_day.get(day)
@@ -776,14 +813,49 @@ class RollingVolumeProfile:
                     window["blocked_by_fee_tp"] = window.get("blocked_by_fee_tp", 0)+1
                 self._entry_status(signal, "fee_tp_blocked")
                 return None
+        floor = self.config.min_extreme_stop_to_target
+        if floor is not None:
+            ratio = abs(price-stop) / reward
+            reason = "too_close" if ratio < floor and not isclose(ratio, floor, rel_tol=1e-12) else None
+            if not self._entry_gate("extreme_stop_ratio", signal, window, timestamp_ms, ratio, reason):
+                return None
+        if self.config.uses_hourly_atr_gate:
+            atr = self.distance_atr.get(timestamp_ms//HOUR*HOUR)
+            for name, distance, band in (("tp_atr", reward, self.config.tp_atr_band),
+                                         ("sl_atr", abs(price-stop), self.config.sl_atr_band)):
+                if band == "off":
+                    continue
+                lower, upper = DISTANCE_ATR_BANDS[band]
+                ratio = distance / atr if atr is not None else None
+                reason = "not_ready" if ratio is None else (
+                    "outside_band" if not lower <= ratio < upper else None)
+                if not self._entry_gate(name, signal, window, timestamp_ms, ratio, reason):
+                    return None
         if window is not None:
             window["filled"] += 1
             self.open_trade_window = window
         position = dict(signal, entry_timestamp_ms=timestamp_ms, target=target, stop=stop)
+        if self.config.max_holding_hours is not None:
+            position["force_exit_timestamp_ms"] = timestamp_ms + self.config.max_holding_hours * HOUR
         self.positions[key] = position
         self._record_entry_geometry(position, price)
         self._entry_status(signal, "filled")
         return position
+
+    def _entry_gate(self, name, signal, window, timestamp_ms, ratio, rejection):
+        audit = self.observation_diagnostics.setdefault(f"{name}_filter", dict(evaluated=0, rejected=0,
+                                                                               rejected_entries=[]))
+        audit["evaluated"] += 1
+        if rejection is None:
+            return True
+        audit["rejected"] += 1
+        audit["rejected_entries"].append(dict(setup_id=signal["setup_id"], timestamp_ms=timestamp_ms,
+                                              ratio=ratio, reason=rejection))
+        status = f"blocked_by_{name}"
+        if window is not None:
+            window[status] = window.get(status, 0) + 1
+        self._entry_status(signal, status)
+        return False
 
     def _estimated_fee_at_target(self, entry, target):
         entry_bps, exit_bps = self.execution_fees
@@ -793,11 +865,11 @@ class RollingVolumeProfile:
         target, stop = position["target"], position["stop"]
         reward, risk = abs(target-price), abs(price-stop)
         timestamp = position["entry_timestamp_ms"]
-        interval = timeframe_ms(self.config.calculation_timeframe)
+        interval = HOUR if self.config.uses_hourly_atr_gate else timeframe_ms(self.config.calculation_timeframe)
         available_at = timestamp // interval * interval
         atr = self.distance_atr.get(available_at)
         estimated_fee = self._estimated_fee_at_target(price, target) if self.execution_fees is not None else None
-        self.entry_geometry[position["setup_id"]] = dict(
+        geometry = dict(
             setup_id=position["setup_id"], direction=position["direction"], entry_timestamp_ms=timestamp,
             entry_price=price, target=target, stop=stop, status="open",
             tp_distance_pct=100*reward/price, sl_distance_pct=100*risk/price,
@@ -808,6 +880,9 @@ class RollingVolumeProfile:
             estimated_fee_at_tp_r=estimated_fee/risk if estimated_fee is not None else None,
             estimated_fee_tp=estimated_fee/reward if estimated_fee is not None and reward else None,
             target_reward_to_estimated_fee=reward/estimated_fee if estimated_fee else None)
+        if "force_exit_timestamp_ms" in position:
+            geometry["force_exit_timestamp_ms"] = position["force_exit_timestamp_ms"]
+        self.entry_geometry[position["setup_id"]] = geometry
 
     def record_observation_exit(self, row):
         entry = self.entry_geometry[row["setup_id"]]
@@ -819,6 +894,11 @@ class RollingVolumeProfile:
         # Fixed descriptive bands keep cohorts comparable between configurations.
         bounds = (.5, 1., 2.)
         entries = list(self.entry_geometry.values())
+        self.observation_diagnostics["exit_counts"] = dict(
+            tp=sum(e.get("exit_reason") == "fixed_target_next_print" for e in entries),
+            sl=sum(e.get("exit_reason") == "initial_stop_next_print" for e in entries),
+            time=sum(e.get("exit_reason") == "time_exit_next_print" for e in entries),
+            open=sum(e["status"] == "open" for e in entries))
         groups = {}
         for entry in entries:
             band = tuple(None if entry[field] is None else sum(entry[field] >= b for b in bounds)
@@ -837,7 +917,8 @@ class RollingVolumeProfile:
                 mean_fee_r=sum(r["fee_R"] for r in closed)/count if count else None,
                 median_holding_hours=median(r["holding_hours"] for r in closed) if count else None))
         self.observation_diagnostics["entry_geometry"] = dict(
-            atr_method="Wilder", atr_bars=DISTANCE_ATR_BARS, atr_timeframe=self.config.calculation_timeframe,
+            atr_method="Wilder", atr_bars=DISTANCE_ATR_BARS,
+            atr_timeframe="1h" if self.config.uses_hourly_atr_gate else self.config.calculation_timeframe,
             atr_band_upper_bounds=list(bounds), entries=entries, atr_groups=summary)
 
     def _stop_from_poc(self, price, poc, sign):

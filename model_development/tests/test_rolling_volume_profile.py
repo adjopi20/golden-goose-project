@@ -18,8 +18,105 @@ DAY = 24*HOUR
 
 def extreme_model(**settings):
     from model_development.phase_1.observe import load_model
-    return load_model(MODEL / "strategy.py", dict(entry_mode="extreme", lookback_bars=24,
-        stop_mode="attempt_extreme", target_mode="opposite_va", **settings))
+    defaults = dict(entry_mode="extreme", lookback_bars=24, stop_mode="attempt_extreme", target_mode="opposite_va")
+    return load_model(MODEL / "strategy.py", defaults | settings)
+
+
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_extreme_stop_geometry_and_hourly_atr_at_fill(direction):
+    sign = 1 if direction == "long" else -1
+    for mode, config, structural, atr, accepted, expected in [
+        ("attempt_extreme_minimum", {}, 1., 2., True, 2.4),
+        ("attempt_extreme_minimum", {}, 3., 2., True, 3.),
+        ("attempt_extreme_minimum", {}, 1., 1., False, None),
+        ("attempt_extreme_minimum", {}, 1., None, False, None),
+        ("attempt_extreme_minimum", {}, -1., 2., False, None),
+        ("attempt_extreme", {"min_extreme_stop_to_target": 1.2}, 2.39, 2., False, None),
+        ("attempt_extreme", {"min_extreme_stop_to_target": 1.2}, 2.4, 2., True, 2.4),
+        ("reward_risk", {"reward_risk": 5/6}, 3., 2., True, 2.4),
+        ("attempt_extreme", {}, 1.5, 2., False, None),
+    ]:
+        model = extreme_model(stop_mode=mode, calculation_timeframe="15m", minimum_stop_to_target=1.2,
+                              tp_atr_band="1-2", sl_atr_band="1-2", max_holding_hours=24,
+                              daily_entry_profile="4x", **config)
+        start = 2 * DAY
+        assert model.config.warmup_start_ms(start) == start - DAY
+        fill = start + HOUR // 4 + 5
+        model.distance_atr = {start + HOUR: 100.}
+        if atr is not None:
+            model.distance_atr[start] = atr
+        lane, = model.submodels
+        model.daily_windows[start] = dict(filled=0, loss_streak_halt=False)
+        model.pending[lane] = dict(setup_id="distance", direction=direction, stop=100.-sign*structural,
+                                   target=100.+sign*2., daily_start_ms=start)
+        position = model.accept_fill(lane, price=100., timestamp_ms=fill)
+        assert model.daily_windows[start]["filled"] == int(accepted)
+        if accepted:
+            assert position["stop"] == pytest.approx(100.-sign*expected)
+            assert position["force_exit_timestamp_ms"] == fill + DAY
+            assert model.entry_geometry["distance"]["atr_available_at_ms"] == start
+        else:
+            assert position is None and not model.positions
+
+
+def test_observe_hourly_atr_filters_and_holding_from_fill(tmp_path, monkeypatch):
+    from indicator import volume_profile
+
+    start = pd.Timestamp("2025-01-20T00:00:00Z")
+    boundary = int(start.timestamp()*1000)
+    bar = HOUR//4
+    entry = boundary + bar
+    end = boundary + 2*DAY + HOUR
+    rows = []
+    for offset in range(-96, 4*49):
+        timestamp = boundary + offset*bar
+        prices = [95., 105., 100.] if offset < 0 else [100.]
+        if offset == 0:
+            prices = [90., 94., 102., 104.]
+        if timestamp == entry + 2*DAY:
+            prices = [112., 111.5]
+        rows.extend((timestamp+i, price, 1.) for i, price in enumerate(prices))
+    rows.append((end, 100., 1.))
+    raw = pd.DataFrame(rows, columns=["timestamp", "price", "qty"])
+    raw["agg_trade_id"] = range(1, len(raw)+1)
+    source = tmp_path / "TESTUSDT-aggTrades-holding.parquet"
+    raw.to_parquet(source, index=False, row_group_size=23)
+    monkeypatch.setattr(volume_profile, "build_basic_volume_profile", lambda *a, **kw:
+        dict(val=95., vah=115., poc_price=112., session_low=93., session_high=115.))
+    grid = tmp_path / "grid.json"
+    base = dict(entry_mode="extreme", target_mode="poc", calculation_timeframe="15m", lookback_bars=64,
+                stop_mode="attempt_extreme_minimum", minimum_stop_to_target=1.2, max_fee_tp=.25)
+    grid.write_text(json.dumps([dict(base, tp_atr_band="1-2", max_holding_hours=h) for h in (24, 48, None)]
+                               + [dict(base, tp_atr_band="0.5-1", max_holding_hours=24)]))
+    output = tmp_path / "result"
+    main(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source), "--grid-file", str(grid),
+          "--cache-dir", str(tmp_path/"cache"), "--start", start.isoformat(),
+          "--end", (start + pd.Timedelta(hours=49)).isoformat(), "--risk", "1", "--venue", "synthetic",
+          "--iteration", "ITER-014", "--inspection-status", "development", "--output", str(output)])
+    receipt = read_batch(output/"run.json", verify=True)
+    trades = pd.read_parquet(output/"trades.parquet")
+    for index, job in enumerate(receipt["jobs"]):
+        diag = job["diagnostics"]
+        assert diag["entry_geometry"]["atr_timeframe"] == "1h"
+        assert diag["prepared_setup_cache"]["reused"] == (index > 0)
+        rows = trades[(trades.record_type == "closed_trade") & (trades.configuration_id == job["configuration_id"])]
+        if index == 3:
+            assert rows.empty and diag["tp_atr_filter"]["rejected"] == 1
+            continue
+        row, = rows.to_dict("records")
+        assert row["entry_timestamp_ms"] == entry
+        assert row["stop"] == pytest.approx(85.6)
+        snapshot, = diag["entry_geometry"]["entries"]
+        assert snapshot["atr_available_at_ms"] == boundary
+        assert 1 <= snapshot["tp_distance_atr"] < 2
+        hours = job["configuration"]["max_holding_hours"]
+        if hours is not None:
+            assert row["exit_timestamp_ms"] == entry + hours*HOUR
+            assert row["exit_reason"] == "time_exit_next_print"
+            assert diag["exit_counts"] == dict(tp=0, sl=0, time=1, open=0)
+        else:
+            assert row["exit_timestamp_ms"] == entry + 2*DAY + 1
+            assert row["exit_reason"] == "fixed_target_next_print"
 
 def test_empty_15m_candle_preserves_clock_and_existing_position(tmp_path, monkeypatch):
     from indicator import volume_profile

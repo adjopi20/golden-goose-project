@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-013",
+                first="2025-01-20", last="2025-01-20", iteration="ITER-014",
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -62,13 +62,10 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert not app.exception
     labels = [item.label for item in app.button_group]
     for hidden in ["Profil volume terbaru (bar)", "Batas konfirmasi (jam)",
-                   "Maksimum jarak POC ke entry"]:
+                   "Maksimum jarak POC ke entry", "Filter ATR harian", "Batas Risk/Reward aktual"]:
         assert hidden not in labels
-    assert "Filter ATR harian" in labels
-    assert input_by_label(app.button_group,"Filter ATR harian").value == ["off"]
     assert "Maksimum fee/R" in labels
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [None]
-    assert input_by_label(app.button_group,"Batas Risk/Reward aktual").value == [None]
     assert labels[:2] == ["Mekanisme Harga", "Jendela rolling"]
     assert "Interval bar" not in labels
     window_widget = input_by_label(app.button_group, "Jendela rolling")
@@ -102,18 +99,6 @@ def test_extreme_controls_and_independent_sweep(environment):
     input_by_label(app.button_group,"Maksimum fee/R").set_value([.05,.10,.20]).run()
     assert not app.exception
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [.05,.10,.20]
-    choices["atr_filter"] = ["off", "p15_p85"]
-    cases, blocked, _ = plan.rolling_profile_cases(choices)
-    assert not blocked and len(cases) == 64
-    assert run.pilot_window(settings(environment[1]), cases, info)[0] == start-29*86400000
-    input_by_label(app.button_group,"Filter ATR harian").set_value(["off", "p15_p85"]).run()
-    assert not app.exception
-    choices["min_reward_risk"] = [None, 1., 1/1.2, 1/1.5, 1.5]
-    cases, blocked, _ = plan.rolling_profile_cases(choices)
-    assert not blocked and len(cases) == 320
-    input_by_label(app.button_group,"Batas Risk/Reward aktual").set_value(choices["min_reward_risk"]).run()
-    assert not app.exception
-    assert input_by_label(app.button_group,"Batas Risk/Reward aktual").value == choices["min_reward_risk"]
     from model_development.research_gui import variation_value, variation_groups
     assert variation_value("min_reward_risk", 1/1.2) == "Maks Risk:Reward 1.2:1"
     assert variation_value("min_reward_risk", 1/1.5) == "Maks Risk:Reward 1.5:1"
@@ -123,20 +108,84 @@ def test_extreme_controls_and_independent_sweep(environment):
         "Filter entry": ["config:min_reward_risk"]}
     fee_tp = input_by_label(app.button_group, "Maksimum fee/TP")
     assert fee_tp.value == [None]
-    choices["max_fee_tp"] = [None, .10, .15]
+    choices["max_fee_tp"] = [None, .05, .10, .15, .20, .25]
     fee_tp.set_value(choices["max_fee_tp"]).run()
     assert not app.exception
     assert input_by_label(app.button_group, "Maksimum fee/TP").value == choices["max_fee_tp"]
     cases, blocked, _ = plan.rolling_profile_cases(choices)
-    assert not blocked and len(cases) == 960
+    assert not blocked and len(cases) == 192
     assert variation_value("max_fee_tp", .10) == "10%"
+
+
+def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environment):
+    _, dataset, _ = environment
+    app = open_app(environment)
+    input_by_label(app.button_group, "Mekanisme Harga").set_value(["extreme"]).run()
+    input_by_label(app.button_group, "Jendela rolling").set_value(["24x1h", "64x15m"])
+    input_by_label(app.button_group, "Batas trade harian").set_value(["4x"])
+    input_by_label(app.button_group, "Take profit").set_value(["poc"])
+    input_by_label(app.button_group, "Stop loss").set_value([
+        "attempt_extreme", "attempt_extreme_minimum", "reward_risk"]).run()
+    selection = {"Jarak TP / ATR 1H": ["off", "0.5-1", "1-2"], "Jarak SL / ATR 1H": ["off", "1-2"],
+                 "Jarak minimum SL terhadap TP": [1., 1.2], "Syarat jarak SL ekstrem terhadap TP": [None, 1.2, 1.5],
+                 "Reward:Risk": [2/3], "Maksimum holding": [None, 24, 48], "Maksimum fee/R": [None, .05],
+                 "Maksimum fee/TP": [None, .15, .25]}
+    for label, values in selection.items():
+        input_by_label(app.button_group, label).set_value(values)
+    input_by_label(app.selectbox, "Dataset dari storage").select(dataset.name).run()
+    for widget in app.date_input:
+        widget.set_value(date(2025, 1, 20))
+    input_by_label(app.number_input, "Risiko tetap per trade (quote)").set_value(1.)
+    input_by_label(app.toggle, "Pratinjau kombinasi").set_value(True).run()
+    assert not app.exception
+    # First confirm the planner can express each prior candidate with the GUI options.
+    choices = defaults()
+    choices.update({f["id"]: input_by_label(app.button_group, f["gui_title"]).value
+                    for f in plan.ROLLING_CATALOGUE["fields"]
+                    if any(w.label == f["gui_title"] for w in app.button_group)})
+    cases, blocked, _ = plan.rolling_profile_cases(choices)
+    assert not blocked and len(cases) == 1296
+    def has(**overrides):
+        expected = dict(lookback_bars=24, entry_mode="extreme", target_mode="poc", daily_entry_profile="4x",
+                        stop_mode="attempt_extreme", max_fee_r=None, max_fee_tp=None,
+                        tp_atr_band="off", sl_atr_band="off", max_holding_hours=None)
+        expected.update(overrides)
+        return any(all(case.get(k) == v for k, v in expected.items()) for case in cases)
+    assert has(tp_atr_band="0.5-1") and has(tp_atr_band="0.5-1", sl_atr_band="1-2")
+    assert has(stop_mode="reward_risk", reward_risk=2/3, max_fee_r=.05)
+    assert has(lookback_bars=64, stop_mode="attempt_extreme_minimum", minimum_stop_to_target=1.2,
+               tp_atr_band="1-2", max_fee_tp=.25)
+    assert has(lookback_bars=64, min_extreme_stop_to_target=1.2, max_fee_tp=.15)
+    # Dispatch a small real sweep on the synthetic data.
+    for label, value in {"Jendela rolling": ["64x15m"], "Stop loss": ["attempt_extreme_minimum"],
+                         "Jarak TP / ATR 1H": ["1-2"], "Jarak SL / ATR 1H": ["off"],
+                         "Jarak minimum SL terhadap TP": [1.2], "Maksimum holding": [24, 48],
+                         "Maksimum fee/R": [None], "Maksimum fee/TP": [.25]}.items():
+        input_by_label(app.button_group, label).set_value(value)
+    app.run()
+    assert any("2 siap" in e.value for e in app.subheader)
+    button = input_by_label(app.button, "Run")
+    assert not button.proto.disabled, [e.value for e in app.info]
+    button.click().run()
+    request = next(run.JOBS.glob("*/job.json"))
+    grid = json.loads(request.with_name("grid.json").read_text())
+    assert [c["max_holding_hours"] for c in grid] == [24, 48]
+    assert all(c["tp_atr_band"] == "1-2" and c["minimum_stop_to_target"] == 1.2
+               and c["min_extreme_stop_to_target"] is None and c["max_fee_tp"] == .25 for c in grid)
+    run.worker(request.parent.name)
+    saved = run.read_json(request)
+    receipt = read_batch(run.job_output(saved)/"run.json", verify=True)
+    assert receipt["status"] == "complete"
+    assert receipt["iteration_id"] == "ITER-014"
+    assert [j["configuration"]["max_holding_hours"] for j in receipt["jobs"]] == [24, 48]
+    assert receipt["jobs"][1]["diagnostics"]["prepared_setup_cache"]["reused"]
 
 
 def test_catalogue_alternatives_and_longest_warmup(environment):
     _, dataset, _ = environment
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
     # Fill-only filters are covered by the independent sweep above.
-    choices.update(min_reward_risk=[None], max_fee_tp=[None])
+    choices.update(tp_atr_band=["off"], sl_atr_band=["off"], max_holding_hours=[None], max_fee_tp=[None])
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert cases and blocked > 0
     assert all(c["entry_mode"] != "extreme" or c["stop_mode"] != "profile" for c in cases)
@@ -167,7 +216,7 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
     app=open_app(environment)
     assert not app.text_input  # Research metadata is resolved behind the scenes.
     for field in plan.ROLLING_CATALOGUE["fields"]:
-        if field["id"] == "reward_risk":
+        if field["id"] in {"reward_risk", "minimum_stop_to_target", "min_extreme_stop_to_target"}:
             continue
         assert input_by_label(app.button_group,field["gui_title"]).value == [field["default"]]
     assert [tab.label for tab in app.tabs[:6]] == ["Setup", "Order Flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]

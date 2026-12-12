@@ -369,9 +369,18 @@ def rolling_profile_cases(choices, *, observe=True):
     cases = {}
     blocked = {}
     keys = [field["runner_key"] for field in fields]
-    for mode in choices["entry_mode"]:
+    for mode, stop_mode in product(choices["entry_mode"], choices["stop_mode"]):
         selected = {field["id"]: choices[field["id"]] for field in fields}
         selected["entry_mode"] = [mode]
+        selected["stop_mode"] = [stop_mode]
+        if stop_mode != "profile":
+            selected["stop_buffer_fraction"] = [0.0]
+        if stop_mode != "reward_risk":
+            selected["reward_risk"] = [1.0]
+        if stop_mode != "attempt_extreme_minimum":
+            selected["minimum_stop_to_target"] = [1.0]
+        if stop_mode != "attempt_extreme":
+            selected["min_extreme_stop_to_target"] = [None]
         if mode == "extreme":
             selected.update(recent_bars=[1], confirmation_hours=[1], max_poc_distance=[0.0], horizon_hours=[24])
         elif mode == "touch":
@@ -379,12 +388,6 @@ def rolling_profile_cases(choices, *, observe=True):
         for values in product(*(selected[field["id"]] for field in fields)):
             case = dict(zip(keys, values))
             case.update(window_values[case.pop("rolling_window")])
-            if case["stop_mode"] == "profile":
-                case["reward_risk"] = 1.0
-            else:
-                case["stop_buffer_fraction"] = 0.0
-                if case["stop_mode"] == "attempt_extreme":
-                    case["reward_risk"] = 1.0
             key = tuple(case.values())
             if key in cases or key in blocked:
                 continue

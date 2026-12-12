@@ -208,6 +208,8 @@ def validate_launch(settings, cases, info):
             atr_note = ""
             if any(case.get("atr_filter", "off") != "off" for case in cases):
                 atr_note = " Filter ATR aktif memerlukan 29 candle harian lengkap sebelum awal hari observasi."
+            if any(case.get(key, "off") != "off" for case in cases for key in ("tp_atr_band", "sl_atr_band")):
+                atr_note += " Filter jarak TP/SL terhadap ATR 1H memerlukan 24 jam warm-up sebelum jam mulai."
             raise ValueError(f"Dataset harus mencakup warm-up {longest['lookback_bars']} bar {longest.get('calculation_timeframe', '1h').upper()} sebelum mulai "
                              "dan seluruh periode UTC sampai akhir eksklusif."+atr_note)
         model = load_model(ROLLING_MODEL, longest)

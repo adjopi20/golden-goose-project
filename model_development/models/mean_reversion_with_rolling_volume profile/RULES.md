@@ -161,6 +161,14 @@ Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.js
 
 ## Riwayat iterasi
 
+### ITER-014 — 2026-12-12
+
+- Parent ITER-013. Katalog sweep Observe baru memensiunkan ATR harian P15–P85 dan batas Risk/Reward aktual. Grid lama yang memakai `atr_filter` atau `min_reward_risk` tetap menjalankan aturan historisnya. Fee/TP tersedia dengan Off, 5%, 10%, 15%, 20%, dan 25%.
+- Filter jarak TP/ATR menawarkan Off, `[0,5, 1)` atau `[1, 2)`. Padanan SL/ATR menawarkan Off atau `[1, 2)` dan memakai stop akhir. Keduanya memakai Wilder ATR(14) dari candle 1H terakhir yang selesai pada calon fill, dengan seed dari 24 jam sebelum jam mulai observasi. Seed ulang setelah candle 1H kosong. Kandidat tanpa ATR yang siap ditolak ketika filter aktif. Penolakan tidak memakai kuota entry.
+- SL tepat tetap memakai `reward_risk`, dengan `5/6` untuk jarak SL `1,2 ×` jarak TP. Extreme juga dapat memilih `attempt_extreme_minimum`, yang mempertahankan stop struktural kecuali perlu diperlebar sampai `minimum_stop_to_target ×` jarak TP. Pada `attempt_extreme`, `min_extreme_stop_to_target` adalah syarat masuk opsional yang mempertahankan stop asli. Kedua pilihan baru menawarkan `1`, `1,2`, dan `1,5` kali jarak TP.
+- `max_holding_hours` Off/24/48 menetapkan batas dari waktu fill. Pemicu TP/SL yang sudah tercatat sebelum deadline tetap dieksekusi pada print berikutnya. Tanpa pemicu sebelumnya, tutup pada print pertama saat atau setelah deadline dengan fee dan alasan `time_exit_next_print`. Posisi tanpa print exit dalam periode tetap terbuka. Horizon diagnosis episode tetap terpisah.
+- Hipotesis: target dalam rentang ATR yang terjangkau dan stop yang cukup terhadap target memperbaiki payoff setelah biaya. Kandidat 33, 46/57 dan 13 trade berasal dari penyaringan entry tersimpan. Replay pasar ITER-014 belum dijalankan.
+
 ### ITER-013 — 2026-12-10
 
 - Parent ITER-012. Pemilik meminta satu candle kosong tidak membatalkan Observe dan jendela 64 × 15m tetap 16 jam.

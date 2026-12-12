@@ -145,10 +145,12 @@ SHARED_GROUPS = {
                    "order_flow_signal", "entry_timing", "poc_before_entry"),
     "Filter entry": ("slope_filter", "price_position_filter", "ema_slope_filter",
                      "max_risk_distance_percentile", "max_fee_r", "max_fee_tp", "min_reward_risk", "min_path_efficiency",
+                     "tp_atr_band", "sl_atr_band",
                      "entry_filter", "additional_path_filter", "entry_filter_preset", "min_target_distance_pct",
                      "filter_location_enabled", "filter_operator", "daily_er_max"),
     "Risk management": ("stop_anchor", "risk_management", "trailing", "partial_exit", "risk_exit_hours",
-                        "position_exit", "max_hold_days", "target_anchor", "reward_risk"),
+                        "position_exit", "max_hold_days", "target_anchor", "reward_risk", "max_holding_hours",
+                        "minimum_stop_to_target", "min_extreme_stop_to_target"),
     "Position sizing": ("capital_add", "capital_add_mode", "position_sizing", "initiative_risk_2x",
                         "initiative_risk_multiplier", "pyramid_add", "pyramid_balance",
                         "boost_condition", "risk_multiplier"),
@@ -174,19 +176,26 @@ def variation_groups(fields, strategy):
 
 def variation_label(column):
     name = column.removeprefix("config:")
+    for field in ROLLING_CATALOGUE["fields"]:
+        if field["id"] == name and name not in VARIATION_LABELS:
+            return field["gui_title"]
     return VARIATION_LABELS.get(name, name.replace("_", " ").capitalize())
 
 
 def variation_value(name, value):
     if name == "max_fee_tp":
         return "Off" if value is None else f"{value * 100:g}%"
+    if name == "max_fee_r" and isinstance(value, (int, float)):
+        return f"{value:g}R"
     if name == "min_reward_risk":
-        field = next(f for f in ROLLING_CATALOGUE["fields"] if f["id"] == name)
-        return next((a["label"] for a in field["alternatives"] if a["value"] == value), value)
+        return {None: "Off", 1.: "Maks Risk:Reward 1:1", 1/1.2: "Maks Risk:Reward 1.2:1",
+                1/1.5: "Maks Risk:Reward 1.5:1", 1.5: "Min Reward:Risk 1.5:1"}.get(value, value)
     if name == "atr_filter":
         return {"off": "Off", "p15_p85": "P15-P85 (70% tengah)"}.get(value, value)
-    if name == "stop_mode":
-        return {"profile": "Batas atas/bawah volume profile", "reward_risk": "Berdasarkan Reward:Risk", "attempt_extreme": "Ekstrem percobaan"}.get(value, value)
+    if name in {"stop_mode", "tp_atr_band", "sl_atr_band", "max_holding_hours", "minimum_stop_to_target",
+                "min_extreme_stop_to_target"}:
+        field = next(f for f in ROLLING_CATALOGUE["fields"] if f["id"] == name)
+        return next((a["label"] for a in field["alternatives"] if a["value"] == value), value)
     if name == "max_poc_distance" and value is not None:
         try:
             distance = float(value)
@@ -919,6 +928,10 @@ def show_detail(row, mode):
                 st.caption("Argumen yang tersimpan pada run ini, termasuk path output aslinya.")
                 st.code(json.dumps(run["command"], ensure_ascii=False, indent=2), language="json")
     with trades:
+        exits = job.get("diagnostics", {}).get("exit_counts")
+        if exits is not None:
+            st.caption(f"Exit TP: {exits['tp']} · Exit SL: {exits['sl']} · Exit waktu: {exits['time']} · "
+                       f"Masih terbuka: {exits['open']}")
         show_trade_details(row, mode)
         diagnostics = job.get("diagnostics", {})
         quality = diagnostics.get("data_quality", {})
@@ -942,7 +955,9 @@ def show_detail(row, mode):
                     frame[name] = pd.to_datetime(frame[name], unit="ms", utc=True)
                 st.dataframe(frame.rename(columns={"start_ms": "Mulai UTC", "end_exclusive_ms": "Akhir UTC (eksklusif)",
                     "filled": "Entry terisi", "net_loss_streak": "Rugi net berturut-turut", "loss_streak_halt": "Henti karena loss streak",
-                    "blocked_by_limit": "Diblokir kuota / loss streak", "blocked_by_poc_distance": "Diblokir jarak POC"}),
+                    "blocked_by_limit": "Diblokir kuota / loss streak", "blocked_by_poc_distance": "Diblokir jarak POC",
+                    "blocked_by_tp_atr": "Diblokir TP / ATR 1H", "blocked_by_sl_atr": "Diblokir SL / ATR 1H",
+                    "blocked_by_extreme_stop_ratio": "Diblokir jarak SL ekstrem"}),
                     hide_index=True, width="stretch")
     if add:
         with add[0]:
@@ -1816,24 +1831,25 @@ def rolling_profile_plan(mode):
     scope = f"plan-{ROLLING_PROFILE}-{mode}"
     choices, required = {}, {}
     tabs = dict(zip(SWEEP_TABS, st.tabs(SWEEP_TABS)))
+    stop_controls = {"stop_buffer_fraction": "profile", "reward_risk": "reward_risk",
+                     "minimum_stop_to_target": "attempt_extreme_minimum",
+                     "min_extreme_stop_to_target": "attempt_extreme"}
     for field in ROLLING_CATALOGUE["fields"]:
         modes = choices.get("entry_mode", ["touch"])
         extreme_only = modes == ["extreme"]
         if extreme_only and field["id"] in ("recent_bars", "confirmation_hours", "max_poc_distance", "horizon_hours"):
             choices[field["id"]] = [field["default"]]
             continue
-        if field["id"] == "stop_buffer_fraction" and "profile" not in choices.get("stop_mode", []):
-            choices[field["id"]] = [0.0]
-            continue
-        if field["id"] == "reward_risk" and "reward_risk" not in choices.get("stop_mode", []):
-            choices[field["id"]] = [1.0]
+        stop_method = stop_controls.get(field["id"])
+        if stop_method is not None and stop_method not in choices.get("stop_mode", []):
+            choices[field["id"]] = [field["default"]]
             continue
         labels = {option["value"]: option["label"] for option in field["alternatives"]}
         default = field["default"]
         if field["id"] == "stop_mode":
             allowed = {"profile", "reward_risk"}
             if "extreme" in modes:
-                allowed.add("attempt_extreme")
+                allowed.update(("attempt_extreme", "attempt_extreme_minimum"))
             if extreme_only:
                 allowed.remove("profile")
             labels = {key: label for key, label in labels.items() if key in allowed}
@@ -1843,7 +1859,7 @@ def rolling_profile_plan(mode):
             default = "opposite_va"
         with tabs[field["tab"]]:
             widget_scope = scope
-            if field["id"] in ("target_mode", "stop_mode", "stop_buffer_fraction", "reward_risk"):
+            if field["id"] in ("target_mode", "stop_mode") or stop_method is not None:
                 widget_scope += "-extreme" if extreme_only else "-legacy"
             choices[field["id"]] = sweep_pills(widget_scope, field["id"], field["gui_title"],
                 list(labels), [default], format_func=labels.get, help=field.get("help"))

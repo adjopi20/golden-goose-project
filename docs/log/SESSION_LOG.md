@@ -680,3 +680,14 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Read-only benchmark versus committed e1625d1 RawPrints: groups 100/450/900, 50,000 rows each, three trials. Median 0.5977562s -> 0.0125382s (47.7x); validated reload median 0.0072131s. Arrays and three sampled tick identities per group match exactly. Component benchmark only, not end-to-end Observe speedup.
 - Original gui_20261212_044042_428923_806b5e2e completed 18/18 using its original worker. No strategy, dataset/catalog, snapshots, archives, historical/user run or service was changed/restarted. Source edits apply to new workers; current builder hashes may require a one-time cold candle/setup rebuild.
 - Existing AGENTS/HANDOFF/README/system decision updated. Scoped source/doc commit on main excludes unrelated SESSION_LOG additions and local skills. Next: normal new Observe run when owner requests; no market study, manual cache rebuild or deployment performed here.
+
+### 2026-12-12 WIB - Codex - Model Dev/UI - Rolling Volume Profile candidate replay controls - berjalan
+
+- Owner approved implementing the reviewed Observe strategy and GUI design. Scope: retire daily P15-P85 and the old actual-risk/reward selector from new sweeps, keep historical grid compatibility, add hourly ATR distance gates, stop methods, fee/TP choices and fill-anchored 24/48h exits. No new market-data replay requested.
+- Local/GitHub main verified at 2b2c6ce. Existing local SESSION_LOG edits and untracked skills preserved. Strategy and catalogue in progress. Next: planner/GUI wiring and synthetic dispatch, cache and exit verification.
+
+### 2026-12-12 WIB - Codex - Model Dev/UI - Rolling Volume Profile candidate replay controls - selesai
+
+- ITER-014: retire daily P15-P85 and old realized-geometry selector from new sweeps; historical CLI grids and receipts keep their semantics. Implement exact/structural minimum/structural entry test, hourly ATR entry gates, fee/TP 5-25%, and maximum holding Off/24/48h in the existing Observe strategy, catalogue, planner and GUI. Added the SL 1-2 ATR band so the 18-trade subset is expressible as well.
+- Verified AppTest can express the historical 33/18, 15+1, mid-target 46/57 and structural-filter candidates. Synthetic GUI dispatch completes two holding jobs using one prepared setup cache. Exact deadlines, TP/time tie, real exit print pricing and closed-hour ATR verified on synthetic raw prints; 210 tests and 70 subtests passed across strategy, GUI, launch/history, and shared Observe/replay checks. Initial AppTest fixture omitted required quote risk, fixed; the rerun passed. No BTC market replay, production deploy, user data or old receipt mutation.
+- Main was aligned with GitHub 2b2c6ce before edits. Next: user can run the configurable Observe comparison with holding Off as the baseline and 24/48h as time-exit variants.

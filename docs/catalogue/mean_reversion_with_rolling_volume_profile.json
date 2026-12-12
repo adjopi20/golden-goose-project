@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-10",
+  "updated": "2026-12-12",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -142,14 +142,18 @@
         },
         {
           "value": "reward_risk",
-          "label": "Berdasarkan Reward:Risk"
+          "label": "Berdasarkan Reward:Risk (tepat)"
         },
         {
           "value": "attempt_extreme",
           "label": "Ekstrem percobaan"
+        },
+        {
+          "value": "attempt_extreme_minimum",
+          "label": "Ekstrem percobaan dengan jarak minimum"
         }
       ],
-      "help": "Pilih metode stop. Reward:Risk menghitung jarak stop dari harga entry ke TP terpilih. Ekstrem percobaan hanya untuk Extreme.",
+      "help": "SL tepat dihitung dari jarak entry ke TP. Metode ekstrem memakai ekstrem percobaan pada mekanisme Extreme.",
       "tab": "Risk management"
     },
     {
@@ -180,18 +184,95 @@
       "alternatives": [
         {
           "value": 1.0,
-          "label": "1:1"
+          "label": "1:1 · SL 1× TP"
         },
         {
           "value": 1.5,
-          "label": "1.5:1"
+          "label": "1,5:1 · SL ⅔× TP"
+        },
+        {
+          "value": 0.8333333333333334,
+          "label": "1:1,2 · SL 1,2× TP"
         },
         {
           "value": 0.6666666666666666,
-          "label": "1:1.5"
+          "label": "1:1,5 · SL 1,5× TP"
         }
       ],
       "help": "Reward:Risk sebelum fee dan slippage. Jarak SL = jarak entry ke TP terpilih dibagi rasio.",
+      "tab": "Risk management"
+    },
+    {
+      "id": "minimum_stop_to_target",
+      "runner_key": "minimum_stop_to_target",
+      "gui_title": "Jarak minimum SL terhadap TP",
+      "default": 1.0,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": 1.0,
+          "label": "1× TP"
+        },
+        {
+          "value": 1.2,
+          "label": "1,2× TP"
+        },
+        {
+          "value": 1.5,
+          "label": "1,5× TP"
+        }
+      ],
+      "help": "Gunakan jarak yang lebih besar antara SL ekstrem dan kelipatan jarak entry ke TP.",
+      "tab": "Risk management"
+    },
+    {
+      "id": "min_extreme_stop_to_target",
+      "runner_key": "min_extreme_stop_to_target",
+      "gui_title": "Syarat jarak SL ekstrem terhadap TP",
+      "default": null,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off"
+        },
+        {
+          "value": 1.0,
+          "label": "≥1× TP"
+        },
+        {
+          "value": 1.2,
+          "label": "≥1,2× TP"
+        },
+        {
+          "value": 1.5,
+          "label": "≥1,5× TP"
+        }
+      ],
+      "help": "Pertahankan SL ekstrem. Lewati entry jika jarak SL kurang dari ambang yang dipilih.",
+      "tab": "Risk management"
+    },
+    {
+      "id": "max_holding_hours",
+      "runner_key": "max_holding_hours",
+      "gui_title": "Maksimum holding",
+      "default": null,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off"
+        },
+        {
+          "value": 24,
+          "label": "24 jam"
+        },
+        {
+          "value": 48,
+          "label": "48 jam"
+        }
+      ],
+      "help": "Hitung dari fill entry. Exit pada print pertama pada atau setelah deadline jika belum ada pemicu TP atau SL sebelumnya.",
       "tab": "Risk management"
     },
     {
@@ -245,37 +326,6 @@
       "tab": "Filter entry"
     },
     {
-      "id": "min_reward_risk",
-      "runner_key": "min_reward_risk",
-      "gui_title": "Batas Risk/Reward aktual",
-      "default": null,
-      "supported": true,
-      "alternatives": [
-        {
-          "value": null,
-          "label": "Off"
-        },
-        {
-          "value": 1.0,
-          "label": "Maks Risk:Reward 1:1"
-        },
-        {
-          "value": 0.8333333333333334,
-          "label": "Maks Risk:Reward 1.2:1"
-        },
-        {
-          "value": 0.6666666666666666,
-          "label": "Maks Risk:Reward 1.5:1"
-        },
-        {
-          "value": 1.5,
-          "label": "Min Reward:Risk 1.5:1"
-        }
-      ],
-      "help": "Filter entry memakai jarak SL (risk) dan TP (reward) dari harga calon fill aktual, sebelum fee dan slippage exit. Maks Risk:Reward 1:1 / 1.2:1 / 1.5:1 berarti risk paling besar 1 / 1,2 / 1,5 kali reward. Min Reward:Risk 1.5:1 berarti reward minimal 1,5 kali risk. Tepat di ambang lolos. TP/SL tidak diubah; penolakan tidak memakai kuota fill. Semua pilihan dapat disweep secara independen.",
-      "tab": "Filter entry"
-    },
-    {
       "id": "max_fee_r",
       "runner_key": "max_fee_r",
       "gui_title": "Maksimum fee/R",
@@ -303,6 +353,48 @@
       "tab": "Filter entry"
     },
     {
+      "id": "tp_atr_band",
+      "runner_key": "tp_atr_band",
+      "gui_title": "Jarak TP / ATR 1H",
+      "default": "off",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "0.5-1",
+          "label": "0,5–<1 ATR"
+        },
+        {
+          "value": "1-2",
+          "label": "1–<2 ATR"
+        }
+      ],
+      "help": "Jarak entry ke TP dibagi ATR Wilder(14) dari candle 1H yang selesai. Batas bawah inklusif dan batas atas eksklusif.",
+      "tab": "Filter entry"
+    },
+    {
+      "id": "sl_atr_band",
+      "runner_key": "sl_atr_band",
+      "gui_title": "Jarak SL / ATR 1H",
+      "default": "off",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "1-2",
+          "label": "1–<2 ATR"
+        }
+      ],
+      "help": "Jarak entry ke SL akhir dibagi ATR Wilder(14) dari candle 1H yang selesai. Batas bawah inklusif dan batas atas eksklusif.",
+      "tab": "Filter entry"
+    },
+    {
       "id": "max_fee_tp",
       "runner_key": "max_fee_tp",
       "gui_title": "Maksimum fee/TP",
@@ -314,34 +406,27 @@
           "label": "Off"
         },
         {
+          "value": 0.05,
+          "label": "5%"
+        },
+        {
           "value": 0.1,
           "label": "10%"
         },
         {
           "value": 0.15,
           "label": "15%"
+        },
+        {
+          "value": 0.2,
+          "label": "20%"
+        },
+        {
+          "value": 0.25,
+          "label": "25%"
         }
       ],
       "help": "Persentase potensi profit gross di harga target yang digunakan untuk membayar estimasi fee pulang-pergi. Fee entry dihitung dari harga calon fill dan fee exit dari harga TP. Tepat di ambang lolos. Jika fee/R juga aktif, kedua filter harus lolos.",
-      "tab": "Filter entry"
-    },
-    {
-      "id": "atr_filter",
-      "runner_key": "atr_filter",
-      "gui_title": "Filter ATR harian",
-      "default": "off",
-      "supported": true,
-      "alternatives": [
-        {
-          "value": "off",
-          "label": "Off"
-        },
-        {
-          "value": "p15_p85",
-          "label": "P15-P85 (70% tengah)"
-        }
-      ],
-      "help": "ATR Wilder 14 candle 1D UTC selesai dibandingkan P15/P85 dari 14 nilai ATR sebelumnya. Batas inklusif. Update 07:00 WIB. Warm-up 29 hari lengkap. Tarif fee dan profil tetap mengikuti konfigurasi run.",
       "tab": "Filter entry"
     },
     {
@@ -412,19 +497,22 @@
       "stop_mode",
       "stop_buffer_fraction",
       "reward_risk",
+      "minimum_stop_to_target",
+      "min_extreme_stop_to_target",
+      "max_holding_hours",
       "daily_entry_profile",
       "max_poc_distance",
+      "max_fee_r",
+      "tp_atr_band",
+      "sl_atr_band",
+      "max_fee_tp",
       "recent_bars",
       "confirmation_hours",
-      "horizon_hours",
-      "max_fee_r",
-      "atr_filter",
-      "min_reward_risk",
-      "max_fee_tp"
+      "horizon_hours"
     ],
     "pending": [],
-    "last_sync": "2026-12-10",
-    "verification": "169 tests and 4 subtests passed across strategy, GUI and Observe batch/resume. Final GUI dispatch check passed. Empty 15m regression verifies fixed 64-slot recovery, existing-position exit across gap, cold/warm parity, and daily ATR reseeding. Detail GUI note verified with AppTest."
+    "last_sync": "2026-12-12",
+    "verification": "210 tests and 70 subtests passed across strategy, GUI, launcher and Observe. AppTest resolves the historical candidate configurations and dispatches a synthetic 24/48h sweep. Raw-event fixtures verify completed-hour ATR gates, exit priority at the deadline and prepared cache reuse."
   },
-  "iteration": "ITER-013"
+  "iteration": "ITER-014"
 }
