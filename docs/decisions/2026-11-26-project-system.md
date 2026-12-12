@@ -84,6 +84,22 @@ Evidence hashes are an integrity aid under pinned dataset provenance, not an
 independent attestation. An altered source or reference, new gap, missing count
 evidence or malformed proof still fails closed. No user repair is authorized here.
 
+Read-only performance follow-up (2026-12-12): the repaired 61,791,000-row Observe
+snapshot took ~21m to publish, its candle cache ~11m, and first setup preparation
+~55m, finishing at 13:07 WIB. RawPrints.arrays rereads typed identity fields and
+validate_event_projection converts batches to Python dictionaries and checks every
+row after candle-cache validation; evicted groups are revalidated on later reads.
+Three 50k-row-group reads: legacy three-column median 0.00449s versus current typed
+median 0.59616s. Two cProfile samples attribute ~73-78% of reader time to projection
+validation. This identifies a component regression, not an end-to-end multiplier
+or proof that validation accounts for all setup time. Worker CPU sampling shows
+active computation, not writer-lock waiting; free RAM was ~3.1 GiB. An ETH importer
+also runs, but sampling does not establish it as the dominant cause.
+Minimum proposed fix: batch/vectorized identity checks with exact sparse-pair
+evidence, reuse validation tied to immutable source/proof identity, and stage
+progress/timing before the first checkpoint. Preserve current checks and cold/warm
+economic parity; no source/hash exemptions. No source or running job changed here.
+
 ## Checkpoint publication correction — 2026-12-06
 
 The atomic verified checkpoint JSON is the commit boundary. BatchStore must

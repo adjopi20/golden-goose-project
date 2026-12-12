@@ -9,13 +9,16 @@ authorize user publication. Typed immutable monthly parts preserve source IDs;
 existing snapshots/readers carry
 an explicit event-ordinal compatibility contract and provenance/coverage notes.
 Read README's native repair section before interpreting legacy-named ledger IDs.
-Implementation/tests/read-only preview only: no user dataset was repaired or market run launched.
+Dataset status observed 2026-12-12: BTC repair is COMMITTED (import 295), repair
+d57a7bd1b126779aef6399f6c941e459bef06a725dd5f98c2758a57c085230ad.
+October active part a90053614be5470998adbd1fa75cfc62 has 11,185,089 rows.
+This read-only Observe audit did not perform that publication.
 Read-only automatic Oct-27 preview found 9,140 uncovered native rows / 440.227 BTC
 at [00:02:53.764,00:30:00.544) UTC. Seams join and source conflicts are zero after
 recognizing exact legacy binary64 expansions. With --native-archive, the latest
 evidence-bound preview is publishable=true, issues=[], and the BTC catalog pointer
 identity is unchanged. Without evidence, the 84 native-ID gap pairs remain blocked.
-No user data was repaired. The earlier 15-minute audit is a subset of the interval.
+The earlier 15-minute audit is a subset of the repaired interval.
 Source review (2026-12-11): 84 pairs skip 95 IDs; all 599,316 native rows exactly
 reconcile with every one of 1,440 checksum-verified official 1m candles (OHLC,
 count, volumes and taker-buy volumes). All 29 mixed-candidate seam minutes match
@@ -27,8 +30,17 @@ daily native ZIP/CSV identity against official checksums and complete official 1
 count/OHLC/volume/side evidence, then the mixed candidate's enclosing minutes.
 Receipt/part metadata scopes exact allowed native pairs by source/UTC and integrity
 hash; readers use it offline. Publish recomputes under writer lock. Legacy/default
-inputs and unlisted gaps/seams stay strict. No actual repair publish is authorized.
+inputs and unlisted gaps/seams stay strict. No further data changes were performed.
 Extra REST verification was TLS-blocked; official archive verification succeeds.
+
+Observe performance audit (2026-12-12): gui_20261212_044042_428923_806b5e2e
+pins the repaired source, 61,791,000 rows. Cold snapshot ~21m, candle cache ~11m,
+then first prepared setup build ~55m (completed 13:07 WIB); worker remains active.
+Typed RawPrints validation is Python per-row and repeated after candle validation;
+three 50k-row-group samples measured ~0.60s versus ~0.0045s for legacy three-column
+reads (~133x component ratio, NOT end-to-end slowdown). Progress is silent during
+setup preparation. Optimization is proposed, not implemented; preserve validation
+semantics and source/proof pins. Existing worker/importer left running.
 
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di
