@@ -210,6 +210,10 @@
       "supported": true,
       "alternatives": [
         {
+          "value": 0.8,
+          "label": "0,8× TP"
+        },
+        {
           "value": 1.0,
           "label": "1× TP"
         },
@@ -389,9 +393,13 @@
         {
           "value": "1-2",
           "label": "1–<2 ATR"
+        },
+        {
+          "value": "1+",
+          "label": "≥1 ATR (tanpa batas atas)"
         }
       ],
-      "help": "Jarak entry ke SL akhir dibagi ATR Wilder(14) dari candle 1H yang selesai. Batas bawah inklusif dan batas atas eksklusif.",
+      "help": "Jarak entry ke SL akhir dibagi ATR Wilder(14) dari candle 1H yang selesai. Kedua filter menerima tepat 1 ATR. Pilihan 1–<2 menolak 2 ATR ke atas. Pilihan ≥1 ATR tidak punya batas atas.",
       "tab": "Filter entry"
     },
     {
@@ -512,7 +520,7 @@
     ],
     "pending": [],
     "last_sync": "2026-12-12",
-    "verification": "210 tests and 70 subtests passed across strategy, GUI, launcher and Observe. AppTest resolves the historical candidate configurations and dispatches a synthetic 24/48h sweep. Raw-event fixtures verify completed-hour ATR gates, exit priority at the deadline and prepared cache reuse."
+    "verification": "AppTest dispatches a synthetic 24/48h Observe sweep with SL/ATR >=1 and minimum SL 0.8 times TP. The local Streamlit agent API verified both option labels and selection. Strategy tests cover the inclusive threshold, stops above 2 ATR, missing ATR, and both trade directions."
   },
-  "iteration": "ITER-014"
+  "iteration": "ITER-015"
 }

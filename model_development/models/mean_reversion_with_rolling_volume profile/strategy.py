@@ -23,7 +23,7 @@ from utils.closed_candle_context import CandleContext, timeframe_ms
 HOUR = timeframe_ms("1h")
 DAY = 24 * HOUR
 DISTANCE_ATR_BARS = 14
-DISTANCE_ATR_BANDS = {"0.5-1": (0.5, 1.0), "1-2": (1.0, 2.0)}
+DISTANCE_ATR_BANDS = {"0.5-1": (0.5, 1.0), "1-2": (1.0, 2.0), "1+": (1.0, float("inf"))}
 LANE = "rolling_volume_profile"
 DAILY_ENTRY_LIMITS = {"1x": 1, "2x": 2, "4x": 4, "unlimited": None}
 
@@ -60,16 +60,18 @@ class Config:
     observation_window: dict | None = None
 
     def __post_init__(self):
-        if self.tp_atr_band not in ("off", *DISTANCE_ATR_BANDS) or self.sl_atr_band not in ("off", "1-2"):
+        if self.tp_atr_band not in ("off", "0.5-1", "1-2") or self.sl_atr_band not in ("off", "1-2", "1+"):
             raise ValueError("Invalid TP/SL distance band for ATR(14) 1H")
         if self.max_holding_hours is not None and (type(self.max_holding_hours) is not int
                                                    or self.max_holding_hours not in (24, 48)):
             raise ValueError("Maximum holding must be Off, 24 or 48 hours")
-        for ratio in (self.minimum_stop_to_target, self.min_extreme_stop_to_target):
-            if ratio is not None and (type(ratio) not in (int, float) or ratio not in (1., 1.2, 1.5)):
-                raise ValueError("Stop-to-target ratio must be 1, 1.2 or 1.5")
-        if self.minimum_stop_to_target is None:
-            raise ValueError("Minimum stop-to-target multiplier is required")
+        minimum = self.minimum_stop_to_target
+        if type(minimum) not in (int, float) or minimum not in (.8, 1., 1.2, 1.5):
+            raise ValueError("Minimum stop-to-target multiplier must be 0.8, 1, 1.2 or 1.5")
+        structural_minimum = self.min_extreme_stop_to_target
+        if structural_minimum is not None and (type(structural_minimum) not in (int, float)
+                                               or structural_minimum not in (1., 1.2, 1.5)):
+            raise ValueError("Structural stop-to-target filter must be Off, 1, 1.2 or 1.5")
         if self.min_extreme_stop_to_target is not None and self.stop_mode != "attempt_extreme":
             raise ValueError("Structural stop ratio filter requires the attempt extreme stop")
         if self.max_fee_tp is not None and (type(self.max_fee_tp) not in (int, float)

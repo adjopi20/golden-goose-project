@@ -161,6 +161,12 @@ Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.js
 
 ## Riwayat iterasi
 
+### ITER-015 — 2026-12-12
+
+- Parent ITER-014. Tambahkan `sl_atr_band="1+"` di Observe dan GUI untuk menerima jarak SL akhir minimal 1 ATR Wilder(14) 1H pada calon fill. ATR wajib tersedia dari candle 1H yang sudah selesai. Tidak ada batas atas. Pilihan Off dan `1-2` tetap berlaku.
+- Tambahkan `minimum_stop_to_target=0.8` untuk metode `attempt_extreme_minimum`. Jarak SL akhir adalah jarak terbesar antara ekstrem percobaan dan 0,8 kali jarak ke TP. Evaluasi filter SL/ATR setelah SL akhir dihitung. Nilai ini juga dapat disweep bersama pilihan lama.
+- Hipotesis: batas bawah 1 ATR mengurangi stop sempit sambil mempertahankan kandidat dengan SL di atas 2 ATR. Minimum 0,8× TP menguji payoff dengan pelebaran SL yang lebih kecil. Belum ada replay data pasar untuk pilihan baru.
+
 ### ITER-014 — 2026-12-12
 
 - Parent ITER-013. Katalog sweep Observe baru memensiunkan ATR harian P15–P85 dan batas Risk/Reward aktual. Grid lama yang memakai `atr_filter` atau `min_reward_risk` tetap menjalankan aturan historisnya. Fee/TP tersedia dengan Off, 5%, 10%, 15%, 20%, dan 25%.

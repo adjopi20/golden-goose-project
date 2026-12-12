@@ -35,10 +35,17 @@ def test_extreme_stop_geometry_and_hourly_atr_at_fill(direction):
         ("attempt_extreme", {"min_extreme_stop_to_target": 1.2}, 2.4, 2., True, 2.4),
         ("reward_risk", {"reward_risk": 5/6}, 3., 2., True, 2.4),
         ("attempt_extreme", {}, 1.5, 2., False, None),
+        ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8, tp_atr_band="off", sl_atr_band="1+"),
+         1., 1.5, True, 1.6),
+        ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8, sl_atr_band="1+"), 1., 2., False, None),
+        ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8, sl_atr_band="1+"), 2., 2., True, 2.),
+        ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8, sl_atr_band="1+"), 5., 2., True, 5.),
+        ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8), 4., 2., False, None),
+        ("attempt_extreme_minimum", dict(tp_atr_band="off", sl_atr_band="1+"), 5., None, False, None),
     ]:
-        model = extreme_model(stop_mode=mode, calculation_timeframe="15m", minimum_stop_to_target=1.2,
-                              tp_atr_band="1-2", sl_atr_band="1-2", max_holding_hours=24,
-                              daily_entry_profile="4x", **config)
+        defaults = dict(minimum_stop_to_target=1.2, tp_atr_band="1-2", sl_atr_band="1-2")
+        model = extreme_model(stop_mode=mode, calculation_timeframe="15m", max_holding_hours=24,
+                              daily_entry_profile="4x", **(defaults | config))
         start = 2 * DAY
         assert model.config.warmup_start_ms(start) == start - DAY
         fill = start + HOUR // 4 + 5

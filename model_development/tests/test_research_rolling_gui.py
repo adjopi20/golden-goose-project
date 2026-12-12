@@ -48,7 +48,7 @@ def environment(tmp_path, monkeypatch):
 
 def settings(dataset):
     return dict(strategy=plan.ROLLING_PROFILE, mode="Observe", dataset=dataset.name,
-                first="2025-01-20", last="2025-01-20", iteration="ITER-014",
+                first="2025-01-20", last="2025-01-20", iteration=plan.ROLLING_CATALOGUE["iteration"],
                 inspection="development", venue="binance", id_policy="error", fee_bps=4., quote_risk=10.)
 
 
@@ -158,8 +158,8 @@ def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environm
     assert has(lookback_bars=64, min_extreme_stop_to_target=1.2, max_fee_tp=.15)
     # Dispatch a small real sweep on the synthetic data.
     for label, value in {"Jendela rolling": ["64x15m"], "Stop loss": ["attempt_extreme_minimum"],
-                         "Jarak TP / ATR 1H": ["1-2"], "Jarak SL / ATR 1H": ["off"],
-                         "Jarak minimum SL terhadap TP": [1.2], "Maksimum holding": [24, 48],
+                         "Jarak TP / ATR 1H": ["1-2"], "Jarak SL / ATR 1H": ["1+"],
+                         "Jarak minimum SL terhadap TP": [.8], "Maksimum holding": [24, 48],
                          "Maksimum fee/R": [None], "Maksimum fee/TP": [.25]}.items():
         input_by_label(app.button_group, label).set_value(value)
     app.run()
@@ -170,13 +170,13 @@ def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environm
     request = next(run.JOBS.glob("*/job.json"))
     grid = json.loads(request.with_name("grid.json").read_text())
     assert [c["max_holding_hours"] for c in grid] == [24, 48]
-    assert all(c["tp_atr_band"] == "1-2" and c["minimum_stop_to_target"] == 1.2
+    assert all(c["tp_atr_band"] == "1-2" and c["sl_atr_band"] == "1+" and c["minimum_stop_to_target"] == .8
                and c["min_extreme_stop_to_target"] is None and c["max_fee_tp"] == .25 for c in grid)
     run.worker(request.parent.name)
     saved = run.read_json(request)
     receipt = read_batch(run.job_output(saved)/"run.json", verify=True)
     assert receipt["status"] == "complete"
-    assert receipt["iteration_id"] == "ITER-014"
+    assert receipt["iteration_id"] == "ITER-015"
     assert [j["configuration"]["max_holding_hours"] for j in receipt["jobs"]] == [24, 48]
     assert receipt["jobs"][1]["diagnostics"]["prepared_setup_cache"]["reused"]
 
