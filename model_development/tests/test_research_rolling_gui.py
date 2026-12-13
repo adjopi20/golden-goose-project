@@ -182,11 +182,49 @@ def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environm
     saved = run.read_json(request)
     receipt = read_batch(run.job_output(saved)/"run.json", verify=True)
     assert receipt["status"] == "complete"
-    assert receipt["iteration_id"] == "ITER-016"
+    assert receipt["iteration_id"] == plan.ROLLING_CATALOGUE["iteration"]
     assert len(receipt["jobs"]) == len(axes)
     assert {(c["max_holding_hours"], c["tp_atr_band"], c["min_reward_risk"])
             for c in (j["configuration"] for j in receipt["jobs"])} == axes
     assert receipt["jobs"][1]["diagnostics"]["prepared_setup_cache"]["reused"]
+
+
+def test_gui_ema_slope_sweep_reaches_observe_and_requires_warmup(environment):
+    _, dataset, _ = environment
+    app = open_app(environment)
+    ema = input_by_label(app.button_group, "EMA 200 slope")
+    assert ema.options == ["Off", "On"] and ema.value == [False]
+    ema.set_value([False, True])
+    input_by_label(app.button_group, "Maksimum fee/R").set_value([None, .20])
+    input_by_label(app.selectbox, "Dataset dari storage").select(dataset.name).run()
+    for widget in app.date_input:
+        widget.set_value(date(2025, 1, 20))
+    input_by_label(app.number_input, "Risiko tetap per trade (quote)").set_value(1.)
+    input_by_label(app.toggle, "Pratinjau kombinasi").set_value(True).run()
+    assert not app.exception and any("4 siap" in e.value for e in app.subheader)
+    button = input_by_label(app.button, "Run")
+    assert not button.proto.disabled, [e.value for e in app.info]
+    button.click().run()
+    request = next(run.JOBS.glob("*/job.json"))
+    grid = json.loads(request.with_name("grid.json").read_text())
+    assert {(c["ema_slope_filter"], c["max_fee_r"]) for c in grid} == {
+        (False, None), (False, .20), (True, None), (True, .20)}
+    info = run.dataset_info(dataset.name)
+    boundary = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp() * 1000)
+    with pytest.raises(ValueError, match="EMA 200 memerlukan 201 candle"):
+        run.validate_launch(settings(dataset), grid, dict(info, first=boundary - 200 * 3600000))
+    run.worker(request.parent.name)
+    receipt = read_batch(run.job_output(run.read_json(request)) / "run.json", verify=True)
+    assert receipt["status"] == "complete"
+    jobs = receipt["jobs"]
+    for job in jobs:
+        enabled = job["configuration"]["ema_slope_filter"]
+        assert (job["window"]["start_ms"] - job["window"]["warmup_start_ms"]) / 3600000 == (201 if enabled else 200)
+        assert ("ema_slope_filter" in job["diagnostics"]) == enabled
+    on = [job for job in jobs if job["configuration"]["ema_slope_filter"]]
+    assert on[0]["diagnostics"]["ema_slope_filter"]["timeframe"] == "1h"
+    assert on[0]["diagnostics"]["ema_slope_filter"]["evaluated"] > 0
+    assert on[1]["diagnostics"]["prepared_setup_cache"]["reused"]
 
 
 def test_catalogue_alternatives_and_longest_warmup(environment):
@@ -194,7 +232,7 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
     # Fill-only filters are covered by the independent sweep above.
     choices.update(tp_atr_band=["off"], sl_atr_band=["off"], max_holding_hours=[None], max_fee_tp=[None],
-                   min_reward_risk=[None])
+                   min_reward_risk=[None], ema_slope_filter=[False])
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert cases and blocked > 0
     assert all(c["entry_mode"] != "extreme" or c["stop_mode"] != "profile" for c in cases)

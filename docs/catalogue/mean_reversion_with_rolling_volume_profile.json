@@ -330,6 +330,25 @@
       "tab": "Filter entry"
     },
     {
+      "id": "ema_slope_filter",
+      "runner_key": "ema_slope_filter",
+      "gui_title": "EMA 200 slope",
+      "default": false,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": false,
+          "label": "Off"
+        },
+        {
+          "value": true,
+          "label": "On"
+        }
+      ],
+      "help": "Hitung EMA 200 dari close candle pada interval setup (1H atau 15m). Saat keputusan entry, EMA naik hanya menerima long dan EMA turun hanya menerima short. EMA datar atau belum siap melewati entry. Perbandingan pertama perlu 201 candle lengkap.",
+      "tab": "Filter entry"
+    },
+    {
       "id": "max_fee_r",
       "runner_key": "max_fee_r",
       "gui_title": "Maksimum fee/R",
@@ -545,6 +564,7 @@
       "max_holding_hours",
       "daily_entry_profile",
       "max_poc_distance",
+      "ema_slope_filter",
       "max_fee_r",
       "tp_atr_band",
       "sl_atr_band",
@@ -556,7 +576,7 @@
     ],
     "pending": [],
     "last_sync": "2026-12-13",
-    "verification": "AppTest previews and dispatches both wider TP/ATR bands and the maximum SL/TP alternatives through the existing Observe runner. Strategy tests cover range boundaries, ratio acceptance and rejection, and both trade directions."
+    "verification": "AppTest previews and dispatches EMA 200 slope Off and On through the existing Observe runner. Strategy tests cover 1H and 15m, closed-candle timing, warm-up, both directions, and reseeding after an empty bar."
   },
-  "iteration": "ITER-016"
+  "iteration": "ITER-017"
 }

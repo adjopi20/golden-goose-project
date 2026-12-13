@@ -731,3 +731,14 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Owner approved a single active BTCUSDC Binance USD-M segment. Earlier attempt waited for the LTC importer; owner cancelled it and asked to resume. Used the existing dataset writer lock and one SQLite transaction, moving only 18 partition keys from pre-2025-07-01 to oct-nov-2026-sequence.
 - Active catalog now has 35 months and 332,361,025 rows, Jan 4 2024 to Nov 30 2026 UTC. Boundary agg IDs 123778991 -> 123778992 and native IDs 210986767 -> 210986768. Verified both part SHA-256 values, October repair proof, all paths/metadata/import IDs, and SQLite foreign keys. Prior paths and runs remain untouched. Use oct-nov-2026-sequence for new BTCUSDC imports.
 - Streamlit AppTest using the active catalog shows one range and enables Run for July 2 to Dec 31 2025 with the default 200h warm-up. Preflight with hourly and daily ATR also passes and pins both June and July. No Observe batch launched. The catalog change is local; only context docs are committed.
+
+
+### 2026-12-13 WIB - Codex - Model Dev/UI - EMA 200 slope direction - berjalan
+
+- Owner requested direction gate in model and Observe GUI. Local main matches GitHub dec9a93; no active GUI batch. Implemented shared SMA-seeded EMA on setup candle closes and gate at entry decision. Tests running for clock alignment, data gaps, and catalogue dispatch.
+
+
+### 2026-12-13 WIB - Codex - Model Dev/UI - EMA 200 slope direction - selesai
+
+- Published catalogue control under Filter entry, default Off, with independent On/Off sweep. Decision uses consecutive closed EMA(200) values on the selected setup interval; rising permits long, falling permits short, flat or unavailable blocks. Requires 201 observed bars for the first comparison and reseeds after empty candles. Checked cache pinning and runner warm-up.
+- Regression suite passed 263 tests. Corrected the new GUI test fixture to supply quote risk and reran that case successfully, verifying dispatch, warm-up, decision diagnostics and prepared cache reuse. No market replay or deployment.

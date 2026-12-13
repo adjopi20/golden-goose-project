@@ -161,6 +161,12 @@ Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.js
 
 ## Riwayat iterasi
 
+### ITER-017 — 2026-12-13
+
+- Parent ITER-016. Filter entry `ema_slope_filter` Off/On (default Off) mengikuti interval setup 1H atau 15m. Pakai EMA standar riset pada harga close dengan seed SMA 200 candle dan alpha 2/201.
+- Saat keputusan entry, bandingkan EMA dari candle terakhir yang sudah selesai dengan EMA dari candle sebelumnya. Slope positif menerima long dan slope negatif menerima short. Slope datar, arah berlawanan, atau EMA belum siap menolak entry tanpa memakai kuota. Warm-up memerlukan 201 candle untuk dua nilai EMA pertama. Candle kosong memulai ulang seed, sementara jalur exit posisi tetap berjalan.
+- Hipotesis: pantulan ke target searah slope lebih sering mencapai tujuan. Sweep Off/On tersedia di Observe. Belum ada replay data pasar untuk filter ini.
+
 ### ITER-016 — 2026-12-13
 
 - Parent ITER-015. Tambahkan rentang TP `[0,5, 1,5)` dan `[0,5, 2)` pada ATR Wilder(14) dari candle 1H terakhir yang selesai. Pilihan lama dan default Off tetap berlaku.

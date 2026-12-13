@@ -22,6 +22,48 @@ def extreme_model(**settings):
     return load_model(MODEL / "strategy.py", defaults | settings)
 
 
+@pytest.mark.parametrize("timeframe,interval", [("1h", HOUR), ("15m", HOUR // 4)])
+def test_ema_slope_uses_closed_setup_bars_and_reseeds_after_gap(timeframe, interval):
+    model = extreme_model(calculation_timeframe=timeframe, ema_slope_filter=True, daily_entry_profile="1x")
+    start = 300 * interval
+    assert model.config.warmup_start_ms(start) == start - 201 * interval
+    offsets = np.arange(-201, 202)
+    closes = np.where(offsets < 0, 100 + offsets / 20, 100 - offsets / 20)
+    closes[offsets == 0] = np.nan
+    bars = pd.DataFrame(dict(open=closes, close=closes, timestamp_ms=start + offsets * interval,
+                             end_ms=start + (offsets + 1) * interval))
+    model._prepare_ema_slope(bars, start)
+    assert list(model.ema_slope_by_end) == [start, start + 202 * interval]
+
+    def attempt(direction, decision, fill, rejection=None):
+        lane, = model.submodels
+        sign = 1 if direction == "long" else -1
+        model.positions.clear()
+        window = model.daily_windows[start] = dict(filled=0, loss_streak_halt=False)
+        model.pending[lane] = dict(setup_id="ema", direction=direction, stop=100 - sign,
+                                   target=100 + sign, daily_start_ms=start, decision_timestamp_ms=decision)
+        position = model.accept_fill(lane, price=100, timestamp_ms=fill)
+        if rejection:
+            assert position is None and window["filled"] == 0
+            rejected = model.observation_diagnostics["ema_slope_filter"]["rejected_entries"][-1]
+            assert rejected["reason"] == rejection
+            assert rejected["ema_feature_as_of_ms"] == decision // interval * interval
+        else:
+            assert position["stop"] == 100 - sign and position["target"] == 100 + sign
+            assert window["filled"] == 1
+            assert model.entry_geometry["ema"]["ema200_slope"] * sign > 0
+
+    attempt("long", start - 1, start, "not_ready")
+    attempt("long", start, start)
+    attempt("short", start, start, "opposite")
+    resumed = start + 202 * interval
+    attempt("short", resumed - 1, resumed, "not_ready")
+    attempt("short", resumed, resumed)
+    attempt("long", resumed, resumed, "opposite")
+    model._prepare_ema_slope(bars.assign(open=100., close=100.), start)
+    attempt("long", start, start, "flat")
+
+
 @pytest.mark.parametrize("direction", ["long", "short"])
 def test_extreme_stop_geometry_and_hourly_atr_at_fill(direction):
     sign = 1 if direction == "long" else -1

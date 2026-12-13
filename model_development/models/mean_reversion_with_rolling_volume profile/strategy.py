@@ -15,6 +15,7 @@ import pandas as pd
 from indicator.volume_profile import build_basic_volume_profile
 from indicator.research import _common
 from indicator.research.atr import average_true_range
+from indicator.research.moving_average import moving_average
 from model_development.observation_cache import aggregate_candles, source_identity
 from model_development.research_storage import RunBusy, digest, exclusive_lock, physical_path, read_json_file, write_json_atomic
 from utils.closed_candle_context import CandleContext, timeframe_ms
@@ -23,6 +24,7 @@ from utils.closed_candle_context import CandleContext, timeframe_ms
 HOUR = timeframe_ms("1h")
 DAY = 24 * HOUR
 DISTANCE_ATR_BARS = 14
+EMA_SLOPE_BARS = 200
 TP_ATR_BANDS = {"0.5-1": (0.5, 1.0), "0.5-1.5": (0.5, 1.5), "0.5-2": (0.5, 2.0), "1-2": (1.0, 2.0)}
 SL_ATR_BANDS = {"1-2": (1.0, 2.0), "1+": (1.0, float("inf"))}
 LANE = "rolling_volume_profile"
@@ -49,6 +51,7 @@ class Config:
     max_fee_tp: float | None = None
     tp_atr_band: str = "off"
     sl_atr_band: str = "off"
+    ema_slope_filter: bool = False
     minimum_stop_to_target: float = 1.0
     min_extreme_stop_to_target: float | None = None
     max_holding_hours: int | None = None
@@ -62,6 +65,8 @@ class Config:
     observation_window: dict | None = None
 
     def __post_init__(self):
+        if type(self.ema_slope_filter) is not bool:
+            raise ValueError("EMA 200 slope filter must be a boolean")
         if self.tp_atr_band not in ("off", *TP_ATR_BANDS) or self.sl_atr_band not in ("off", *SL_ATR_BANDS):
             raise ValueError("Invalid TP/SL distance band for ATR(14) 1H")
         if self.max_holding_hours is not None and (type(self.max_holding_hours) is not int
@@ -128,7 +133,9 @@ class Config:
         return self.tp_atr_band != "off" or self.sl_atr_band != "off"
 
     def warmup_start_ms(self, start_ms):
-        profile_start = start_ms-self.lookback_bars*timeframe_ms(self.calculation_timeframe)
+        interval = timeframe_ms(self.calculation_timeframe)
+        warmup_bars = max(self.lookback_bars, EMA_SLOPE_BARS + 1) if self.ema_slope_filter else self.lookback_bars
+        profile_start = start_ms - warmup_bars * interval
         if self.uses_hourly_atr_gate:
             profile_start = min(profile_start, start_ms//HOUR*HOUR-DAY)
         if self.atr_filter == "off":
@@ -158,6 +165,7 @@ class RollingVolumeProfile:
         self.execution_fees = None
         self.atr_by_day = {}
         self.distance_atr = {}
+        self.ema_slope_by_end = {}
         self.entry_geometry = {}
 
     def configure_execution(self, *, entry_fee_bps, exit_fee_bps):
@@ -206,6 +214,8 @@ class RollingVolumeProfile:
         settings["daily_entry_profile"] = self.config.daily_entry_profile is not None
         dependencies = [__file__, _common.__file__, getfile(CandleContext),
                         getfile(build_basic_volume_profile), getfile(average_true_range)]
+        if self.config.ema_slope_filter:
+            dependencies.append(getfile(moving_average))
         fingerprint = json.dumps(dict(version=1, inputs=identity, settings=settings,
                                       start_ms=start_ms, as_of_ms=as_of_ms,
                                       code=[digest(path) for path in dependencies],
@@ -232,6 +242,7 @@ class RollingVolumeProfile:
                         self.atr_by_day = {s["available_at_ms"]: s for s in
                                            self.observation_diagnostics.get("atr_filter", {}).get("snapshots", [])}
                         self.distance_atr = dict(state["distance_atr"])
+                        self.ema_slope_by_end = dict(state["ema_slope_by_end"])
                         self.entry_geometry.clear()
                         print(f"Prepared setup cache reused: {key}", flush=True)
                         self.observation_diagnostics["prepared_setup_cache"] = dict(key=key, reused=True)
@@ -241,7 +252,8 @@ class RollingVolumeProfile:
                 if source_identity([Path(source["path"]) for source in sources]) != sources:
                     raise ValueError("Raw source changed during setup cache build")
                 payload = json.dumps(dict(signals=list(self.signals.items()), diagnostics=self.observation_diagnostics,
-                                          distance_atr=list(self.distance_atr.items())), separators=(",", ":"))
+                                          distance_atr=list(self.distance_atr.items()),
+                                          ema_slope_by_end=list(self.ema_slope_by_end.items())), separators=(",", ":"))
                 write_json_atomic(path, dict(fingerprint=fingerprint, payload=payload,
                                              sha256=sha256(payload.encode()).hexdigest()), allow_nan=False)
                 print(f"Prepared setup cache built: {key}", flush=True)
@@ -287,6 +299,7 @@ class RollingVolumeProfile:
         self.daily_windows.clear()
         self.daily_start = self.open_trade_window = None
         self._prepare_atr_filter(minutes, start_ms=start_ms, as_of_ms=as_of_ms)
+        self._prepare_ema_slope(hours, start_ms)
         daily = self.config.daily_entry_profile is not None
         if daily:
             self.observation_diagnostics["trade_windows"] = []
@@ -382,6 +395,23 @@ class RollingVolumeProfile:
     def _prepared_schedule(self):
         return [(eligible, eligible[0] if isinstance(eligible, tuple) else eligible)
                 for eligible in sorted(self.signals)]
+
+    def _prepare_ema_slope(self, bars, start_ms):
+        self.ema_slope_by_end.clear()
+        if not self.config.ema_slope_filter:
+            return
+        timeframe = self.config.calculation_timeframe
+        first = start_ms - (EMA_SLOPE_BARS + 1) * timeframe_ms(timeframe)
+        for observed in self._observed_runs(bars[bars.timestamp_ms >= first]):
+            ema = moving_average(observed.close, EMA_SLOPE_BARS, method="ema")
+            for end, value, previous in zip(observed.end_ms, ema, ema.shift()):
+                if isfinite(value) and isfinite(previous):
+                    self.ema_slope_by_end[int(end)] = (
+                        0.0 if isclose(value, previous, rel_tol=1e-12) else float(value - previous))
+        self.observation_diagnostics["ema_slope_filter"] = dict(
+            period=EMA_SLOPE_BARS, timeframe=timeframe, source="close", seed="SMA",
+            slope="latest closed EMA minus previous closed EMA at decision; reseed after an empty bar",
+            evaluated=0, rejected=0, rejected_entries=[])
 
     def _prepare_atr_filter(self, minutes, *, start_ms, as_of_ms):
         self.atr_by_day = {}
@@ -837,6 +867,20 @@ class RollingVolumeProfile:
                     "outside_band" if not lower <= ratio < upper else None)
                 if not self._entry_gate(name, signal, window, timestamp_ms, ratio, reason):
                     return None
+        ema_evidence = {}
+        if self.config.ema_slope_filter:
+            interval = timeframe_ms(self.config.calculation_timeframe)
+            decision = signal["decision_timestamp_ms"]
+            closed_at = decision // interval * interval
+            slope = self.ema_slope_by_end.get(closed_at)
+            reason = ("not_ready" if slope is None else "flat" if slope == 0
+                      else "opposite" if sign * slope < 0 else None)
+            ema_evidence = dict(ema_feature_as_of_ms=closed_at, decision_timestamp_ms=decision,
+                                direction=signal["direction"])
+            if not self._entry_gate("ema_slope", signal, window, timestamp_ms, slope, reason,
+                                    metric="ema200_slope", **ema_evidence):
+                return None
+            ema_evidence = dict(ema200_slope=slope, ema_feature_as_of_ms=closed_at)
         if window is not None:
             window["filled"] += 1
             self.open_trade_window = window
@@ -845,10 +889,11 @@ class RollingVolumeProfile:
             position["force_exit_timestamp_ms"] = timestamp_ms + self.config.max_holding_hours * HOUR
         self.positions[key] = position
         self._record_entry_geometry(position, price)
+        self.entry_geometry[position["setup_id"]].update(ema_evidence)
         self._entry_status(signal, "filled")
         return position
 
-    def _entry_gate(self, name, signal, window, timestamp_ms, ratio, rejection):
+    def _entry_gate(self, name, signal, window, timestamp_ms, value, rejection, *, metric="ratio", **evidence):
         audit = self.observation_diagnostics.setdefault(f"{name}_filter", dict(evaluated=0, rejected=0,
                                                                                rejected_entries=[]))
         audit["evaluated"] += 1
@@ -856,7 +901,7 @@ class RollingVolumeProfile:
             return True
         audit["rejected"] += 1
         audit["rejected_entries"].append(dict(setup_id=signal["setup_id"], timestamp_ms=timestamp_ms,
-                                              ratio=ratio, reason=rejection))
+                                              reason=rejection, **{metric: value}, **evidence))
         status = f"blocked_by_{name}"
         if window is not None:
             window[status] = window.get(status, 0) + 1
