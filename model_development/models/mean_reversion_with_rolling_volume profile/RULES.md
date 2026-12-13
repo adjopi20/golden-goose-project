@@ -161,6 +161,12 @@ Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.js
 
 ## Riwayat iterasi
 
+### ITER-016 — 2026-12-13
+
+- Parent ITER-015. Tambahkan rentang TP `[0,5, 1,5)` dan `[0,5, 2)` pada ATR Wilder(14) dari candle 1H terakhir yang selesai. Pilihan lama dan default Off tetap berlaku.
+- Katalog Observe menampilkan Maksimum jarak SL terhadap TP: Off, 1,5×, 2×, dan 2,5×. Gunakan filter `min_reward_risk` yang sudah ada dengan nilai kebalikan `None`, `1/1.5`, `0.5`, dan `0.4`. Ukur dari calon fill ke TP dan SL akhir, sebelum biaya dan perbedaan harga eksekusi exit. Kesetaraan pada ambang lolos; penolakan tidak memakai kuota. Filter tidak mengubah level.
+- Hipotesis: rentang TP yang lebih luas dapat menambah kesempatan entry. Uji apakah batas maksimum SL/TP meningkatkan payoff net tanpa membuang terlalu banyak pemenang. Bukti awal dari ledger 46 trade pada run `gui_20261213_041146_086891_d1278763`: subset maksimum 1,5× menghasilkan 17 trade dan +0,70R, maksimum 2× menghasilkan 32 trade dan +4,83R, baseline +4,07R. Subset bukan hasil replay. Kombinasi baru belum diuji pada data pasar.
+
 ### ITER-015 — 2026-12-12
 
 - Parent ITER-014. Tambahkan `sl_atr_band="1+"` di Observe dan GUI untuk menerima jarak SL akhir minimal 1 ATR Wilder(14) 1H pada calon fill. ATR wajib tersedia dari candle 1H yang sudah selesai. Tidak ada batas atas. Pilihan Off dan `1-2` tetap berlaku.

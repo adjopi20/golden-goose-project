@@ -42,6 +42,12 @@ def test_extreme_stop_geometry_and_hourly_atr_at_fill(direction):
         ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8, sl_atr_band="1+"), 5., 2., True, 5.),
         ("attempt_extreme_minimum", dict(minimum_stop_to_target=.8), 4., 2., False, None),
         ("attempt_extreme_minimum", dict(tp_atr_band="off", sl_atr_band="1+"), 5., None, False, None),
+        ("attempt_extreme", dict(tp_atr_band="0.5-1.5", sl_atr_band="off"), 2., 4., True, 2.),
+        ("attempt_extreme", dict(tp_atr_band="0.5-1.5", sl_atr_band="off"), 2., 1.5, True, 2.),
+        ("attempt_extreme", dict(tp_atr_band="0.5-1.5", sl_atr_band="off"), 2., 2/1.5, False, None),
+        ("attempt_extreme", dict(tp_atr_band="0.5-2", sl_atr_band="off"), 2., 4.01, False, None),
+        ("attempt_extreme", dict(tp_atr_band="0.5-2", sl_atr_band="off"), 2., 2/1.5, True, 2.),
+        ("attempt_extreme", dict(tp_atr_band="0.5-2", sl_atr_band="off"), 2., 1., False, None),
     ]:
         defaults = dict(minimum_stop_to_target=1.2, tp_atr_band="1-2", sl_atr_band="1-2")
         model = extreme_model(stop_mode=mode, calculation_timeframe="15m", max_holding_hours=24,
@@ -371,8 +377,8 @@ def test_fee_tp_rejects_invalid_threshold(cap):
         extreme_model(max_fee_tp=cap)
 
 
-@pytest.mark.parametrize("threshold", [None, 1., 1/1.2, 1/1.5, 1.5])
-@pytest.mark.parametrize("actual", [.5, 1/1.5, 1/1.2, 1., 1.5, 2.])
+@pytest.mark.parametrize("threshold", [None, 1., 1/1.2, 1/1.5, .5, .4, 1.5])
+@pytest.mark.parametrize("actual", [.39, .4, .49, .5, 1/1.5, 1/1.2, 1., 1.5, 2.])
 @pytest.mark.parametrize("direction", ["long", "short"])
 def test_actual_reward_risk_filter_and_fill_quota(threshold, actual, direction):
     model = extreme_model(min_reward_risk=threshold, daily_entry_profile="1x")

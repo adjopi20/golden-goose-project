@@ -714,3 +714,14 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Read-only BTCUSDC comparison against e62ff34, three trials each with isolated temporary outputs and checksum. Mixed proof 480,845 rows: 11.72s to 0.97s median (12.1x). Plain June/July seam 652,964 rows: 4.84s to 1.01s (4.8x). All six Parquet SHA-256 values matched old versus new.
 - Dataset, research runner/GUI, Observe and Backtest gate: 89 passed, 2 PostgreSQL skips, 105 subtests. Both tightened fixtures reran green after pointing the native-proof assertion to the split batch boundary. Covers first late gap with no published file and native proof required across batches.
 - Benchmark bounds apply to snapshot build, not the whole 150M-row Observe. Future runs use the new cache key; old receipts stay pinned. No new script, dependency, cross-window cache composition, or market replay.
+
+
+### 2026-12-13 WIB - Codex - Model Dev/UI - wider TP ATR bands and maximum SL/TP - berjalan
+
+- Owner requested strategy and Observe GUI support. Local main and GitHub matched at 9aaf5e9 before edits. TP bands and three ratio limits are wired to the existing runner. Synthetic strategy and GUI checks are running.
+
+
+### 2026-12-13 WIB - Codex - Model Dev/UI - wider TP ATR bands and maximum SL/TP - selesai
+
+- ITER-016 adds TP/ATR 1H bands [0.5,1.5) and [0.5,2). Filter entry offers Off or maximum SL/TP 1.5x, 2x and 2.5x via the existing reciprocal min_reward_risk gate. The candidate fill and final stop/target determine eligibility before fees. Equality passes and rejection does not consume entry quota.
+- 261 strategy, rolling GUI, research runner and results tests passed. AppTest dispatched the 16 synthetic cases and checked their committed receipt. No market replay or historical research data changes. Next: compare against the prior narrow band and ratio Off in Observe.

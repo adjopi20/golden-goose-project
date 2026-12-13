@@ -101,7 +101,9 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert input_by_label(app.button_group,"Maksimum fee/R").value == [.05,.10,.20]
     from model_development.research_gui import variation_value, variation_groups
     assert variation_value("min_reward_risk", 1/1.2) == "Maks Risk:Reward 1.2:1"
-    assert variation_value("min_reward_risk", 1/1.5) == "Maks Risk:Reward 1.5:1"
+    assert variation_value("min_reward_risk", 1/1.5) == "1,5× TP"
+    assert variation_value("min_reward_risk", .5) == "2× TP"
+    assert variation_value("min_reward_risk", .4) == "2,5× TP"
     assert variation_value("min_reward_risk", 1.5) == "Min Reward:Risk 1.5:1"
     assert variation_value("min_reward_risk", None) == "Off"
     assert variation_groups(["config:min_reward_risk"], plan.ROLLING_PROFILE) == {
@@ -157,27 +159,33 @@ def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environm
                tp_atr_band="1-2", max_fee_tp=.25)
     assert has(lookback_bars=64, min_extreme_stop_to_target=1.2, max_fee_tp=.15)
     # Dispatch a small real sweep on the synthetic data.
+    bands = ["0.5-1.5", "0.5-2"]
+    minimum_rewards = [None, 1/1.5, .5, .4]
     for label, value in {"Jendela rolling": ["64x15m"], "Stop loss": ["attempt_extreme_minimum"],
-                         "Jarak TP / ATR 1H": ["1-2"], "Jarak SL / ATR 1H": ["1+"],
+                         "Jarak TP / ATR 1H": bands, "Jarak SL / ATR 1H": ["1+"],
+                         "Maksimum jarak SL terhadap TP": minimum_rewards,
                          "Jarak minimum SL terhadap TP": [.8], "Maksimum holding": [24, 48],
                          "Maksimum fee/R": [None], "Maksimum fee/TP": [.25]}.items():
         input_by_label(app.button_group, label).set_value(value)
     app.run()
-    assert any("2 siap" in e.value for e in app.subheader)
+    assert any("16 siap" in e.value for e in app.subheader)
     button = input_by_label(app.button, "Run")
     assert not button.proto.disabled, [e.value for e in app.info]
     button.click().run()
     request = next(run.JOBS.glob("*/job.json"))
     grid = json.loads(request.with_name("grid.json").read_text())
-    assert [c["max_holding_hours"] for c in grid] == [24, 48]
-    assert all(c["tp_atr_band"] == "1-2" and c["sl_atr_band"] == "1+" and c["minimum_stop_to_target"] == .8
+    axes = {(h, band, ratio) for h in (24, 48) for band in bands for ratio in minimum_rewards}
+    assert {(c["max_holding_hours"], c["tp_atr_band"], c["min_reward_risk"]) for c in grid} == axes
+    assert all(c["sl_atr_band"] == "1+" and c["minimum_stop_to_target"] == .8
                and c["min_extreme_stop_to_target"] is None and c["max_fee_tp"] == .25 for c in grid)
     run.worker(request.parent.name)
     saved = run.read_json(request)
     receipt = read_batch(run.job_output(saved)/"run.json", verify=True)
     assert receipt["status"] == "complete"
-    assert receipt["iteration_id"] == "ITER-015"
-    assert [j["configuration"]["max_holding_hours"] for j in receipt["jobs"]] == [24, 48]
+    assert receipt["iteration_id"] == "ITER-016"
+    assert len(receipt["jobs"]) == len(axes)
+    assert {(c["max_holding_hours"], c["tp_atr_band"], c["min_reward_risk"])
+            for c in (j["configuration"] for j in receipt["jobs"])} == axes
     assert receipt["jobs"][1]["diagnostics"]["prepared_setup_cache"]["reused"]
 
 
@@ -185,7 +193,8 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
     _, dataset, _ = environment
     choices={f["id"]:[a["value"] for a in f["alternatives"]] for f in plan.ROLLING_CATALOGUE["fields"]}
     # Fill-only filters are covered by the independent sweep above.
-    choices.update(tp_atr_band=["off"], sl_atr_band=["off"], max_holding_hours=[None], max_fee_tp=[None])
+    choices.update(tp_atr_band=["off"], sl_atr_band=["off"], max_holding_hours=[None], max_fee_tp=[None],
+                   min_reward_risk=[None])
     cases, blocked, _ = plan.rolling_profile_cases(choices)
     assert cases and blocked > 0
     assert all(c["entry_mode"] != "extreme" or c["stop_mode"] != "profile" for c in cases)

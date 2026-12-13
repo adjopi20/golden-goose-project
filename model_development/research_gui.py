@@ -96,7 +96,6 @@ VARIATION_LABELS = {
     "max_risk_distance_percentile": "Max risk distance",
     "max_fee_r": "Max fee/R",
     "max_fee_tp": "Maksimum fee/TP",
-    "min_reward_risk": "Batas Risk/Reward aktual",
     "entry_filter": "Entry filter historis",
     "entry_filter_preset": "Preset filter entry",
     "filter_location_enabled": "Syarat lokasi open",
@@ -188,8 +187,11 @@ def variation_value(name, value):
     if name == "max_fee_r" and isinstance(value, (int, float)):
         return f"{value:g}R"
     if name == "min_reward_risk":
-        return {None: "Off", 1.: "Maks Risk:Reward 1:1", 1/1.2: "Maks Risk:Reward 1.2:1",
-                1/1.5: "Maks Risk:Reward 1.5:1", 1.5: "Min Reward:Risk 1.5:1"}.get(value, value)
+        field = next(f for f in ROLLING_CATALOGUE["fields"] if f["id"] == name)
+        legacy_labels = {1.: "Maks Risk:Reward 1:1", 1/1.2: "Maks Risk:Reward 1.2:1",
+                         1.5: "Min Reward:Risk 1.5:1"}
+        return next((a["label"] for a in field["alternatives"] if a["value"] == value),
+                    legacy_labels.get(value, value))
     if name == "atr_filter":
         return {"off": "Off", "p15_p85": "P15-P85 (70% tengah)"}.get(value, value)
     if name in {"stop_mode", "tp_atr_band", "sl_atr_band", "max_holding_hours", "minimum_stop_to_target",

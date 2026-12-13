@@ -23,7 +23,8 @@ from utils.closed_candle_context import CandleContext, timeframe_ms
 HOUR = timeframe_ms("1h")
 DAY = 24 * HOUR
 DISTANCE_ATR_BARS = 14
-DISTANCE_ATR_BANDS = {"0.5-1": (0.5, 1.0), "1-2": (1.0, 2.0), "1+": (1.0, float("inf"))}
+TP_ATR_BANDS = {"0.5-1": (0.5, 1.0), "0.5-1.5": (0.5, 1.5), "0.5-2": (0.5, 2.0), "1-2": (1.0, 2.0)}
+SL_ATR_BANDS = {"1-2": (1.0, 2.0), "1+": (1.0, float("inf"))}
 LANE = "rolling_volume_profile"
 DAILY_ENTRY_LIMITS = {"1x": 1, "2x": 2, "4x": 4, "unlimited": None}
 
@@ -51,8 +52,9 @@ class Config:
     minimum_stop_to_target: float = 1.0
     min_extreme_stop_to_target: float | None = None
     max_holding_hours: int | None = None
-    # Legacy CLI grids retain the original filters and their semantics.
+    # The GUI's maximum SL/TP is stored as its reciprocal, minimum reward/risk.
     min_reward_risk: float | None = None
+    # Legacy CLI grids retain the daily ATR filter.
     atr_filter: str = "off"
     base_timeframe: str = field(default="1m", init=False)
     calculation_timeframe: str = "1h"
@@ -60,7 +62,7 @@ class Config:
     observation_window: dict | None = None
 
     def __post_init__(self):
-        if self.tp_atr_band not in ("off", "0.5-1", "1-2") or self.sl_atr_band not in ("off", "1-2", "1+"):
+        if self.tp_atr_band not in ("off", *TP_ATR_BANDS) or self.sl_atr_band not in ("off", *SL_ATR_BANDS):
             raise ValueError("Invalid TP/SL distance band for ATR(14) 1H")
         if self.max_holding_hours is not None and (type(self.max_holding_hours) is not int
                                                    or self.max_holding_hours not in (24, 48)):
@@ -823,11 +825,13 @@ class RollingVolumeProfile:
                 return None
         if self.config.uses_hourly_atr_gate:
             atr = self.distance_atr.get(timestamp_ms//HOUR*HOUR)
-            for name, distance, band in (("tp_atr", reward, self.config.tp_atr_band),
-                                         ("sl_atr", abs(price-stop), self.config.sl_atr_band)):
+            for name, distance, band, bands in (
+                ("tp_atr", reward, self.config.tp_atr_band, TP_ATR_BANDS),
+                ("sl_atr", abs(price-stop), self.config.sl_atr_band, SL_ATR_BANDS),
+            ):
                 if band == "off":
                     continue
-                lower, upper = DISTANCE_ATR_BANDS[band]
+                lower, upper = bands[band]
                 ratio = distance / atr if atr is not None else None
                 reason = "not_ready" if ratio is None else (
                     "outside_band" if not lower <= ratio < upper else None)

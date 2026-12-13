@@ -372,6 +372,14 @@
           "label": "0,5–<1 ATR"
         },
         {
+          "value": "0.5-1.5",
+          "label": "0,5–<1,5 ATR"
+        },
+        {
+          "value": "0.5-2",
+          "label": "0,5–<2 ATR"
+        },
+        {
           "value": "1-2",
           "label": "1–<2 ATR"
         }
@@ -400,6 +408,33 @@
         }
       ],
       "help": "Jarak entry ke SL akhir dibagi ATR Wilder(14) dari candle 1H yang selesai. Kedua filter menerima tepat 1 ATR. Pilihan 1–<2 menolak 2 ATR ke atas. Pilihan ≥1 ATR tidak punya batas atas.",
+      "tab": "Filter entry"
+    },
+    {
+      "id": "min_reward_risk",
+      "runner_key": "min_reward_risk",
+      "gui_title": "Maksimum jarak SL terhadap TP",
+      "default": null,
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off"
+        },
+        {
+          "value": 0.6666666666666666,
+          "label": "1,5× TP"
+        },
+        {
+          "value": 0.5,
+          "label": "2× TP"
+        },
+        {
+          "value": 0.4,
+          "label": "2,5× TP"
+        }
+      ],
+      "help": "Tolak entry jika jarak dari calon fill ke SL akhir melebihi kelipatan jarak ke TP, sebelum fee dan perbedaan harga exit. Tepat pada ambang lolos. Filter tidak menggeser TP atau SL.",
       "tab": "Filter entry"
     },
     {
@@ -513,14 +548,15 @@
       "max_fee_r",
       "tp_atr_band",
       "sl_atr_band",
+      "min_reward_risk",
       "max_fee_tp",
       "recent_bars",
       "confirmation_hours",
       "horizon_hours"
     ],
     "pending": [],
-    "last_sync": "2026-12-12",
-    "verification": "AppTest dispatches a synthetic 24/48h Observe sweep with SL/ATR >=1 and minimum SL 0.8 times TP. The local Streamlit agent API verified both option labels and selection. Strategy tests cover the inclusive threshold, stops above 2 ATR, missing ATR, and both trade directions."
+    "last_sync": "2026-12-13",
+    "verification": "AppTest previews and dispatches both wider TP/ATR bands and the maximum SL/TP alternatives through the existing Observe runner. Strategy tests cover range boundaries, ratio acceptance and rejection, and both trade directions."
   },
-  "iteration": "ITER-015"
+  "iteration": "ITER-016"
 }
