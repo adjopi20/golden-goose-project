@@ -1,7 +1,7 @@
 # BRIEF — Mean Reversion with Rolling Volume Profile
 
-- **Checkpoint aktif: CHECKPOINT-001**, dipilih pengguna 2026-12-06. Konfigurasi lengkap dan pin bukti ada di [RULES.md](RULES.md#checkpoint-yang-dipilih-pengguna).
-- **Kandidat beku** BTCUSDC Binance USD-M Futures, profil 200h / 50 bin / VA 70%; entry langsung; TP POC; stop Reward:Risk 1.5:1; filter jarak Off; maksimal 1 fill per 24h dari setup valid pertama. Profil pendek 24h dan horizon 24h untuk diagnosis, tanpa time exit.
-- **Implementasi terakhir ITER-017**. Observe dan GUI mendukung filter arah slope EMA 200 dari candle selesai pada interval setup (1H atau 15m). Default Off. Riwayat dan aturan lengkap ada di RULES.
-- **Bukti development** run `gui_20261206_095559_876747_46c0fc89`, job `aa985131e56a36f084c89f7fdf20871c73d785ed227526b9b566c093b17521df`, periode 1–29 Nov 2026 UTC. 14 trade, 7 menang / 7 kalah, gross +3.5013R, net +2.7166R, risiko tetap 1 dan fee 4 bps per sisi. Nol posisi terbuka. Seleksi setelah inspeksi hasil; belum FINAL OOS.
-- **Berikutnya** bandingkan EMA 200 slope Off dan On dengan konfigurasi 24 × 1H yang sama. Filter baru belum direplay pada data pasar. CHECKPOINT-001 tetap pembanding.
+- **Checkpoint aktif BTCUSDC: CHECKPOINT-002**, dipilih pengguna 2026-12-14. Lima varian beku dengan hasil historis 75, 206, 118, 53, dan 104 trade. [Kontrak dan pin bukti](RULES.md#checkpoint-002--2026-12-14--lima-kandidat-btcusdc-extreme--poc) · [Grid Observe](observe_btcusdc_checkpoint_002.json).
+- **Basis beku** 24 × 1H, 50 bin, VA 70%, Extreme → POC, SL ekstrem percobaan, kuota 4×, holding 48 jam, EMA slope Off, minimum SL/TP 1,2×, maksimum fee/R 0,20R, maksimum fee/TP 20%. Lima varian berbeda pada filter TP/ATR, SL/ATR dan maksimum SL/TP.
+- **Bukti development** BTCUSDC 1 Feb 2024–29 Nov 2026 UTC, risiko tetap 1 USDC, fee 4 bps per sisi. Kelima varian terpilih setelah inspeksi hasil. Status selection. FINAL OOS belum ditetapkan.
+- **Implementasi terakhir ITER-017** mendukung EMA 200 slope Off/On di interval setup. Sweep EMA On memiliki 128 kombinasi dengan nol hasil positif di ketiga tahun. [Riwayat iterasi](RULES.md#riwayat-iterasi).
+- **Berikutnya** riset aset lain pada keluarga yang sama. Pencarian konfigurasi BTCUSDC ditutup. [CHECKPOINT-001](RULES.md#checkpoint-001--2026-12-06--btcusdc-poc--rewardrisk-151) tersedia sebagai pembanding historis.

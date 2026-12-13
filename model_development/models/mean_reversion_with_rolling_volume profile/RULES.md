@@ -159,13 +159,91 @@ Sumber data pinned, relatif terhadap `storage/datasets/`, backend monthly, segme
 
 Snapshot riset pada `tmp/research_gui/gui_20261206_095559_876747_46c0fc89/job.json` mencatat 18.877.831 baris dan batas print efektif, termasuk warm-up dan print tepi. Gunakan pin historis itu untuk reproduksi hasil ini; katalog aktif dapat menunjuk revisi lain di kemudian hari. Langkah berikutnya: diskusi premis baru pengguna; checkpoint ini menjadi pembanding tersimpan.
 
+### CHECKPOINT-002 — 2026-12-14 — Lima kandidat BTCUSDC Extreme → POC
+
+Pengguna memilih kelima konfigurasi di bawah dan menutup pencarian konfigurasi BTCUSDC. Pilihan ini merupakan **checkpoint riset tahap selection** dari Observe pada data development. Kelimanya tetap menjadi kandidat independen untuk validasi selanjutnya. Periode FINAL OOS belum ditetapkan. CHECKPOINT-001 disimpan sebagai acuan historis.
+
+#### Kontrak riset dan grid
+
+- **Pasar dan setup** memakai Binance USD-M Futures BTCUSDC, long dan short. Profil 24 candle selesai × 1H UTC, 50 bin, Value Area 70%. Mekanisme Extreme membutuhkan crossing kembali ke VA dan candle konfirmasi selesai dengan body searah pantulan. Kandidat kedaluwarsa saat candle pemicu keluar dari jendela profil. Entry pada print pertama candle berikutnya.
+- **Exit dan kuota** memakai POC profil saat fill dan SL pada ekstrem percobaan sebelum fill tanpa buffer. TP/SL tetap setelah entry. Deadline 48 jam dari fill. Replay memakai print sesudah pemicu TP/SL atau print pertama pada/setelah deadline sesuai presedensi pemicu. Satu posisi per kandidat dengan kuota 4× per jendela 24 jam dan aturan berhenti setelah dua net loss berturut-turut dalam jendela sesuai ITER-003.
+- **Filter bersama** memakai minimum SL ekstrem terhadap TP ≥1,2×, maksimum fee/R 0,20R, maksimum fee/TP 20%, EMA slope Off, filter ATR harian Off, dan filter jarak POC Off. TP/ATR dan SL/ATR, jika aktif, memakai ATR Wilder(14) dari candle 1H selesai. Batas SL/TP menyaring entry tanpa menggeser stop.
+- **Eksekusi dan cakupan** memakai Observe next-print, fixed quote risk 1 USDC per trade dan fee 4 bps pada masing-masing fill. Aset dan varian direplay secara independen. Posisi terbuka di cutoff disensor. Periode UTC `[2024-02-01T00:00:00Z, 2026-11-30T00:00:00Z)`, warm-up dari `2024-01-31T00:00:00Z`, kebijakan kontinuitas ID `error` dengan bukti native repair dari snapshot historis.
+
+[Grid replay beku](observe_btcusdc_checkpoint_002.json) berisi tepat lima konfigurasi lengkap dalam urutan tabel. Angka jumlah trade di tabel adalah identitas hasil historis. Pada GUI, masukkan satu baris pada satu waktu agar kombinasi tambahan tidak terbentuk.
+
+| Posisi grid | Bukti trade | TP / ATR 1H | SL / ATR 1H | Maks. SL / TP | `min_reward_risk` |
+|---:|---:|---|---|---:|---:|
+| 1 | 75 | Off | Off | 1,5× | 2/3 |
+| 2 | 206 | Off | Off | Off | null |
+| 3 | 118 | Off | 1–<2 | Off | null |
+| 4 | 53 | 0,5–<1 | Off | 2× | 0,5 |
+| 5 | 104 | 0,5–<1 | Off | Off | null |
+
+#### Hasil development yang dipilih
+
+Gross, fee, net dan max DD memakai unit R pada risiko tetap. Expectancy dalam R/trade. Net tahunan ditetapkan berdasarkan entry UTC. Max DD dihitung dari P&L posisi yang sudah ditutup.
+
+| Posisi grid | Trade | WR net | PF net | Gross R | Fee R | Net R | Expectancy | Max DD R | Net R 2024 / 2025 / 2026 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 75 | 73.33% | 1.653 | +19.39 | 5.42 | +13.97 | +0.186 | 2.60 | +9.64 / +4.40 / −0.07 |
+| 2 | 206 | 72.82% | 1.250 | +28.22 | 13.51 | +14.71 | +0.071 | 4.13 | +11.24 / +3.41 / +0.06 |
+| 3 | 118 | 72.03% | 1.220 | +16.31 | 8.56 | +7.76 | +0.066 | 3.85 | +2.50 / +2.19 / +3.07 |
+| 4 | 53 | 75.47% | 1.542 | +12.56 | 4.89 | +7.68 | +0.145 | 4.42 | +5.02 / +1.74 / +0.91 |
+| 5 | 104 | 76.92% | 1.332 | +16.05 | 7.48 | +8.57 | +0.082 | 5.16 | +2.35 / +0.84 / +5.38 |
+
+Pemilihan pengguna juga mempertimbangkan dua ilustrasi dari ledger yang sama. Compound 1% membentuk kurva saldo posisi tertutup dengan faktor `1 + 0.01 * net_R` per trade. Stress biaya 2026 menambah 1 bps pada masing-masing notional fill entry dan exit. Keduanya memakai fill yang tersimpan, dengan status simulasi ledger.
+
+| Posisi grid | Compound 1% | Max DD compound | Net 2026 pada biaya tambahan |
+|---:|---:|---:|---:|
+| 1 | +14.73% | 2.61% | −0.50R |
+| 2 | +15.25% | 4.06% | −1.03R |
+| 3 | +7.73% | 3.84% | +2.29R |
+| 4 | +7.83% | 4.34% | +0.53R |
+| 5 | +8.71% | 5.07% | +4.83R |
+
+#### Bukti dan reproduksi
+
+Snapshot bersama `research_events_v1`, segmen `oct-nov-2026-sequence`, 330.253.250 baris. SHA-256 snapshot `7b3c2199b54218714e329e50e2882e3cd6b254b0b6c83432331d1aa7f78f5ab2` telah diverifikasi. Batas print efektif `1706659199776` hingga `1795996800126` ms. Pin lengkap part bulanan dan bukti native repair tersedia di `research_data` dalam receipt historis.
+
+| Posisi grid | Receipt sumber | Configuration ID historis | Ledger checkpoint dan SHA-256 |
+|---:|---|---|---|
+| 1 | [ITER-017](runs/gui_20261213_163855_119642_3161079c/run.json) | `cdf64e3954b6c682fdba61cf17986a0ab7d248c40604751a27c727f0938ffca1` | `00000123.parquet` · `1c53af4736d85b7951d5ad988a8b41780640d754a816a24a59b28efecaba57d3` |
+| 2 | [ITER-017](runs/gui_20261213_163855_119642_3161079c/run.json) | `60c04d6f76555bf8a7c46ccee7746b36dbb838e35ff874ded1e4d58570503c7f` | `00000121.parquet` · `02d47943371c55876430412b17916ae728d2d30cf13a60f9540d1b946e10d945` |
+| 3 | [ITER-017](runs/gui_20261213_163855_119642_3161079c/run.json) | `d181007e95ac5ee71e606008a6273f34f19185f84cfc4139b98b0427c4246194` | `00000125.parquet` · `8bb2be87e0e6502383b328076af6feddca33a0940470d41d04bb9d7c724932a1` |
+| 4 | [ITER-016](runs/gui_20261213_142412_869953_dbf05afc/run.json) | `4b75d35bb3125a7a3701dac6dda3257eeadda6a7478adcd0014abbb1def66ea9` | `00000087.parquet` · `7e8adbe86461dc19fa43f7fb47b17eb00766756136e7a8f8ad0da5ee98834050` |
+| 5 | [ITER-017](runs/gui_20261213_163855_119642_3161079c/run.json) | `887433b3591fc9031e2cefc49d9f305cb20477dd1cc6c1bfdc7aef18461f3d31` | `00000129.parquet` · `ded6c3bd810c57058e6e10d56b9c414f8d8ff9bc99fb162e56aa5e4f260bbbe5` |
+
+- **ITER-017** `gui_20261213_163855_119642_3161079c` cocok dengan dependensi repo pada commit `5b8ab9604b8e5114a0498734a3fe0d343c7aa4fa`. SHA-256 `strategy.py` `c9be4959fc0ed30dcb3548af0394c43ce42dd31fe5471ab7aa09f6234750fb48`. SHA-256 receipt `9d25179b69f37121393f6f1ef5e728deeb9270d57e8d5e21f965f5bbfb33247a`. SHA-256 master `3fe89cecf58bbb91a3237cea8a0ada6bb30d57f8ef902a61aae15604cee4734d`.
+- **ITER-016** `gui_20261213_142412_869953_dbf05afc` cocok dengan dependensi repo pada commit `dec9a93fce7b676ac09434553a35e60941f04a22`. SHA-256 `strategy.py` `ee2357669004dc2453495d690679c2681ff8cda247da0ac3635b1f20b2705c77`. SHA-256 receipt `ca8eb5750e8e3830529042f163dad721090df0c9600f67a3e342e93476d9ed4a`. SHA-256 master `38bb991c9d58177e9abbc34afe448ac59819dfe778cf8944cf0365017719f461`.
+- Grid memakai model ITER-017 dengan `ema_slope_filter=false` eksplisit. Bukti 53 trade tetap diikat ke job ITER-016. Gunakan commit historis terkait saat audit membutuhkan versi yang persis sama.
+- Contoh replay berikut memakai runner Observe bersama, snapshot dengan SHA-256 di atas, kode yang cocok dengan pin ITER-017 dan direktori output baru. Status `development` mengikuti periode yang telah diperiksa.
+
+```powershell
+$model = 'model_development/models/mean_reversion_with_rolling_volume profile'
+$snapshot = 'tmp/cache/observe/monthly_snapshots/eeedb76d76e1c2a4bbac430f48f2d72b8f3fc6d2c135d368998f264a0125e99b/BTCUSDC-aggTrades-snapshot.parquet'
+$output = Join-Path $model 'runs/checkpoint_002_btcusdc_reproduction_001'
+$observeArgs = @(
+    '-B', '-m', 'model_development.phase_1.observe', '--batch',
+    '--model', "$model/strategy.py", '--grid-file', "$model/observe_btcusdc_checkpoint_002.json",
+    '--input', $snapshot, '--output', $output, '--cache-dir', 'tmp/cache/observe',
+    '--start', '2024-02-01', '--end', '2026-11-30', '--venue', 'binance', '--id-policy', 'error',
+    '--risk', '1.0', '--entry-fee-bps', '4.0', '--exit-fee-bps', '4.0',
+    '--iteration', 'ITER-017', '--checkpoint', 'CHECKPOINT-002', '--inspection-status', 'development'
+)
+& .venv/Scripts/python.exe @observeArgs
+```
+
+Langkah riset yang dipilih pengguna adalah melanjutkan ke aset lain dalam keluarga yang sama. Penggunaan checkpoint BTC pada periode baru memerlukan batas periode yang dideklarasikan sebelum melihat hasil. Kontrak ini berlaku untuk riset Observe.
+
 ## Riwayat iterasi
 
 ### ITER-017 — 2026-12-13
 
 - Parent ITER-016. Filter entry `ema_slope_filter` Off/On (default Off) mengikuti interval setup 1H atau 15m. Pakai EMA standar riset pada harga close dengan seed SMA 200 candle dan alpha 2/201.
 - Saat keputusan entry, bandingkan EMA dari candle terakhir yang sudah selesai dengan EMA dari candle sebelumnya. Slope positif menerima long dan slope negatif menerima short. Slope datar, arah berlawanan, atau EMA belum siap menolak entry tanpa memakai kuota. Warm-up memerlukan 201 candle untuk dua nilai EMA pertama. Candle kosong memulai ulang seed, sementara jalur exit posisi tetap berjalan.
-- Hipotesis: pantulan ke target searah slope lebih sering mencapai tujuan. Sweep Off/On tersedia di Observe. Belum ada replay data pasar untuk filter ini.
+- Hipotesis: pantulan ke target searah slope lebih sering mencapai tujuan. Sweep Off/On tersedia di Observe.
+- Bukti development 2026-12-14 WIB: [sweep EMA On](runs/gui_20261213_174821_337375_eae2bd3a/run.json) pada 24 × 1H BTCUSDC. Dari 128 kombinasi, 16 positif secara total dan nol positif di ketiga tahun. Net terbaik +2,55R dari 63 trade. Kelima pilihan CHECKPOINT-002 memakai EMA Off.
 
 ### ITER-016 — 2026-12-13
 

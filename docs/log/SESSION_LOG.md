@@ -742,3 +742,14 @@ No push, VPS access, deployment, service restart, or production journal edits.
 
 - Published catalogue control under Filter entry, default Off, with independent On/Off sweep. Decision uses consecutive closed EMA(200) values on the selected setup interval; rising permits long, falling permits short, flat or unavailable blocks. Requires 201 observed bars for the first comparison and reseeds after empty candles. Checked cache pinning and runner warm-up.
 - Regression suite passed 263 tests. Corrected the new GUI test fixture to supply quote risk and reran that case successfully, verifying dispatch, warm-up, decision diagnostics and prepared cache reuse. No market replay or deployment.
+
+
+### 2026-12-14 WIB - Codex - Model Dev - freeze five BTCUSDC rolling-profile candidates - berjalan
+
+- Owner selected the 75/206/118/53/104-trade configurations and closed BTC tuning. Verified source job evidence, snapshot SHA-256 and historical runtime pins. Wrote CHECKPOINT-002 research contract and exact five-case Observe grid. Verifying configuration and catalogue parity before commit.
+
+
+### 2026-12-14 WIB - Codex - Model Dev - freeze five BTCUSDC rolling-profile candidates - selesai
+
+- CHECKPOINT-002 records the five owner-selected 24x1H Extreme/POC/BTCUSDC cases (75/206/118/53/104 trades), all holding48 and EMA Off. RULES keeps CHECKPOINT-001 as historical and records source jobs, commits, receipt/ledger hashes, selection evidence, and reproduction instructions. BRIEF records BTC selection closed and next research in the same strategy on another asset.
+- Verified two finalized source runs and their checkpoint checksums, exact selected master rows, and SHA-256 of the shared 6.6 GB typed snapshot. All five explicit grid cases load in the existing Observe model, match the GUI catalogue plan and resolve to historical effective settings; the ITER-016 case has explicit EMA Off under ITER-017. CLI flags parsed offline. No new market run, account replay, selection on another asset, or operational package.
