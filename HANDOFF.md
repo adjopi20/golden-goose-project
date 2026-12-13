@@ -131,12 +131,15 @@ storage/datasets/assets/<symbol>/binance-usd-m/<segment>/<YYYY-MM>--<id>.parquet
 The catalog points to these names; former UUID paths remain present for pinned
 research references. local-list reports last_month and all available_months,
 and the Burst monthly asset dropdown shows the latest month.
-BTCUSDC appears once in the Burst asset picker; the user chooses one of the
-pre/post-2025-07-01 ranges after selecting it. The catalog retains separate
-ID segments and each run stays within one segment.
-Rolling Volume Profile Observe now uses the same monthly asset picker and
-snapshot reader, with warm-up from its longest selected 1H lookback. It keeps
-one declared ID segment per run; Backtest for that strategy is still unavailable.
+BTCUSDC catalog consolidation (2026-12-13): the laptop catalog has one active
+Binance USD-M segment, oct-nov-2026-sequence, for all 35 months (332,361,025
+rows) from 2024-01-04 through 2026-11-30 UTC. The name is retained for existing
+native-repair provenance and future imports. The former pre-2025-07-01 folder
+still holds original files; do not delete it or use that segment for new imports.
+Only 18 partition market keys changed. All paths, hashes, import receipts and
+old run pins remain intact. The June/July 2025 boundary is consecutive.
+The monthly UI shows one range. Rolling Profile Observe accepted July 2, 2025
+with 200h warm-up in AppTest, and the ATR preflight selects June and July parts.
 AAVEUSDC has 18,573,544 rows in 17 active monthly parts (2025-06 through
 2026-10). The original long Parquet was removed at the owner's request after
 source and catalog row counts and every active part hash matched. The original

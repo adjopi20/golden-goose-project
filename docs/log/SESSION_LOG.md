@@ -725,3 +725,9 @@ No push, VPS access, deployment, service restart, or production journal edits.
 
 - ITER-016 adds TP/ATR 1H bands [0.5,1.5) and [0.5,2). Filter entry offers Off or maximum SL/TP 1.5x, 2x and 2.5x via the existing reciprocal min_reward_risk gate. The candidate fill and final stop/target determine eligibility before fees. Equality passes and rejection does not consume entry quota.
 - 261 strategy, rolling GUI, research runner and results tests passed. AppTest dispatched the 16 synthetic cases and checked their committed receipt. No market replay or historical research data changes. Next: compare against the prior narrow band and ratio Off in Observe.
+
+### 2026-12-13 WIB - Codex - Data - BTCUSDC active catalog consolidation - selesai
+
+- Owner approved a single active BTCUSDC Binance USD-M segment. Earlier attempt waited for the LTC importer; owner cancelled it and asked to resume. Used the existing dataset writer lock and one SQLite transaction, moving only 18 partition keys from pre-2025-07-01 to oct-nov-2026-sequence.
+- Active catalog now has 35 months and 332,361,025 rows, Jan 4 2024 to Nov 30 2026 UTC. Boundary agg IDs 123778991 -> 123778992 and native IDs 210986767 -> 210986768. Verified both part SHA-256 values, October repair proof, all paths/metadata/import IDs, and SQLite foreign keys. Prior paths and runs remain untouched. Use oct-nov-2026-sequence for new BTCUSDC imports.
+- Streamlit AppTest using the active catalog shows one range and enables Run for July 2 to Dec 31 2025 with the default 200h warm-up. Preflight with hourly and daily ATR also passes and pins both June and July. No Observe batch launched. The catalog change is local; only context docs are committed.
