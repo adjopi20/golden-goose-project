@@ -697,3 +697,12 @@ No push, VPS access, deployment, service restart, or production journal edits.
 
 - Owner requested strategy and GUI options. ITER-015 adds SL/ATR 1H >=1 with no upper bound and 0.8 times TP as an alternative minimum for the attempt-extreme widening method. ATR uses the last completed 1H candle and gates the final SL before quota; GUI sweeps derive choices from the catalogue. Existing filter options and defaults retain their semantics.
 - Verified local and GitHub main aligned before editing and no active GUI batch. Strategy, rolling GUI, research launcher and results: 194 passed in the broad run; its sole failing baseline fixture still expected ITER-014 and passed on rerun after reading the catalogue iteration. Streamlit agent API verified both new widgets can be selected. AppTest verified synthetic sweep dispatch and cache reuse. No market replay or historical receipt changes.
+
+### 2026-12-13 WIB - Codex - Project System - full-year Observe snapshot latency audit - selesai
+
+- Read-only owner-requested audit of gui_20261213_041146_086891_d1278763 on main710bccc. No source, dataset/catalog, cache, run receipt, worker or service changed/restarted.
+- Run has48 jobs for Jan1-Nov29UTC, snapshot window Dec31-Nov30 including warmup. preparing_data=true, no research_data/source yet; worker.log empty. New exact-window snapshot key dfc44fdc lacks a committed receipt.
+- Existing caches cover Jan-Jun (89,151,222 rows) and Jul-Nov (61,922,651 rows) separately; rolling_monthly_snapshot reuses exact source/window/builder identities and does not compose those two snapshots.
+- local_snapshot in utils/dataset_store.py still calls to_pydict/to_pylist, validates and projects Python dictionaries per row when any selected part has native repair. It projects the whole selected range through this branch. The prior2b2c6ce optimization affected observation_cache readers AFTER snapshot, not this builder.
+- At05:21UTC/12:21WIB, worker25376 CPU4.906s per5s, RSS208.8MB, snapshot2.962GB and growing4.870MB per5s. Process is advancing, not idle/deadlocked; no current exception observed. These samples do not establish remaining ETA or rule out every resource issue.
+- Next bounded fix if authorized: vectorize existing snapshot projection/validation, reuse exact native-proof guards, add scan progress, preserve atomic publication/source identity and synthetic old/new parity. No repair/market rerun or code implementation performed in this audit.
