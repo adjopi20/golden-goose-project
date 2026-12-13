@@ -1,3 +1,10 @@
+## Monthly research snapshot builder - 2026-12-13
+
+Keep snapshot projection and validation columnar in local_snapshot. Preserve
+warm-up/cutoff prints, row order, output schema, original IDs, native evidence
+and checks across batches/parts. Pin the validator source in the snapshot cache
+identity. Publish only after successful validation; progress logs are not receipts.
+
 ## Research reader/progress invariant - 2026-12-12
 
 Typed event validation is vectorized without float coercion of nullable IDs.

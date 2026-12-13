@@ -656,6 +656,7 @@ def launch_run(settings, cases):
 
 def rolling_monthly_snapshot(job, name, *, backend):
     """Pin one validated snapshot for repeated Rolling Observe runs."""
+    from model_development import observation_cache
     from utils import dataset_store, export_dataset
 
     root, parts = Path(job["monthly_root"]), job["monthly_parts"]
@@ -663,7 +664,7 @@ def rolling_monthly_snapshot(job, name, *, backend):
     expected = job["monthly_identity"]
     identity = dict(version=1, backend=backend, parts=parts, sources=expected,
                     window=job["snapshot_window_ms"], pyarrow=pa.__version__,
-                    builder=[digest(module.__file__) for module in (dataset_store, export_dataset)])
+                    builder=[digest(module.__file__) for module in (dataset_store, export_dataset, observation_cache)])
     key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     folder = physical_path(CACHE / "monthly_snapshots" / key)
     path, receipt = folder / name, folder / "snapshot.json"

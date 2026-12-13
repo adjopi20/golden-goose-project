@@ -538,14 +538,21 @@ class NativeEvidence(unittest.TestCase):
                 self.assertEqual(receipt['status'],'committed')
                 self.assertEqual(self.preview(root,path,archive,preview['preview_sha256'])['status'],'already_committed')
             output=base/'SYNTHUSDT-repaired.parquet'
-            store.local_snapshot(root,store.local_parts(root,self.source),T+1000,T+3001,output)
+            with patch.object(store,'BATCH_SIZE',2):
+                store.local_snapshot(root,store.local_parts(root,self.source),T+1000,T+3001,output)
+            self.assertEqual(pq.read_metadata(output).num_row_groups,3)
             table=pq.read_table(output);contract=store.event_contract(table.schema)
             self.assertEqual(table['native_trade_id'].to_pylist(),[None,102,104,105,None])
+            self.assertEqual(table['source_agg_trade_id'].to_pylist(),[10,None,None,None,12])
+            self.assertEqual(table['event_id'].to_pylist(),list(range(5)))
+            self.assertEqual(table['agg_trade_id'],table['event_id'])
             self.assertEqual(sum(table['qty'].to_pylist()),7.)
             permission=store.native_gap_permissions(contract['repairs'])
-            validate_event_projection(table.to_batches()[0],native_gaps=permission)
+            head, following, _ = table.to_batches()
+            previous = validate_event_projection(head,native_gaps=permission)
+            validate_event_projection(following,previous,native_gaps=permission)
             with self.assertRaisesRegex(ValueError,'unproved ID skip'):
-                validate_event_projection(table.to_batches()[0])
+                validate_event_projection(following,previous)
             manifest=[];list(ticks([output],T+1000,T+3000,manifest))
             self.assertEqual(manifest[0]['event_contract']['repairs'][0]['source_proof'],preview['source_proof'])
             cold,info=candle_cache([output],base/'cache');warm,reused=candle_cache([output],base/'cache')
@@ -930,6 +937,7 @@ class MonthlyCatalog(unittest.TestCase):
             self.assertEqual(local_parts(root,dict(zip(("venue","product","symbol"),identity),segment="after-reset"))[0]["rows"],2)
 
     def test_atomic_late_failure_exact_precision_and_gaps(self):
+        from unittest.mock import patch
         from utils.dataset_store import local_import, local_parts, local_snapshot
         with TemporaryDirectory() as folder:
             base=Path(folder)
@@ -940,8 +948,11 @@ class MonthlyCatalog(unittest.TestCase):
             local_import(root,original,identity,"seg",Selection("ms"))
             parts=local_parts(root,source)
             self.assertEqual(pq.read_table(root/parts[0]["path"])["price"][0].as_py(),"1.000000000000000001")
-            with self.assertRaisesRegex(ValueError,r"ID 1 at .* -> ID 3 at .*partition 2026-11.*warm-up"):
-                local_snapshot(root,parts,T,T+3,base/"gap.parquet")
+            with patch("utils.dataset_store.BATCH_SIZE",1):
+                with self.assertRaisesRegex(ValueError,r"ID 1 at .* -> ID 3 at .*partition 2026-11.*warm-up"):
+                    local_snapshot(root,parts,T,T+3,base/"gap.parquet")
+            self.assertFalse((base/"gap.parquet").exists())
+            self.assertEqual(list(base.glob(".snapshot-*")),[])
             patch=csv_source(base,"repair.csv",[row(2,T+1)])
             local_import(root,patch,identity,"seg",Selection("ms"))
             repaired=local_parts(root,source)

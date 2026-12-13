@@ -47,6 +47,13 @@ candle/setup cache rebuild; no cache identity exemption was added.
 Original gui_20261212_044042_428923_806b5e2e completed 18/18 on its original worker;
 no strategy, dataset, snapshot or user run was changed by this optimization.
 
+Snapshot optimization (2026-12-13): the existing monthly builder streams Arrow
+batches through columnar projection and validation. The completed Jan-Nov study
+built a 150,504,551-row snapshot in about 70 minutes before this change. Bounded
+BTCUSDC benchmarks including writes and checksum: mixed repair 11.72s to 0.97s
+(12.1x); plain cross-month 4.84s to 1.01s (4.8x), with identical Parquet bytes.
+New cache keys pin the builder and validator. Historical receipts stay intact.
+
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di
 [docs/research_protocol/](docs/research_protocol/README.md). Aturan strategi dan

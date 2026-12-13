@@ -1363,8 +1363,10 @@ def local_window_parts(parts, start, end):
 
 
 def local_snapshot(root, parts, start, end, output):
+    import numpy as np
     import pyarrow.compute as pc
     from tempfile import TemporaryDirectory
+    from model_development.observation_cache import validate_event_projection
     from model_development.research_storage import replace_file
     from utils.export_dataset import SCHEMA
 
@@ -1386,13 +1388,16 @@ def local_snapshot(root, parts, start, end, output):
                 if right is None and stats.max>=end:
                     right=n
             for n in {left,right}-{None}:
-                stamps=file.read_row_group(n,columns=["timestamp"])["timestamp"].to_pylist()
-                before=[t for t in stamps if t<=start]
-                after=[t for t in stamps if t>=end]
-                if before:
-                    previous_stamp=max(previous_stamp if previous_stamp is not None else before[-1],before[-1])
-                if after:
-                    following_stamp=min(following_stamp if following_stamp is not None else after[0],after[0])
+                times = file.read_row_group(n, columns=["timestamp"])["timestamp"]
+                if times.null_count:
+                    raise ValueError("Null monthly timestamp at snapshot boundary")
+                stamps = times.to_numpy()
+                before = stamps[stamps <= start]
+                after = stamps[stamps >= end]
+                if before.size and (previous_stamp is None or before[-1] > previous_stamp):
+                    previous_stamp = int(before[-1])
+                if after.size and (following_stamp is None or after[0] < following_stamp):
+                    following_stamp = int(after[0])
     if previous_stamp is None:
         raise ValueError("Data belum mencapai awal warm-up yang diperlukan.")
     start=previous_stamp
@@ -1416,6 +1421,7 @@ def local_snapshot(root, parts, start, end, output):
                    .append(pa.field('event_id',pa.int64())).with_metadata({EVENT_KEY:json.dumps(contract,sort_keys=True).encode()})) if repairs else SCHEMA
     previous_event=None
     permissions=native_gap_permissions(repairs)
+    last_progress = monotonic()
     with TemporaryDirectory(dir=output.parent,prefix=".snapshot-") as tmp:
         pending=Path(tmp)/"snapshot.parquet"
         with pq.ParquetWriter(pending,output_schema,compression="zstd") as writer:
@@ -1425,33 +1431,51 @@ def local_snapshot(root, parts, start, end, output):
                     table=table.filter(pc.and_(pc.greater_equal(table["timestamp"],start),pc.less(table["timestamp"],end)))
                     if not len(table):
                         continue
-                    values=table.to_pydict()
                     if repairs:
-                        projected=[]
-                        for row in table.to_pylist():
-                            kind=row.get('source_type','aggTrades')
-                            original=dict(row,source_type=kind,native_trade_id=row.get('native_trade_id'))
-                            previous_event=validate_source_event(original,previous_event,native_gaps=permissions)
-                            projected.append(dict(row,source_agg_trade_id=row['agg_trade_id'],
-                                native_trade_id=original['native_trade_id'],source_type=kind,
-                                price=float(row['price']),qty=float(row['qty']),
-                                event_id=count+len(projected),agg_trade_id=count+len(projected)))
-                        table=pa.Table.from_pylist(projected,schema=output_schema)
-                    for ident,stamp in (() if repairs else zip(values["agg_trade_id"],values["timestamp"])):
-                        if previous_id is not None and (ident != previous_id+1 or stamp < previous_time):
-                            before=datetime.fromtimestamp(previous_time/1000,timezone.utc).isoformat()
-                            after=datetime.fromtimestamp(stamp/1000,timezone.utc).isoformat()
+                        ordinal = pa.array(np.arange(count, count + len(table), dtype=np.int64))
+                        native_ids = (table["native_trade_id"] if "native_trade_id" in table.column_names
+                                      else pa.nulls(len(table), type=pa.int64()))
+                        kinds = (table["source_type"] if "source_type" in table.column_names
+                                 else pa.repeat("aggTrades", len(table)))
+                        table = (table.select(COLUMNS)
+                                 .append_column("source_agg_trade_id", table["agg_trade_id"])
+                                 .append_column("native_trade_id", native_ids)
+                                 .append_column("source_type", kinds)
+                                 .append_column("event_id", ordinal)
+                                 .set_column(0, "agg_trade_id", ordinal))
+                        previous_event = validate_event_projection(table, previous_event, native_gaps=permissions)
+                    else:
+                        ids_column, time_column = table["agg_trade_id"], table["timestamp"]
+                        if any(col.null_count or not pa.types.is_integer(col.type)
+                               for col in (ids_column, time_column)):
+                            raise ValueError("Monthly trade IDs and timestamps must be non-null integers")
+                        ids, stamps = ids_column.to_numpy(), time_column.to_numpy()
+                        if previous_id is not None and (int(ids[0]) != previous_id + 1 or stamps[0] < previous_time):
+                            index = 0
+                        else:
+                            invalid = np.flatnonzero((ids[1:] <= ids[:-1]) | (ids[1:] != ids[:-1] + 1)
+                                                     | (stamps[1:] < stamps[:-1]))
+                            index = int(invalid[0]) + 1 if invalid.size else None
+                        if index is not None:
+                            old_id, old_time = ((previous_id, previous_time) if index == 0
+                                                else (int(ids[index-1]), int(stamps[index-1])))
+                            before = datetime.fromtimestamp(old_time/1000, timezone.utc).isoformat()
+                            after = datetime.fromtimestamp(int(stamps[index])/1000, timezone.utc).isoformat()
                             raise ValueError(
                                 f"Gap or conflicting order in selected monthly data: "
-                                f"ID {previous_id} at {before} -> ID {ident} at {after}; "
+                                f"ID {old_id} at {before} -> ID {int(ids[index])} at {after}; "
                                 f"partition {part['month']}. The selected input includes model warm-up.")
-                        previous_id,previous_time=ident,stamp
-                    table=table.cast(output_schema)
-                    for field in ("price","qty"):
-                        if not pc.all(pc.and_(pc.is_finite(table[field]),pc.greater(table[field],0))).as_py():
+                        previous_id, previous_time = int(ids[-1]), int(stamps[-1])
+                    table = table.cast(output_schema)
+                    for field in ("price", "qty"):
+                        values = table[field]
+                        if values.null_count or not pc.all(pc.and_(pc.is_finite(values), pc.greater(values, 0))).as_py():
                             raise ValueError("Selected numeric values cannot fit the research float64 schema")
                     writer.write_table(table)
-                    count+=len(table)
+                    count += len(table)
+                    if monotonic() - last_progress >= 15:
+                        print(f"Snapshot {part['month']}: {count:,} trades written", file=sys.stderr, flush=True)
+                        last_progress = monotonic()
         if not count:
             raise ValueError("No trades in selected window")
         replace_file(pending,output)

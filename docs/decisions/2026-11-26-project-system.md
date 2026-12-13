@@ -117,6 +117,20 @@ committed e1625d1 RawPrints against the optimized reader: median 0.5977562s vers
 per group match exactly. This bounded component result is not a full Observe
 benchmark. The original user worker completed 18/18 without being restarted.
 
+Snapshot builder follow-up (2026-12-13): the 150,504,551-row BTCUSDC snapshot
+took about 70 minutes. One repair made the builder project the whole window
+through per-row Python objects. Keep the existing monthly entry point and
+50,000-row batches. Project and cast columns in Arrow, reuse the typed reader
+validator and vectorize plain continuity with the same first-gap diagnostic.
+Keep the warm-up/cutoff rows, source order, evidence, writer and checksum guards.
+Log the month and rows written during a cold build. Include the imported validator
+source in new cache identities; old immutable pins remain in place.
+
+Three trials per sample, including Parquet writes and checksum: BTCUSDC mixed
+native repair 480,845 rows, 11.72s to 0.97s median (12.1x); contiguous aggTrades
+across June/July 652,964 rows, 4.84s to 1.01s (4.8x). Parquet SHA-256 matched in
+all six comparisons. Neither window was replayed as a research strategy.
+
 ## Checkpoint publication correction — 2026-12-06
 
 The atomic verified checkpoint JSON is the commit boundary. BatchStore must
