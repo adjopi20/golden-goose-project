@@ -772,3 +772,20 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Temuan terverifikasi: Oct27-2026 native IDs 55,588,178..55,588,964 / 787 prints / 1,795.620 LTC tidak tercakup local maupun official aggregates; Aug29-2025 dua prints / 2.484 LTC juga di luar ranges. Tidak semua native skip terbukti kehilangan print.
 - Catatan: docs/incidents/2026-12-14-ltcusdc-dataset-quality.md dan HANDOFF.md; JSON rinci di direktori artifact chat 01a27370-2a28-7d13-86b1-25e83395c4e8. Arsip long source tidak ada pada path receipt, active parts tetap valid.
 - Terbuka & lanjut: native coverage sisa histori belum tersertifikasi. Bila diminta repair, mulai preview resmi --auto-bounds --native-archive, tanpa publish sebelum persetujuan terpisah; pertahankan part/snapshot historis.
+
+
+### 2026-12-14 15:38 WIB - Codex - audit - LTCUSDC supplied native repair previews - berjalan
+
+- Tujuan & batas: owner menyediakan dua CSV native dan bertanya cara memperbaiki; jalankan preview terpisah per hari, belum ada persetujuan repair-publish.
+- Posisi: main 23566ca; CSV/ZIP Downloads untuk 2025-08-29 dan 2026-10-27 tersedia. Perubahan log sesi lain dipertahankan.
+- Bukti: CSV 4,443,683 / 2,097,848 bytes dan ZIP 986,475 / 446,843 bytes; gunakan CLI terpelihara repair-preview --auto-bounds --native-archive.
+- Terbuka & lanjut: verifikasi checksum/CSV, seluruh candle resmi dan mixed-candidate seams; tampilkan rentang replacement, konflik, issues dan preview token sebelum instruksi publish konkret.
+
+
+### 2026-12-14 15:45 WIB - Codex - audit - LTCUSDC supplied native repair previews - selesai
+
+- Bukti: published main 23566ca sama dengan GitHub; kedua CLI preview --auto-bounds --native-archive publishable=true, conflicts=0, issues=[], sumber dan 1440 candle/hari terverifikasi, seluruh parent catalog pointers tetap.
+- Oct27-2026: [00:02:51.420,00:29:35.873) UTC; 787 native rows / 1,795.620 LTC, removed_rows=0, 28 mixed minutes matched. Token 9fb93440223092665bd5aadb876b0e661496403d86bfbe9706b1e811b4dae511.
+- Aug29-2025: [14:07:53.323,22:22:23.379) UTC; 32,903 native rows mengganti 13,769 aggregates untuk dua omissions / 2.484 LTC, 496 mixed minutes matched. Token 1d1e9419f4c09bb2f5bd815ba0ff81e1488c37a372bd389247ed9b1c53ed5b76.
+- Catatan: incident audit diperbarui; JSON preview di direktori artifact chat 01a27370-2a28-7d13-86b1-25e83395c4e8. Source Downloads dan ZIP asli tetap utuh.
+- Batas & lanjut: belum menjalankan repair-publish; berikan instruksi token-bound per hari untuk owner. Setelah publikasi terpisah, verifikasi receipt, active part hashes/typed identities/seams dan sumber; seluruh histori native lain belum tersertifikasi.

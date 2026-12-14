@@ -130,3 +130,37 @@ publication must recompute under the writer lock, preserve historical pins,
 then pass a complete local rescan. Broader native-source comparison is needed
 before certifying the remaining 16,049 skipped native values; their causes and
 individual availability remain unproved.
+
+## Supplied-source repair previews — 2026-12-14
+
+The owner supplied the two native CSV paths under Downloads and asked how to
+repair the dataset. Both matching original ZIPs were also present. Executed
+the maintained `repair-preview --auto-bounds --native-archive` separately per
+day at published source `23566ca5d2a2cae9fdf9cf59cfd1385ca5518af9`.
+No `repair-publish` was run and all parent catalog pointers remained unchanged.
+
+| Source UTC day | Replacement UTC interval, end exclusive | Native replacement rows | Existing aggregate rows replaced | Uncovered native prints |
+| --- | --- | ---: | ---: | ---: |
+| 2026-10-27 | 00:02:51.420–00:29:35.873 | 787 | 0 | 787 |
+| 2025-08-29 | 14:07:53.323–22:22:23.379 | 32,903 | 13,769 | 2 |
+
+Both previews return `publishable=true`, `conflicts=0`, `issues=[]` and no
+native-ID gap within their replacement intervals. Each supplied day reconciles
+all 1,440 official minutes; mixed-candidate reconciliation passes 28 enclosing
+minutes for October and 496 for August. August uses one envelope covering
+both omissions, so it replaces intervening aggregates with native prints.
+The larger row count is a change of event grain, not duplicate volume.
+Its extra native quantity is 2.484 LTC; exact legacy binary64 expansions in
+the removed aggregate quantity remain visible in the preview.
+
+Preview SHA-256 tokens:
+
+- October: `9fb93440223092665bd5aadb876b0e661496403d86bfbe9706b1e811b4dae511`
+- August: `1d1e9419f4c09bb2f5bd815ba0ff81e1488c37a372bd389247ed9b1c53ed5b76`
+
+Full preview JSONs are alongside the existing audit artifacts as
+`ltcusdc-preview-2026-10-27.json` and `ltcusdc-preview-2025-08-29.json`.
+Publication remains a separate action: use the same source/archive/market
+arguments with `repair-publish --expected-preview <verified token>`.
+If any bound source or parent changes, regenerate and inspect its preview
+instead of bypassing a token mismatch. Historical pinned files stay intact.
