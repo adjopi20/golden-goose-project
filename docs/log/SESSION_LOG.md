@@ -813,3 +813,19 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verification: 49 distinct GUI/runner/history tests passed across the broad47-case gate and focused6-case gate. New cases compare archive versus monthly cold/warm ledgers for Observe and Backtest, plain and native-repaired inputs, across month and NY DST boundaries. Synthetic finalization failure resumes without changing economic outcomes.
 - AppTest of the actual local catalog shows25 assets, including LTCUSDC with UTC coverage Apr11-2024 to Nov30-2026 and NY date inputs. Existing Streamlit listener uses poll/reload. No user market study launched, strategy source modified or dataset repaired.
 - Updated existing catalogue ui_status, README and HANDOFF. Scoped main commit excludes unrelated local log entries and skills. Next user action: refresh the GUI, select Katalog bulanan and the desired asset.
+
+
+### 2026-12-15 00:01 WIB - Codex - audit - ETHUSDC monthly partition quality - berjalan
+
+- Tujuan & batas: audit penuh read-only 34 partisi ETHUSDC; verifikasi upstream terarah, tanpa repair atau market replay.
+- Posisi: main 10302ff sama dengan GitHub. Perubahan log sesi lain tetap dipertahankan.
+- Bukti: katalog 431,108,956 baris, Jan-2024 sampai Oct-2026. Receipt lama mencatat satu kandidat gap dan nol duplikat sumber pada impor.
+- Lanjut: scan seluruh nilai, hash, seams dan kalender; uji tanggal yang dicurigai dengan sumber resmi.
+
+
+### 2026-12-15 WIB - Codex - audit - ETHUSDC monthly partition quality - selesai
+
+- Scope: read-only scan 34 parts / 431,108,956 rows, 2024-01-04 through 2026-10-31 UTC. Hash, catalog/Parquet metadata, schema, values, month bounds and seams match. No duplicate/reversed aggregate IDs, reversed time or native overlap; catalog and file identities stable.
+- Confirmed: Oct-28-2026 absent, with 425,428 checksum-verified official aggTrades exactly filling the only aggregate ID jump. Nov-2026 is not in the catalog; official monthly archive is published.
+- Native: Oct-27-2026 has 13,804 uncovered prints / 10,331.777 ETH; Jun-02-2026 has 998 / 1,748.988 ETH; Aug-29-2025 has 26 / 17.961 ETH. Four native ZIPs and four 1m ZIPs pass checksums and all 5,760 minutes reconcile; Aug-27-2024 has zero uncovered prints. Other 2,531,980 native ID skips are not certified.
+- Evidence: docs/incidents/2026-12-15-ethusdc-dataset-quality.md and audit chat JSON. Original import source absent from receipt path. No repair, import or market run. Next: if requested, import Oct-28 official aggTrades and preview native days before separate publication.

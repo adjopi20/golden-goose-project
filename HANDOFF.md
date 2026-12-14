@@ -1,5 +1,14 @@
 # Shared AI context — Golden Goose
 
+ETHUSDC dataset audit (2026-12-15): 34 active monthly parts / 431,108,956
+rows from Jan-04-2024 through Oct-31-2026 UTC pass catalog hashes,
+schema/value and duplicate checks. Oct-28-2026 is entirely absent: 425,428
+verified official aggregates. Checksum-verified native/1m samples confirm
+13,804 uncovered prints on Oct-27-2026, 998 on Jun-02-2026 and 26 on
+Aug-29-2025; other native ID skips are not certified. Nov-2026 is not in the
+catalog. No repair was run. See
+docs/incidents/2026-12-15-ethusdc-dataset-quality.md.
+
 INJUSDT dataset audit (2026-12-14): 52 active monthly parts / 290,916,615 rows
 from Aug-17-2022 to Nov-30-2026 UTC pass catalog hashes, schema and duplicate
 checks. Eight missing full days in 2022 have 380,116 verified official
