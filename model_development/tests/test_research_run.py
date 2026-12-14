@@ -643,3 +643,108 @@ def test_observe_progress_displays_preparation_without_completed_jobs(tmp_path,m
     assert any(label in item.label for item in app.status)
     assert '0 dari 18 job selesai' in app.get('progress')[0].proto.text
     if stage in {'candles','setups'}:assert any('Tahap ini' in item.value for item in app.caption)
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+@pytest.mark.parametrize("repaired", [False, True])
+def test_volume_profile_monthly_asset_matches_archive(tmp_path, monkeypatch, mode, repaired):
+    import csv
+    import numpy as np
+    import pandas as pd
+    from utils import dataset_store as store
+    from model_development.research_storage import read_batch
+
+    storage=tmp_path/"storage";storage.mkdir()
+    root=tmp_path/"datasets"
+    monkeypatch.setenv("GG_DATASET_ROOT",str(root))
+    for name,value in dict(STORAGE=storage,JOBS=tmp_path/"jobs",VP_RUNS=tmp_path/"runs",CACHE=tmp_path/"cache").items():
+        monkeypatch.setattr(research_run,name,value)
+    monkeypatch.setattr(research_run.subprocess,"Popen",lambda *a,**k:None)
+    path=storage/"SYNTHUSDT-aggTrades-synthetic.parquet"
+    index=np.arange(10*1440)
+    times=pd.Timestamp("2026-10-30",tz="UTC").value//1_000_000+index*60000
+    prices=100.+5.*np.sin(index/61.)+2.*np.cos(index/270.)
+    table=pa.table(dict(timestamp=times,agg_trade_id=index,price=prices,qty=np.ones(len(index)),
+                        first_trade_id=index*2,last_trade_id=index*2+1,is_buyer_maker=index%2==0))
+    pq.write_table(table,path,row_group_size=1600)
+    identity=("binance","usd-m","SYNTHUSDT")
+    store.local_import_source(root,path,identity,"main",store.Selection("ms"))
+    source=dict(backend="monthly",venue="binance",product="usd-m",symbol="SYNTHUSDT",segment="main")
+    if repaired:
+        native=tmp_path/"native.csv"
+        start,end=int(times[3*1440]),int(times[3*1440+60])
+        with native.open("w",newline="") as handle:
+            writer=csv.writer(handle)
+            writer.writerow(["id","price","qty","quote_qty","time","is_buyer_maker"])
+            for i in range(3*1440-1,3*1440+61):
+                for offset in (0,1):
+                    writer.writerow([2*i+offset,repr(float(prices[i])),"0.5","0",int(times[i]),str(bool(i%2==0)).lower()])
+        preview=store.native_repair(root,[native],identity,"main",start,end,"ms")
+        assert preview["publishable"],preview["issues"]
+        store.native_repair(root,[native],identity,"main",start,end,"ms",preview["preview_sha256"])
+    settings=dict(strategy=research_run.VOLUME_PROFILE,mode=mode,dataset=path.name,iteration="monthly-parity",
+                  first="2026-10-31",last="2026-11-05",inspection="development",id_policy="error",venue="binance",
+                  fee_bps=4.,quote_risk=10.,initial_equity=100.,risk_pct=.5,leverage=5.)
+    cases=[dict(setup_variant="open_poc",profile_window=window,entry_filter_preset="off",
+                reward_risk=1.,min_target_distance_pct=None,boost_condition="none",risk_multiplier=1.5)
+           for window in ("previous_ny_24h","pre_ny")]
+    ledgers=[]
+    for monthly in (False,True,True):
+        selected=dict(settings,dataset=None,pilot=source) if monthly else settings
+        run_id=research_run.launch_run(selected,cases)
+        if monthly and len(ledgers)==1:
+            def interrupted(store):
+                store.assemble()
+                raise RuntimeError("synthetic finalization failure")
+            with monkeypatch.context() as failure:
+                failure.setattr(research_run,"finish_volume_profile_sweep",interrupted)
+                research_run.worker(run_id)
+            assert research_run.read_json(research_run.JOBS/run_id/"job.json")["status"]=="failed"
+            research_run.worker(run_id,resume=True)
+        else:
+            research_run.worker(run_id)
+        job=research_run.read_json(research_run.JOBS/run_id/"job.json")
+        assert job["status"]=="complete",job.get("error")
+        output=research_run.job_output(job)
+        receipt=read_batch(output/"run.json",verify=True)
+        assert len(receipt["jobs"])==2
+        ledgers.append(pd.read_parquet(output/"trades.parquet"))
+        if monthly:
+            assert {p["month"] for p in job["monthly_parts"]}=={"2026-10","2026-11"}
+            expected=dict(job["research_data"])
+            expected["snapshot_cache"]={k:v for k,v in expected["snapshot_cache"].items() if k!="reused"}
+            assert receipt["research_data"]==expected
+            assert job["snapshot_window_ms"][0]==int(times[0])
+            if repaired:assert receipt["research_data"]["event_contract"]["contract"]=="research_events_v1"
+    fields=["entry_timestamp_ms","exit_timestamp_ms","entry_price","exit_price","stop","target",
+            "quantity","fees","gross_R","net_R","net_pnl"]
+    assert len(ledgers[0])>0
+    for frame in ledgers[1:]:
+        pd.testing.assert_frame_equal(ledgers[0][fields],frame[fields])
+    assert job["research_data"]["snapshot_cache"]["reused"]
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_volume_profile_monthly_selector_shows_assets_and_ny_dates(monkeypatch, mode):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui as gui
+    from utils import dataset_store
+    assets=[dict(venue="binance",product="usd-m",symbol=symbol,segment="main",backend="monthly",
+                 first=1790726400000,last=1796083199891,aggressor_side=True)
+            for symbol in ("BTCUSDC","LTCUSDC","INJUSDT")]
+    monkeypatch.setattr(dataset_store,"local_assets",lambda root:assets)
+    monkeypatch.setattr(gui,"pilot_metadata",lambda source:dict(
+        first=assets[0]["first"],last=assets[0]["last"],instrument=source["symbol"],quote="USDC",
+        aggressor_side=True,parts=[]))
+    app=AppTest.from_string(
+        f"from model_development.research_gui import sweep_dataset\n"
+        f"sweep_dataset('mean_reversion_by_volume_profile','{mode}','vp-monthly-ui')").run()
+    assert not app.exception
+    assert app.selectbox(key="vp-monthly-ui-data-source").options==["Katalog bulanan","Arsip Parquet"]
+    assert app.selectbox(key="vp-monthly-ui-asset").options==[
+        "BTCUSDC \u00b7 terakhir 2026-11","INJUSDT \u00b7 terakhir 2026-11","LTCUSDC \u00b7 terakhir 2026-11"]
+    app.selectbox(key="vp-monthly-ui-asset").select("LTCUSDC \u00b7 terakhir 2026-11").run()
+    assert not app.exception
+    assert any(e.label=="Tanggal mulai sesi NY" for e in app.date_input)
+    assert any("Data tersedia" in e.value for e in app.caption)
+    assert not any(e.label=="Dataset dari storage" for e in app.selectbox)

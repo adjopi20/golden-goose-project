@@ -97,6 +97,10 @@ def pilot_window(settings, cases, info):
     start = (first - date(1970, 1, 1)).days * 86_400_000
     end = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
     hour = 3_600_000
+    if settings.get("strategy") == VOLUME_PROFILE:
+        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import bounds
+        # ATR calibration uses the same available history as an archive run.
+        return [info["first"], min(info["last"] + 1, bounds(last)[-1])]
     if settings.get("strategy") == ROLLING_PROFILE:
         return [rolling_profile_warmup_start(cases, start), end]
     lower = start - burst_warmup_hours(start, cases) * hour
@@ -357,6 +361,12 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
                     dependencies={str(Path(module.__file__).resolve()): backtest.sha(module.__file__)
                                   for module in (backtest, sys.modules[__name__], sys.modules[BatchStore.__module__], sys.modules[true_range.__module__],
                                                  sys.modules[build_basic_volume_profile.__module__])})
+    if job.get("research_data"):
+        manifest["research_data"] = dict(job["research_data"])
+        if "snapshot_cache" in manifest["research_data"]:
+            # Cache-hit status varies per attempt; source identity stays pinned.
+            manifest["research_data"]["snapshot_cache"] = {
+                k: v for k, v in job["research_data"]["snapshot_cache"].items() if k != "reused"}
     symbol = info["instrument"]
     cases = [{"profile_window": backtest.DEFAULT_PROFILE_WINDOW, **case} for case in cases]
     for i, case in enumerate(cases, start=1):
@@ -593,9 +603,9 @@ def launch_run(settings, cases):
         raise ValueError("Buat .venv checkout ini dan instal requirements.txt sebelum Run.")
     pilot = settings.get("pilot")
     if pilot and not ((pilot.get("backend") == "monthly" and
-                      settings.get("strategy") in ("burst_breakout", ROLLING_PROFILE)) or
+                      settings.get("strategy") in ("burst_breakout", ROLLING_PROFILE, VOLUME_PROFILE)) or
                      (settings.get("strategy") == "burst_breakout" and pilot == PILOT_SOURCE)):
-        raise ValueError("Sumber katalog bulanan hanya mendukung Burst dan Rolling Profile; "
+        raise ValueError("Sumber katalog bulanan hanya mendukung Burst dan kedua Volume Profile; "
                          "PostgreSQL pilot hanya mendukung Burst.")
     if is_v31_replay(settings):
         from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import scenarios
@@ -657,7 +667,7 @@ def launch_run(settings, cases):
 
 
 def rolling_monthly_snapshot(job, name, *, backend):
-    """Pin one validated snapshot for repeated Rolling Observe runs."""
+    """Pin one validated snapshot for repeated monthly research runs."""
     from model_development import observation_cache
     from utils import dataset_store, export_dataset
 
@@ -743,7 +753,7 @@ def worker(run_id, *, resume=False):
                         parts=job["monthly_parts"]
                         if source_identity([root/p["path"] for p in parts]) != job["monthly_identity"]:
                             raise ValueError("Monthly source changed after Run")
-                        if settings.get("strategy") == ROLLING_PROFILE:
+                        if settings.get("strategy") in (ROLLING_PROFILE, VOLUME_PROFILE):
                             path, snapshot = rolling_monthly_snapshot(job, name, backend=pilot)
                         else:
                             snapshot=local_snapshot(root,parts,*job["snapshot_window_ms"],path)

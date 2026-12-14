@@ -96,12 +96,13 @@
     "implemented": [
       "distance_filter",
       "location_filter",
-      "filter_operator"
+      "filter_operator",
+      "monthly_dataset"
     ],
     "pending": [
       "Existing setup catalogue"
     ],
-    "last_sync": "2026-12-01",
-    "verification": "Runner truth table and synthetic Observe/Backtest passed. AppTest on this worktree blocked before render by Windows socket/temp permissions."
+    "last_sync": "2026-12-14",
+    "verification": "Monthly asset AppTest and synthetic archive/monthly Observe/Backtest parity passed, including native repair, NY DST and warm cache."
   }
 }

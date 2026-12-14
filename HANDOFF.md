@@ -74,6 +74,13 @@ BTCUSDC benchmarks including writes and checksum: mixed repair 11.72s to 0.97s
 (12.1x); plain cross-month 4.84s to 1.01s (4.8x), with identical Parquet bytes.
 New cache keys pin the builder and validator. Historical receipts stay intact.
 
+Volume Profile monthly assets (2026-12-14): Mean Reversion by Volume Profile
+now shares the existing monthly asset selector in Observe and Backtest.
+New jobs pin monthly parts and reuse the validated snapshot builder, retain
+available calibration history, and interpret selected dates as NY sessions.
+Source contracts/provenance are recorded in the final VP receipt. UI verified
+against the local catalog; no market study was launched for this change.
+
 Indeks konteks proyek dan snapshot untuk sesi AI. Aturan mengikat ada di
 [AGENTS.md](AGENTS.md). Metodologi riset ada di
 [docs/research_protocol/](docs/research_protocol/README.md). Aturan strategi dan

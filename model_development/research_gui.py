@@ -1313,7 +1313,7 @@ def sweep_dataset(strategy, mode, cutoff):
     pilot = None
     dataset = None
     info = None
-    catalogue_strategy = strategy in ("burst_breakout", ROLLING_PROFILE)
+    catalogue_strategy = strategy in ("burst_breakout", ROLLING_PROFILE, VOLUME_PROFILE)
     sources = (["Katalog bulanan", "PostgreSQL (pilot)", "Arsip Parquet"]
                if strategy == "burst_breakout" else ["Katalog bulanan", "Arsip Parquet"])
     pilot_selected = (catalogue_strategy and st.selectbox(
