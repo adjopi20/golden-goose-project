@@ -789,3 +789,19 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Aug29-2025: [14:07:53.323,22:22:23.379) UTC; 32,903 native rows mengganti 13,769 aggregates untuk dua omissions / 2.484 LTC, 496 mixed minutes matched. Token 1d1e9419f4c09bb2f5bd815ba0ff81e1488c37a372bd389247ed9b1c53ed5b76.
 - Catatan: incident audit diperbarui; JSON preview di direktori artifact chat 01a27370-2a28-7d13-86b1-25e83395c4e8. Source Downloads dan ZIP asli tetap utuh.
 - Batas & lanjut: belum menjalankan repair-publish; berikan instruksi token-bound per hari untuk owner. Setelah publikasi terpisah, verifikasi receipt, active part hashes/typed identities/seams dan sumber; seluruh histori native lain belum tersertifikasi.
+
+
+### 2026-12-14 23:01 WIB - Codex - audit - INJUSDT monthly partition quality - berjalan
+
+- Tujuan & batas: audit penuh read-only 52 partisi INJUSDT; verifikasi upstream terarah, tanpa repair atau market replay.
+- Posisi: main fd6042d sama dengan GitHub. Perubahan log sesi lain tetap dipertahankan.
+- Bukti: katalog 290,916,615 baris, Aug-2022 sampai Nov-2026. Receipt lama mencatat kandidat gap dan duplikat sumber yang telah dinormalisasi saat impor.
+- Lanjut: scan seluruh nilai, hash, seams dan kalender; uji tanggal yang dicurigai dengan sumber resmi.
+
+
+### 2026-12-14 23:06 WIB - Codex - audit - INJUSDT monthly partition quality - selesai
+
+- Scope: read-only scan 52 parts / 290,916,615 rows, 2022-08-17 to 2026-11-30 UTC. Hashes, catalog/Parquet metadata, schema and values pass. No duplicate/reversed IDs, reversed time or native overlaps. Catalog and file pins stable.
+- Seven aggregate gaps total 381,681 IDs. Checksum-verified Binance daily files cover 380,116 missing rows on Aug28–30, Sep1, Sep10, Oct29, Nov7 and Nov14 2022. Sep6 gap of 1,565 IDs also exists in official aggregate daily/monthly archives.
+- Six sampled official native/1m days reconcile 8,640 minutes. Missing native coverage: Sep6-2022 3,480 / 462,708.9 INJ, Oct27-2026 10,854 / 133,725.8 INJ, Jun4-2026 2,435 / 97,779.6 INJ and Apr12-2024 one / 22.5 INJ. No uncovered rows on two other sample days.
+- Evidence: docs/incidents/2026-12-14-injusdt-dataset-quality.md; per-part and upstream JSON in current chat artifacts. Remaining native skips lack whole-history certification. Original source paths absent. No repair or market run; next use official aggTrade inputs for the eight full days or native preview for verified omissions when authorized.

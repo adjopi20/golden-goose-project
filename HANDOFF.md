@@ -1,5 +1,14 @@
 # Shared AI context — Golden Goose
 
+INJUSDT dataset audit (2026-12-14): 52 active monthly parts / 290,916,615 rows
+from Aug-17-2022 to Nov-30-2026 UTC pass catalog hashes, schema and duplicate
+checks. Eight missing full days in 2022 have 380,116 verified official
+aggTrades. A further 1,565 aggregate IDs missing on Sep-06-2022 are also absent
+from the official aggregate archives. Native checks confirm 3,480 uncovered
+prints on that date and 10,854 on Oct-27-2026. Samples also confirm 2,435 on
+Jun-04-2026 and one on Apr-12-2024. No repair was run. See
+docs/incidents/2026-12-14-injusdt-dataset-quality.md for dates and evidence.
+
 LTCUSDC dataset audit (2026-12-14): all 32 active monthly parts / 26,394,102
 rows pass hashes, schema/value/metadata checks and consecutive aggregate IDs,
 including all month seams. Coverage is Apr-11-2024 through Nov-30-2026 UTC.
