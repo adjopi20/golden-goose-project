@@ -753,3 +753,22 @@ No push, VPS access, deployment, service restart, or production journal edits.
 
 - CHECKPOINT-002 records the five owner-selected 24x1H Extreme/POC/BTCUSDC cases (75/206/118/53/104 trades), all holding48 and EMA Off. RULES keeps CHECKPOINT-001 as historical and records source jobs, commits, receipt/ledger hashes, selection evidence, and reproduction instructions. BRIEF records BTC selection closed and next research in the same strategy on another asset.
 - Verified two finalized source runs and their checkpoint checksums, exact selected master rows, and SHA-256 of the shared 6.6 GB typed snapshot. All five explicit grid cases load in the existing Observe model, match the GUI catalogue plan and resolve to historical effective settings; the ITER-016 case has explicit EMA Off under ITER-017. CLI flags parsed offline. No new market run, account replay, selection on another asset, or operational package.
+
+
+### 2026-12-14 14:32 WIB - Codex - audit - LTCUSDC monthly partition quality - berjalan
+
+- Tujuan & batas: audit seluruh partisi LTCUSDC read-only; tidak ada repair, import, penghapusan, market replay atau deployment.
+- Posisi: main 3973171a14a2b92d54bf7744a75d6ed1529a7258 sama dengan GitHub; perubahan SESSION_LOG dan skill lokal milik sesi lain dipertahankan.
+- Bukti: local-list mengembalikan 32 bulan Apr-2024 sampai Nov-2026, katalog 26,394,102 baris, 460,882,948 byte partisi. Seluruh receipt impor aktif berstatus COMMITTED; arsip asal dalam receipt tidak ada di path lamanya.
+- Terbuka: hash, skema/nilai, kontinuitas ID/waktu antarbatch/bulan, native-range dan cakupan kalender sedang diperiksa dari semua baris.
+- Lanjut: selesaikan scan penuh dan bedakan gap ID dari interval tanpa transaksi.
+
+
+### 2026-12-14 14:52 WIB - Codex - audit - LTCUSDC monthly partition quality - selesai
+
+- Tujuan & batas: audit read-only selesai; tidak ada repair, import, penghapusan dataset, market replay atau produksi.
+- Bukti: scan penuh 32 parts / 26,394,102 rows; seluruh hash/skema/nilai/count/rentang cocok, ID aggregate 1..26,394,102 kontinu tanpa duplikat atau timestamp mundur, katalog dan identitas file tetap. Periode Apr11-2024 07:01:07.748 sampai Nov30-2026 23:59:49.283 UTC.
+- Temuan: 13,793 underlying-ID skip pairs / 16,838 skipped values; 37,731 empty minute bins bukan otomatis kehilangan trade. Sembilan ZIP resmi dicek checksum; tiga hari local agg identik dengan official agg, native cocok seluruh 3,899 published 1m bins.
+- Temuan terverifikasi: Oct27-2026 native IDs 55,588,178..55,588,964 / 787 prints / 1,795.620 LTC tidak tercakup local maupun official aggregates; Aug29-2025 dua prints / 2.484 LTC juga di luar ranges. Tidak semua native skip terbukti kehilangan print.
+- Catatan: docs/incidents/2026-12-14-ltcusdc-dataset-quality.md dan HANDOFF.md; JSON rinci di direktori artifact chat 01a27370-2a28-7d13-86b1-25e83395c4e8. Arsip long source tidak ada pada path receipt, active parts tetap valid.
+- Terbuka & lanjut: native coverage sisa histori belum tersertifikasi. Bila diminta repair, mulai preview resmi --auto-bounds --native-archive, tanpa publish sebelum persetujuan terpisah; pertahankan part/snapshot historis.

@@ -1,5 +1,16 @@
 # Shared AI context — Golden Goose
 
+LTCUSDC dataset audit (2026-12-14): all 32 active monthly parts / 26,394,102
+rows pass hashes, schema/value/metadata checks and consecutive aggregate IDs,
+including all month seams. Coverage is Apr-11-2024 through Nov-30-2026 UTC.
+This does not establish native completeness: checksum-verified official native
+and 1m sources confirm 787 uncovered prints / 1,795.620 LTC on Oct-27-2026
+00:02:51.420–00:29:35.872 UTC, plus two prints / 2.484 LTC on Aug-29-2025.
+Local aggregates match the official aggregate archives on all three checked
+days. Of 16,838 skipped underlying ID values, other causes remain unverified.
+No repair or dataset change occurred. See
+docs/incidents/2026-12-14-ltcusdc-dataset-quality.md before using the interval.
+
 Native repair capability (2026-12-11): dataset_store now offers repair-preview
 and token-bound repair-publish for supplied Binance USD-M native CSVs.
 Use --auto-bounds instead of explicit --from/--to for source-backed gap discovery
