@@ -3,11 +3,13 @@
 Log lintas sesi. Tambahkan entri terbaru di bawah dan pertahankan entri lama.
 Cari dari bawah berdasarkan nama tugas atau model yang sama.
 
-Catat progres setelah perubahan atau verifikasi yang berarti, sebelum pekerjaan
-panjang atau perpindahan sesi, saat terhalang, dan saat tugas selesai. Perbarui
-catatan setelah job dimulai jika ID atau lokasi log baru tersedia saat itu.
-Gunakan satu entri hingga 15 baris untuk setiap perubahan status yang perlu
-diteruskan. Cantumkan WIB (Asia/Jakarta).
+Tulis entri hanya pada pemicu aturan "Ekonomi log, commit, dan konteks" di
+AGENTS.md bagian teratas: berpindah sesi/AI, memulai job panjang, terhalang atau
+menunggu keputusan, atau menutup satu unit kerja. Jangan menulis entri untuk
+setiap prompt atau pertanyaan analisis. Satu unit kerja = satu entri final;
+tulis `berjalan` hanya bila pekerjaan akan ditinggal atau berpindah sesi.
+Maksimal 15 baris; utamakan informasi yang belum terlihat di `git diff`/`git log`.
+Cantumkan WIB (Asia/Jakarta).
 
 ```markdown
 ### YYYY-MM-DD HH:MM WIB — <agent> — <jenis sesi> — <tugas/model> — <berjalan | menunggu | selesai>
