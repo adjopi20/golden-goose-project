@@ -21,13 +21,17 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
 - Jangan keluarkan kredensial, URL bertanda tangan, atau payload akun mentah.
 - Pisahkan revisi yang *berjalan* di server dari checkout lokal.
 
-## Tulis sebelum selesai
+## Output yang ditulis (bila berubah)
+
+Jangan menulis dokumen hanya karena prompt selesai; ikuti aturan Ekonomi log,
+commit, dan konteks di [AGENTS.md](../../AGENTS.md) bagian teratas.
 
 1. Bila ada temuan: `docs/incidents/<YYYY-MM-DD>-<kasus>.md` (fakta, waktu,
    revisi image/commit, bukti yang dibaca, hal yang tidak diketahui, perbaikan
    terkecil, cara memverifikasi).
-2. [Catatan progres dan penutupan](../log/SESSION_LOG.md) sesuai status sesi.
-3. Update status produksi di `HANDOFF.md` (§3.3/§3.4) bila berubah.
+2. [SESSION_LOG](../log/SESSION_LOG.md) — hanya bila pemicu aturan ekonomi log
+   berlaku.
+3. Update status produksi di `HANDOFF.md` (§3.3/§3.4) hanya bila berubah.
 
 ## Prompt & caching
 

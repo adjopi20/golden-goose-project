@@ -104,11 +104,11 @@ Empat jenis sesi kerja yang dipakai pengguna:
 
 ### 4.5 Aturan lintas-sesi
 
-- Simpan progres selama sesi berjalan, terutama setelah hasil yang berarti
-  atau sebelum job panjang. Catat hambatan dan penutupan saat status berubah.
+- Tulis SESSION_LOG hanya pada pemicu aturan Ekonomi log, commit, dan konteks
+  (AGENTS.md bagian teratas); jangan per prompt atau pertanyaan analisis. Satu
+  unit kerja = satu entri final.
 - Satu domain aktif punya satu sesi penulis. Commit setelah satu unit kerja
-  yang berarti sesuai aturan repo. Entri log mencatat pekerjaan lokal yang
-  masih berlangsung.
+  yang berarti sesuai aturan repo.
 - [SESSION_LOG.md](../log/SESSION_LOG.md) menyimpan format dan catatan lintas sesi.
 
 ## 5. Pemulihan sesi

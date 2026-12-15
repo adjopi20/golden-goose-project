@@ -31,14 +31,18 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
   `CHECKPOINT-nnn`. Jangan renumber/daur ulang.
 - Commit git per unit kerja yang berarti; pesan commit menyebut jenis sesi.
 
-## Tulis sebelum selesai
+## Output yang ditulis (bila berubah)
 
-1. Dokumen strategi yang dipelihara — entri `ITER-nnn` untuk iterasi baru
+Jangan menulis dokumen hanya karena prompt selesai; ikuti aturan Ekonomi log,
+commit, dan konteks di [AGENTS.md](../../AGENTS.md) bagian teratas.
+
+1. Dokumen strategi yang dipelihara — entri `ITER-nnn` bila ada iterasi baru
    (parent, aturan/config, bukti atau status not-run, keputusan).
 2. `model_development/models/<model>/BRIEF.md` — perbarui checkpoint, iterasi,
    dan eksperimen terbuka jika berubah.
 3. `docs/catalogue/<strategy>.json` — bila ada variasi/variabel baru/diubah.
-4. [Catatan progres dan penutupan](../log/SESSION_LOG.md) sesuai status sesi.
+4. [SESSION_LOG](../log/SESSION_LOG.md) — hanya bila pemicu aturan ekonomi log
+   berlaku.
 
 ## Prompt & caching
 

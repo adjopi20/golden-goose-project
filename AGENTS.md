@@ -1,3 +1,28 @@
+## Ekonomi log, commit, dan konteks — 2026-12-15
+
+Aturan ini menggantikan kewajiban mencatat `berjalan` pada setiap progres di
+seksi "Handoff dan pemulihan sesi" dan daftar output wajib di kontrak sesi.
+
+- Jangan menulis SESSION_LOG untuk setiap prompt, pertanyaan analisis, atau
+  perubahan kecil. Tulis hanya saat berpindah sesi/AI, memulai job panjang,
+  terhalang atau menunggu keputusan, atau menutup satu unit kerja yang mengubah
+  kode, kontrak, checkpoint, atau insiden.
+- Satu unit kerja = satu entri final. Jangan menulis pasangan `berjalan` lalu
+  `selesai` untuk tugas singkat; jangan mengulang posisi atau branch yang tidak
+  berubah. Maksimal 5 butir; utamakan informasi yang belum terlihat di
+  `git diff`/`git log`.
+- HANDOFF hanya bila status global berubah; AGENTS.md hanya untuk keputusan
+  system yang disetujui user; BRIEF, katalog, dan `ui_status` hanya bila isinya
+  berubah.
+- Commit hanya untuk unit kerja yang disetujui (kode, kontrak, checkpoint, atau
+  perbaikan terdokumentasi); pertanyaan analisis tidak perlu commit. Satukan
+  perubahan dokumen dengan unit kerjanya. Push ke `main` hanya hasil yang
+  disetujui dengan staged allowlist; jangan commit perubahan lokal sesi lain.
+- Mulai percakapan atau thread baru per unit kerja besar dan jangan bawa konteks
+  tugas yang tidak terkait. Bootstrap dokumen sekali per percakapan, bukan di
+  setiap prompt. Utamakan jawaban singkat di chat; bukti detail cukup ada di
+  file dan commit.
+
 ## Monthly research snapshot builder - 2026-12-13
 
 Keep snapshot projection and validation columnar in local_snapshot. Preserve
@@ -112,11 +137,11 @@ temporary branch. A task branch is not the final handoff. Historical branches
 are evidence, not alternative starting points or independent sources of truth.
 Never force-push to conceal divergence.
 
-Close work with the smallest relevant source/doc changes, tests or explicit
-limits, a concise SESSION_LOG exit note, and HANDOFF snapshot only when global
-status changes. Commit and publish the approved result to `main`; verify the
-remote commit. Record the exact source commit and image for each deployed
-service. GitHub `main` may lead production, but production must use a verified
+Close a work unit with the smallest relevant source/doc changes, tests or
+explicit limits, one concise SESSION_LOG entry only when the economy rule above
+applies, and a HANDOFF snapshot only when global status changes. Commit and
+publish the approved result to `main`; verify the remote commit. Record the
+exact source commit and image for each deployed service. GitHub `main` may lead production, but production must use a verified
 exact commit. A docs-only commit does not require a worker restart; if server
 documentation is requested, sync and verify that commit's files on the host
 before calling the rollout complete. No branch workflow grants deployment or
@@ -157,10 +182,10 @@ Baca [bagian awal HANDOFF.md](HANDOFF.md#0-mulai-atau-lanjutkan-sesi), bagian
 teratas aturan ini, kontrak sesi yang relevan, lalu entri terbaru untuk tugas
 yang sama di [SESSION_LOG.md](docs/log/SESSION_LOG.md).
 
-- Simpan catatan `berjalan` setelah progres yang berarti dan sebelum menjalankan
-  pekerjaan panjang atau berpindah sesi. Simpan hasil yang bisa diverifikasi
-  segera setelah tersedia. Gunakan `menunggu` jika ada keputusan atau akses
-  yang diperlukan, dan `selesai` ketika hasil sudah diverifikasi.
+- Tulis `berjalan` hanya sebelum pekerjaan panjang atau perpindahan sesi, dan
+  tulis `selesai` setelah hasil terverifikasi. Untuk tugas singkat cukup satu
+  entri final; ikuti aturan Ekonomi log, commit, dan konteks di bagian teratas.
+  Gunakan `menunggu` jika ada keputusan atau akses yang diperlukan.
 - Catat tujuan dan batas persetujuan, perubahan atau job aktif, bukti verifikasi,
   hal yang masih terbuka, dan satu langkah berikutnya. Ikuti format
   `docs/log/SESSION_LOG.md`. Gunakan path relatif terhadap repo bila bisa.

@@ -29,11 +29,15 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
 - Parity: resolved configuration yang sama + data yang sama harus menghasilkan
   entry/exit/akuntansi yang sama dengan runner (syarat "GUI acceptance" v1).
 
-## Tulis sebelum selesai
+## Output yang ditulis (bila berubah)
+
+Jangan menulis dokumen hanya karena prompt selesai; ikuti aturan Ekonomi log,
+commit, dan konteks di [AGENTS.md](../../AGENTS.md) bagian teratas.
 
 1. Update `ui_status` di `docs/catalogue/<strategy>.json`
-   (`implemented`/`pending`/`last_sync`).
-2. [Catatan progres dan penutupan](../log/SESSION_LOG.md) sesuai status sesi.
+   (`implemented`/`pending`/`last_sync`) hanya bila status implementasi berubah.
+2. [SESSION_LOG](../log/SESSION_LOG.md) — hanya bila pemicu aturan ekonomi log
+   berlaku.
 
 ## Prompt & caching
 

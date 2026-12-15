@@ -22,12 +22,17 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
 - Release: source-only commit → build image dari commit itu → preflight
   read-only → reconcile → arm. Tidak pernah `git add -A`.
 
-## Tulis sebelum selesai
+## Output yang ditulis (bila berubah)
 
-1. `docs/decisions/<YYYY-MM-DD>-<topik>.md` — keputusan, alasan, alternatif
-   yang ditolak, dampak.
-2. Update `AGENTS.md` — seksi precedence baru di paling atas (newest-first).
-3. [Catatan progres dan penutupan](../log/SESSION_LOG.md) sesuai status sesi.
+Jangan menulis dokumen hanya karena prompt selesai; ikuti aturan Ekonomi log,
+commit, dan konteks di [AGENTS.md](../../AGENTS.md) bagian teratas.
+
+1. `docs/decisions/<YYYY-MM-DD>-<topik>.md` — bila ada keputusan teknis,
+   lengkap dengan alasan, alternatif yang ditolak, dan dampak.
+2. Update `AGENTS.md` — hanya untuk keputusan precedence baru yang disetujui
+   user (seksi baru di paling atas, newest-first).
+3. [SESSION_LOG](../log/SESSION_LOG.md) — hanya bila pemicu aturan ekonomi log
+   berlaku.
 
 ## Prompt & caching
 
