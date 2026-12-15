@@ -1,6 +1,6 @@
 """Synthetic checks for dispatch and the maintained research runners."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pyarrow as pa
@@ -714,7 +714,13 @@ def test_volume_profile_monthly_asset_matches_archive(tmp_path, monkeypatch, mod
             expected=dict(job["research_data"])
             expected["snapshot_cache"]={k:v for k,v in expected["snapshot_cache"].items() if k!="reused"}
             assert receipt["research_data"]==expected
-            assert job["snapshot_window_ms"][0]==int(times[0])
+            from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+            expected_start = max(int(times[0]), min(
+                backtest.bounds(date(2026, 10, 31), window)[0] for window in ("previous_ny_24h", "pre_ny")))
+            assert job["snapshot_window_ms"][0] == expected_start > int(times[0])
+            assert job["volume_profile_history"] == dict(
+                version=1, source_start_ms=int(times[0]), atr_required=False,
+                window=job["snapshot_window_ms"])
             if repaired:assert receipt["research_data"]["event_contract"]["contract"]=="research_events_v1"
     fields=["entry_timestamp_ms","exit_timestamp_ms","entry_price","exit_price","stop","target",
             "quantity","fees","gross_R","net_R","net_pnl"]
@@ -722,6 +728,195 @@ def test_volume_profile_monthly_asset_matches_archive(tmp_path, monkeypatch, mod
     for frame in ledgers[1:]:
         pd.testing.assert_frame_equal(ledgers[0][fields],frame[fields])
     assert job["research_data"]["snapshot_cache"]["reused"]
+
+
+def _volume_profile_history_env(tmp_path, monkeypatch, *, start="2025-12-01", end="2026-11-08",
+                                dense_start="2026-11-01", dense_end="2026-11-08", gap=None):
+    import numpy as np
+    import pandas as pd
+    from utils import dataset_store as store
+
+    storage, root = tmp_path / "storage", tmp_path / "datasets"
+    storage.mkdir()
+    monkeypatch.setenv("GG_DATASET_ROOT", str(root))
+    for name, value in dict(STORAGE=storage, JOBS=tmp_path / "jobs", VP_RUNS=tmp_path / "runs",
+                            CACHE=tmp_path / "cache").items():
+        monkeypatch.setattr(research_run, name, value)
+    origin = int(pd.Timestamp(start, tz="UTC").timestamp() * 1000)
+    first_day, last_day = (pd.Timestamp(value, tz="UTC").date() for value in (start, end))
+    dense = (pd.Timestamp(dense_start, tz="UTC").date(), pd.Timestamp(dense_end, tz="UTC").date())
+    gap_day, skip = gap if gap else (None, 0)
+    timestamps, ids, prices = [], [], []
+    next_id = 0
+    day = first_day
+    while day <= last_day:
+        if day == gap_day:
+            next_id += skip
+        day_start = (day - date(1970, 1, 1)).days * 86_400_000
+        minutes = range(1440) if dense[0] <= day <= dense[1] else (0, 360, 720, 1439)
+        for minute in minutes:
+            stamp = day_start + minute * 60_000
+            phase = (stamp - origin) // 60_000
+            timestamps.append(stamp)
+            ids.append(next_id)
+            prices.append(100. + 5. * np.sin(phase / 61.) + 2. * np.cos(phase / 270.))
+            next_id += 1
+        day += timedelta(days=1)
+    rows = len(ids)
+    table = pa.table(dict(
+        timestamp=timestamps, agg_trade_id=ids, price=prices, qty=np.ones(rows),
+        first_trade_id=np.asarray(ids, dtype=np.int64) * 2,
+        last_trade_id=np.asarray(ids, dtype=np.int64) * 2 + 1,
+        is_buyer_maker=np.arange(rows) % 2 == 0))
+    path = storage / "SYNTHUSDT-aggTrades-synthetic.parquet"
+    pq.write_table(table, path, row_group_size=4096)
+    store.local_import_source(root, path, ("binance", "usd-m", "SYNTHUSDT"), "main", store.Selection("ms"))
+    return dict(storage=storage, root=root, path=path,
+                source=dict(backend="monthly", venue="binance", product="usd-m",
+                            symbol="SYNTHUSDT", segment="main"))
+
+
+def _volume_profile_settings(mode, first, last, **overrides):
+    settings = dict(strategy=research_run.VOLUME_PROFILE, mode=mode, dataset=None, first=first, last=last,
+                    iteration="synthetic-history", inspection="development", id_policy="error",
+                    venue="binance", fee_bps=4., quote_risk=10., initial_equity=1000.,
+                    risk_pct=1., leverage=5.)
+    settings.update(overrides)
+    return settings
+
+
+def _run_volume_profile_job(settings, cases):
+    import pandas as pd
+
+    run_id = research_run.launch_run(settings, cases)
+    research_run.worker(run_id)
+    job = research_run.read_json(research_run.JOBS / run_id / "job.json")
+    assert job["status"] == "complete", job.get("error")
+    return job, pd.read_parquet(research_run.job_output(job) / "trades.parquet")
+
+
+@pytest.mark.parametrize("mode,boost,profile_window,first_date,expected_start", [
+    ("Backtest", "none", "previous_ny_24h", "2026-11-02", "2026-11-01 14:30"),
+    ("Observe", "none", "previous_ny_24h", "2026-07-02", "2026-07-01 13:30"),
+    ("Backtest", "none", "pre_ny", "2026-11-02", "2026-11-01 00:00"),
+    ("Backtest", "atr_high", "previous_ny_24h", "2026-11-02", "2026-01-30 00:00"),
+    ("Backtest", "location_and_atr", "previous_ny_24h", "2026-07-02", "2025-10-02 00:00"),
+    ("Observe", "atr_high", "previous_ny_24h", "2026-11-02", "2026-11-01 14:30"),
+])
+def test_volume_profile_history_window_depends_on_active_configuration(
+        mode, boost, profile_window, first_date, expected_start):
+    import pandas as pd
+
+    cases = [dict(profile_window=profile_window, boost_condition=boost,
+                  risk_multiplier=2. if boost != "none" else 1.)]
+    settings = _volume_profile_settings(mode, first_date, "2026-11-06")
+    info = dict(first=int(pd.Timestamp("2025-01-01", tz="UTC").timestamp() * 1000),
+                last=int(pd.Timestamp("2026-11-10", tz="UTC").timestamp() * 1000))
+    history = research_run.volume_profile_history(settings, cases, info)
+    assert history["window"][0] == int(pd.Timestamp(expected_start, tz="UTC").timestamp() * 1000)
+    assert history["atr_required"] is (boost in ("atr_high", "location_and_atr") and mode == "Backtest")
+    assert history["source_start_ms"] == info["first"]
+
+
+def test_volume_profile_history_mixed_cases_use_earliest_bound():
+    import pandas as pd
+
+    cases = [dict(profile_window="pre_ny", boost_condition="none", risk_multiplier=1.),
+             dict(profile_window="previous_ny_24h", boost_condition="atr_high", risk_multiplier=2.)]
+    settings = _volume_profile_settings("Backtest", "2026-11-02", "2026-11-06")
+    info = dict(first=int(pd.Timestamp("2025-01-01", tz="UTC").timestamp() * 1000),
+                last=int(pd.Timestamp("2026-11-10", tz="UTC").timestamp() * 1000))
+    history = research_run.volume_profile_history(settings, cases, info)
+    assert history["atr_required"] is True
+    assert history["window"][0] == int(pd.Timestamp("2026-01-30", tz="UTC").timestamp() * 1000)
+
+
+def test_volume_profile_monthly_atr_history_matches_full_archive(tmp_path, monkeypatch):
+    import pandas as pd
+
+    fixture = _volume_profile_history_env(tmp_path, monkeypatch)
+    cases = [dict(setup_variant="open_poc", profile_window="previous_ny_24h",
+                  entry_filter_preset="off", reward_risk=1., min_target_distance_pct=None,
+                  boost_condition="atr_high", risk_multiplier=2.0)]
+    base = _volume_profile_settings("Backtest", "2026-11-02", "2026-11-06")
+    _, archive = _run_volume_profile_job({**base, "dataset": fixture["path"].name}, cases)
+    job, monthly = _run_volume_profile_job({**base, "pilot": fixture["source"]}, cases)
+    fields = ["entry_timestamp_ms", "exit_timestamp_ms", "entry_price", "exit_price", "stop",
+              "target", "quantity", "fees", "gross_R", "net_R", "net_pnl",
+              "atr_ready", "atr_high", "boost_condition", "actual_risk_fraction"]
+    assert len(monthly) > 0
+    pd.testing.assert_frame_equal(archive[fields], monthly[fields])
+    assert monthly["atr_ready"].all()
+    assert monthly["boost_condition"].any()
+    assert job["volume_profile_history"]["atr_required"] is True
+    assert job["snapshot_window_ms"][0] == int(pd.Timestamp("2026-01-30", tz="UTC").timestamp() * 1000)
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_volume_profile_monthly_pre_ny_without_atr_keeps_utc_state_warmup(tmp_path, monkeypatch, mode):
+    import pandas as pd
+
+    fixture = _volume_profile_history_env(tmp_path, monkeypatch, start="2026-10-01")
+    cases = [dict(setup_variant="open_poc", profile_window="pre_ny", entry_filter_preset="off",
+                  reward_risk=1., min_target_distance_pct=None,
+                  boost_condition="none", risk_multiplier=1.)]
+    base = _volume_profile_settings(mode, "2026-11-02", "2026-11-06")
+    _, archive = _run_volume_profile_job({**base, "dataset": fixture["path"].name}, cases)
+    job, monthly = _run_volume_profile_job({**base, "pilot": fixture["source"]}, cases)
+    fields = ["entry_timestamp_ms", "exit_timestamp_ms", "entry_price", "exit_price", "stop",
+              "target", "quantity", "fees", "gross_R", "net_R", "net_pnl"]
+    assert len(monthly) > 0
+    pd.testing.assert_frame_equal(archive[fields], monthly[fields])
+    assert job["snapshot_window_ms"][0] == int(pd.Timestamp("2026-11-01", tz="UTC").timestamp() * 1000)
+    assert job["volume_profile_history"]["atr_required"] is False
+
+
+@pytest.mark.parametrize("mode,boost", [("Observe", "none"), ("Backtest", "none"), ("Backtest", "atr_high")])
+def test_volume_profile_monthly_gap_outside_required_history_is_ignored(tmp_path, monkeypatch, mode, boost):
+    fixture = _volume_profile_history_env(tmp_path, monkeypatch, start="2025-01-01",
+                                           gap=(date(2025, 6, 15), 7))
+    cases = [dict(setup_variant="open_poc", profile_window="previous_ny_24h",
+                  entry_filter_preset="off", reward_risk=1., min_target_distance_pct=None,
+                  boost_condition=boost, risk_multiplier=2.0 if boost != "none" else 1.0)]
+    job, ledger = _run_volume_profile_job(
+        _volume_profile_settings(mode, "2026-11-02", "2026-11-06", pilot=fixture["source"]), cases)
+    assert len(ledger) > 0
+    assert job["volume_profile_history"]["atr_required"] is (boost == "atr_high" and mode == "Backtest")
+
+
+@pytest.mark.parametrize("boost,gap_day", [("none", date(2026, 11, 2)), ("none", date(2026, 11, 3)),
+                                           ("atr_high", date(2026, 2, 15)), ("atr_high", date(2026, 6, 15))])
+def test_volume_profile_monthly_gap_inside_required_history_is_rejected(tmp_path, monkeypatch, boost, gap_day):
+    fixture = _volume_profile_history_env(tmp_path, monkeypatch, start="2025-01-01", gap=(gap_day, 7))
+    cases = [dict(setup_variant="open_poc", profile_window="previous_ny_24h",
+                  entry_filter_preset="off", reward_risk=1., min_target_distance_pct=None,
+                  boost_condition=boost, risk_multiplier=2.0 if boost != "none" else 1.0)]
+    run_id = research_run.launch_run(
+        _volume_profile_settings("Backtest", "2026-11-02", "2026-11-06", pilot=fixture["source"]), cases)
+    research_run.worker(run_id)
+    job = research_run.read_json(research_run.JOBS / run_id / "job.json")
+    assert job["status"] == "failed"
+    assert "Gap or conflicting order" in job["error"]
+
+
+def test_volume_profile_monthly_atr_history_insufficient_falls_back_like_archive(tmp_path, monkeypatch):
+    import pandas as pd
+
+    fixture = _volume_profile_history_env(tmp_path, monkeypatch, start="2026-09-01")
+    cases = [dict(setup_variant="open_poc", profile_window="previous_ny_24h",
+                  entry_filter_preset="off", reward_risk=1., min_target_distance_pct=None,
+                  boost_condition="atr_high", risk_multiplier=2.0)]
+    base = _volume_profile_settings("Backtest", "2026-11-02", "2026-11-06")
+    _, archive = _run_volume_profile_job({**base, "dataset": fixture["path"].name}, cases)
+    job, monthly = _run_volume_profile_job({**base, "pilot": fixture["source"]}, cases)
+    fields = ["entry_timestamp_ms", "exit_timestamp_ms", "entry_price", "exit_price", "stop",
+              "target", "quantity", "fees", "gross_R", "net_R", "net_pnl",
+              "atr_ready", "atr_high", "boost_condition", "actual_risk_fraction"]
+    assert len(monthly) > 0
+    pd.testing.assert_frame_equal(archive[fields], monthly[fields])
+    assert not monthly["atr_ready"].any()
+    assert not monthly["boost_condition"].any()
+    assert job["snapshot_window_ms"][0] == int(pd.Timestamp("2026-09-01", tz="UTC").timestamp() * 1000)
 
 
 @pytest.mark.parametrize("mode", ["Observe", "Backtest"])

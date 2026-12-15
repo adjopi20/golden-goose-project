@@ -91,6 +91,30 @@ def burst_warmup_hours(start_ms, cases):
         for case in cases)
 
 
+def volume_profile_history(settings, cases, info):
+    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+
+    first, last = (date.fromisoformat(settings[key]) for key in ("first", "last"))
+    start = min(backtest.bounds(first, case.get("profile_window", backtest.DEFAULT_PROFILE_WINDOW))[0]
+                for case in cases)
+    # add_regimes joins a UTC daily state before each entry. Even when ATR is
+    # unused, the first session needs the preceding completed UTC daily bar.
+    # When the profile window starts on or after the session's UTC day, include
+    # that preceding UTC day explicitly.
+    first_utc = (first - date(1970, 1, 1)).days * backtest.DAY
+    if start >= first_utc:
+        start = min(start, first_utc - backtest.DAY)
+    atr_required = settings["mode"] == "Backtest" and any(
+        case.get("boost_condition", "none") in ("atr_high", "location_and_atr") for case in cases)
+    if atr_required:
+        # NY calibration availability selects UTC ATR states; include their previous close.
+        train = backtest.block_start(first) - pd.DateOffset(months=backtest.RULES["calibration_months"])
+        atr_start = backtest.ny_midnight(train) // backtest.DAY * backtest.DAY - backtest.RULES["atr_days"] * backtest.DAY
+        start = min(start, atr_start)
+    return dict(version=1, source_start_ms=info["first"], atr_required=atr_required,
+                window=[max(info["first"], start), min(info["last"] + 1, backtest.bounds(last)[-1])])
+
+
 def pilot_window(settings, cases, info):
     first = date.fromisoformat(settings["first"])
     last = date.fromisoformat(settings["last"])
@@ -98,9 +122,7 @@ def pilot_window(settings, cases, info):
     end = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
     hour = 3_600_000
     if settings.get("strategy") == VOLUME_PROFILE:
-        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import bounds
-        # ATR calibration uses the same available history as an archive run.
-        return [info["first"], min(info["last"] + 1, bounds(last)[-1])]
+        return volume_profile_history(settings, cases, info)["window"]
     if settings.get("strategy") == ROLLING_PROFILE:
         return [rolling_profile_warmup_start(cases, start), end]
     lower = start - burst_warmup_hours(start, cases) * hour
@@ -406,7 +428,8 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
                     if field not in trades:
                         trades[field] = pd.Series(dtype="float64")
                 trades["location"] = trades.location.astype(bool)
-                candidates[variant], _ = backtest.add_regimes(trades, states, archive.first_ms)
+                source_start = job.get("volume_profile_history", {}).get("source_start_ms", archive.first_ms)
+                candidates[variant], _ = backtest.add_regimes(trades, states, source_start)
             for item, case, key in zip(manifest["jobs"], cases, keys, strict=True):
                 if item["status"] == "complete":
                     continue
@@ -647,6 +670,8 @@ def launch_run(settings, cases):
                 job["monthly_parts"]=parts
                 job["monthly_root"]=str(local_root())
                 job["monthly_identity"]=source_identity([local_root()/p["path"] for p in parts])
+                if settings.get("strategy") == VOLUME_PROFILE:
+                    job["volume_profile_history"] = volume_profile_history(settings, cases, info)
         save_job(directory, job)
         env = os.environ.copy()
         env.pop("PYTHONPATH", None)
@@ -677,6 +702,10 @@ def rolling_monthly_snapshot(job, name, *, backend):
     identity = dict(version=1, backend=backend, parts=parts, sources=expected,
                     window=job["snapshot_window_ms"], pyarrow=pa.__version__,
                     builder=[digest(module.__file__) for module in (dataset_store, export_dataset, observation_cache)])
+    if "volume_profile_history" in job:
+        if job["volume_profile_history"]["window"] != job["snapshot_window_ms"]:
+            raise ValueError("Volume Profile history plan/window mismatch")
+        identity["volume_profile_history"] = job["volume_profile_history"]
     key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     folder = physical_path(CACHE / "monthly_snapshots" / key)
     path, receipt = folder / name, folder / "snapshot.json"
@@ -768,6 +797,8 @@ def worker(run_id, *, resume=False):
                     job["research_data"] = {**pilot, "requested_window_ms": job["snapshot_window_ms"],
                                             "first_ms": info["first"], "last_ms": info["last"],
                                             "rows": snapshot["rows"], "snapshot": job["source"][0]}
+                    if "volume_profile_history" in job:
+                        job["research_data"]["volume_profile_history"] = job["volume_profile_history"]
                     if 'event_contract' in snapshot:
                         job['research_data']['event_contract']=snapshot['event_contract']
                     if pilot.get("backend") == "monthly":

@@ -842,3 +842,10 @@ No push, VPS access, deployment, service restart, or production journal edits.
 
 - CHECKPOINT-003 freezes owner-selected 35/100/124-trade cases, in that order. RULES stores effective rules, original full configuration IDs, job ledger/checksum, source receipt/master hashes, matching runtime commit and reproduction instructions. Explicit three-case Observe grid uses feeR Off, feeTP10, structural minSL/TP1, cap1.5 and holding48; BRIEF records both asset checkpoints.
 - Verified all 486 original checkpoint records and exact master rows, current runtime dependencies at e62af59, historical configuration identity and each GUI catalogue plan. Verified complete 4.26GB snapshot SHA-256 e13bb2660b590b766f3e65d2e7a6689b94300715327e184570e0fe370b217660. No market replay or strategy/engine modification. Phase2 integration remains pending.
+
+### 2026-12-15 14:40 WIB - lead (DeepSeek) - system - Volume Profile monthly snapshot history - selesai
+- Tujuan & batas: snapshot katalog bulanan hanya membaca histori yang dibutuhkan konfigurasi Volume Profile; tanpa backfill, perubahan katalog, atau batch pasar.
+- Perubahan: `research_run.volume_profile_history` memakai warm-up profil per case, state harian UTC sebelumnya saat diperlukan, dan histori ATR30 + kalibrasi delapan bulan NY hanya bila boost ATR aktif di Backtest. Awal dataset asli (`source_start_ms`) tetap dipakai untuk aturan kesiapan kalibrasi; receipt, identitas cache snapshot, dan resume menyimpan riwayat ini.
+- Bukti: 51 tes `model_development/tests/test_research_run.py` lulus. Tes sintetis baru mencakup ATR off/on, sweep campuran, batas blok kalender NY dan DST, histori kurang, gap di luar/di dalam rentang, ledger archive vs monthly untuk Observe/Backtest, `pre_ny`, serta snapshot cache/resume.
+- Terbuka: tidak ada batch pasar/INJUSDT yang dijalankan ulang; verifikasi pasar menunggu permintaan terpisah. Kolom diagnostik ATR pada konfigurasi tanpa boost ATR dapat berbeda dari histori penuh karena histori kalibrasi tidak lagi disertakan.
+- Posisi: `main`; perubahan lokal sesi lain (Rolling Volume Profile Phase II dan impor LTCUSDT) dipertahankan.

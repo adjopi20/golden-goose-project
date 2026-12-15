@@ -100,9 +100,13 @@ Untuk **Mean Reversion by Volume Profile**, tab **Dataset dan periode**
 menyediakan **Katalog bulanan** untuk Observe dan Backtest. Pilih aset yang
 sudah terdaftar di dataset_store; label menampilkan cakupan UTC dan bulan terakhir.
 Tanggal observasi tetap tanggal sesi New York. Snapshot menyertakan histori
-tersedia sebelum periode untuk menjaga kalibrasi ATR/sizing existing, serta
-print sampai akhir sesi NY berikutnya. Snapshot yang sama dapat dipakai ulang.
-Receipt mencatat partisi dan kontrak native repair bila tersedia.
+yang dibutuhkan konfigurasi: warm-up profil tiap case, state harian UTC
+sebelumnya bila diperlukan, dan histori ATR30 serta kalibrasi delapan bulan bila
+boost ATR aktif pada Backtest; print sampai akhir sesi NY berikutnya tetap
+disertakan. Awal dataset asli dicatat terpisah untuk aturan kesiapan kalibrasi.
+Gap di luar rentang yang dibutuhkan tidak menggagalkan snapshot; gap di dalamnya
+tetap ditolak. Snapshot yang sama dapat dipakai ulang. Receipt mencatat partisi,
+riwayat yang diminta, dan kontrak native repair bila tersedia.
 
 Untuk **Mean Reversion with Rolling Volume Profile**, pilih **Observe** dan buka
 **Konfigurasi Sweep**. Default: 200 bar 1H, 50 bin, VA 70%, buffer stop 0,10%.

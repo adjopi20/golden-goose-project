@@ -1,5 +1,14 @@
 # Shared AI context — Golden Goose
 
+Volume Profile snapshot history (2026-12-15): monthly jobs now start at the
+history needed by active cases: profile warm-up, the preceding UTC daily state
+when required, and ATR30 plus eight-month NY calibration only for Backtest ATR
+boosts. The original dataset start stays in the receipt for calibration
+readiness; cache identity and resume include the selected history. Gaps outside
+the required range no longer block the snapshot; gaps inside still fail.
+Synthetic Observe/Backtest parity and targeted gap tests pass; no repair,
+catalog change or market rerun was performed.
+
 ETHUSDC dataset audit (2026-12-15): 34 active monthly parts / 431,108,956
 rows from Jan-04-2024 through Oct-31-2026 UTC pass catalog hashes,
 schema/value and duplicate checks. Oct-28-2026 is entirely absent: 425,428
