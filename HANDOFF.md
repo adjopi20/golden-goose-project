@@ -235,10 +235,11 @@ Full asset migration, peak temporary disk cost and retention cleanup remain pend
    diff dan file lokal, serta log atau receipt job yang sudah ada. Periksa apakah
    job masih berjalan atau sudah menghasilkan output sebelum mengulangnya.
    Jika bukti hanya ada di checkout lama, minta lokasi atau aksesnya.
-4. Selama bekerja, tambahkan catatan progres, kendala, dan hasil ke
-   [SESSION_LOG.md](docs/log/SESSION_LOG.md). Perbarui §3 hanya saat status global
-   berubah. Simpan kredensial, identitas akun, dan data mentah di lokasi yang sudah
-   ditetapkan untuk masing-masing.
+4. Catat progres di [SESSION_LOG.md](docs/log/SESSION_LOG.md) hanya pada
+   pemicu aturan Ekonomi log di AGENTS.md; jangan tulis entri untuk setiap
+   prompt. Perbarui §3 hanya saat status global berubah. Simpan kredensial,
+   identitas akun, dan data mentah di lokasi yang sudah ditetapkan untuk
+   masing-masing.
 
 Untuk pindah AI pada mesin yang sama, buka checkout yang sama agar perubahan
 lokal ikut terbaca. Pada mesin lain, gunakan revisi yang sudah dibagikan lewat
