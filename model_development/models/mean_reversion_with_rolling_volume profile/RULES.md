@@ -236,6 +236,73 @@ $observeArgs = @(
 
 Langkah riset yang dipilih pengguna adalah melanjutkan ke aset lain dalam keluarga yang sama. Penggunaan checkpoint BTC pada periode baru memerlukan batas periode yang dideklarasikan sebelum melihat hasil. Kontrak ini berlaku untuk riset Observe.
 
+### CHECKPOINT-003 — 2026-12-15 — Tiga kandidat INJUSDT Extreme → POC
+
+Pengguna memilih tiga kandidat INJUSDT setelah inspeksi sweep. Status checkpoint adalah riset tahap selection. Periode FINAL OOS belum ditetapkan. Ketiga kandidat diperlakukan sebagai eksperimen independen.
+
+#### Kontrak riset dan konfigurasi
+
+- Pasar Binance USD-M Futures INJUSDT, kedua arah. Profil rolling 24 candle 1H UTC selesai, 50 bin, Value Area 70%. Pemicu menguji ekstrem profil. Konfirmasi membutuhkan crossing harga kembali ke VA dan close candle dengan body searah mean reversion sesuai ITER-006. Entry pada print pertama candle berikutnya. Profil diperbarui tiap jam, dengan expiry ketika candle pemicu keluar dari jendela.
+- TP POC memakai profil saat fill. SL ekstrem percobaan memakai low/high sejak pemicu hingga sebelum fill, tanpa buffer. Level exit ditetapkan saat fill. Satu posisi per kandidat. Kuota 4× dalam jendela 24 jam dari pemicu valid pertama, dengan penghentian entry setelah dua net loss berturut-turut sesuai ITER-003.
+- Filter bersama memakai syarat SL ekstrem minimal 1× jarak entry–TP, maksimum SL/TP 1,5×, maksimum fee/TP 10%, dan EMA 200 slope Off. Filter jarak POC dan filter ATR harian Off. ATR pada band TP/SL memakai Wilder ATR(14) dari candle 1H yang sudah selesai. Rasio geometris menyaring entry dengan mempertahankan stop struktural.
+- Maksimum fee/R dibekukan pada Off. Job sumber Off, 0,10R dan 0,20R menghasilkan trade identik pada ketiga kandidat terpilih. Off menjadi satu nilai kanonik untuk replay berikutnya.
+- Maksimum holding 48 jam sejak fill. Pemicu TP/SL yang sudah terjadi sebelum deadline tetap mengikuti next-print. Tanpa pemicu sebelumnya, exit pada print pertama saat atau setelah deadline. Risiko Observe tetap 1 USDT per trade dan fee 5 bps pada masing-masing sisi. Posisi terbuka di akhir data disensor.
+- Periode bukti UTC `[2024-01-01T00:00:00Z, 2026-11-30T00:00:00Z)`, warm-up `2023-12-31T00:00:00Z`. Sumber snapshot bulanan segmen `main`, `id_policy=error`, dengan tiga bukti native repair yang dipin.
+
+[Grid replay beku](observe_injusdt_checkpoint_003.json) berisi tiga konfigurasi eksplisit dalam urutan berikut. Jumlah trade merupakan hasil historis untuk identifikasi kandidat.
+
+| Posisi grid | Bukti trade | TP / ATR 1H | SL / ATR 1H | Min. SL ekstrem / TP | Maks. SL / TP | Maks. fee/TP | Holding |
+|---:|---:|---|---|---:|---:|---:|---:|
+| 1 | 35 | 0,5–<1 | Off | 1× | 1,5× | 10% | 48 jam |
+| 2 | 100 | 0,5–<2 | ≥1 | 1× | 1,5× | 10% | 48 jam |
+| 3 | 124 | 0,5–<2 | Off | 1× | 1,5× | 10% | 48 jam |
+
+Saat memasukkan konfigurasi di GUI, pilih satu baris per run. Grid CLI di atas mempertahankan tepat tiga pilihan tersebut. Base candle adalah 1m, calculation 1H, dan evaluation trade. Parameter efektif lengkap tersimpan dalam grid.
+
+#### Bukti development
+
+Gross, fee, net dan DD di bawah dalam R pada risiko tetap. Expectancy dalam R/trade. Hasil tahunan dikelompokkan berdasarkan entry UTC. DD memakai P&L posisi tertutup.
+
+| Posisi grid | Trade | WR net | PF net | Expectancy | Gross R | Fee R | Net R | Max DD R | Net 2024 / 2025 / 2026 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 35 | 71.43% | 1.848 | +0.257 | +11.09 | 2.09 | +8.99 | 2.36 | +3.58 / +3.62 / +1.80 |
+| 2 | 100 | 65.00% | 1.366 | +0.132 | +17.47 | 4.22 | +13.25 | 4.78 | +6.17 / +6.47 / +0.61 |
+| 3 | 124 | 65.32% | 1.398 | +0.144 | +23.47 | 5.67 | +17.80 | 4.26 | +9.98 / +8.60 / −0.78 |
+
+Ketiga kandidat dipilih dengan mempertimbangkan trade-off frekuensi dan konsistensi. Kandidat 124 trade memiliki net 2026 negatif. Kandidat 100 trade menjadi negatif pada 2026 jika kemenangan terbesar tahun itu dikeluarkan. Kandidat 35 trade hanya memiliki sembilan trade pada 2026. Angka tersebut merupakan bukti development yang telah diperiksa pengguna.
+
+#### Pin bukti dan replay
+
+- Receipt sumber [run.json](runs/gui_20261214_170018_672098_60803b57/run.json), ITER-017. SHA-256 `220ba97e855bddf8ce81e22123d08a63fb223de45884da14ac060953b97764cf`. Master SHA-256 `b77f9c379b1b02f1ee354e837b8ee9b61b86c81401b528c1f3c05a4a0a805ff3`.
+- Dependensi repo pada receipt cocok dengan commit `e62af59080aabea7e4505b1c15326e66a9fe7120`. SHA-256 `strategy.py` `c9be4959fc0ed30dcb3548af0394c43ce42dd31fe5471ab7aa09f6234750fb48`. SHA-256 grid `b66f9e26a98568fac84fe1d2d2c896cf95312e4b741f7f06b4f7c612784446a3`.
+- Snapshot `tmp/cache/observe/monthly_snapshots/9650e9d99243ed5353240a7d3b272c8e0042119664c651c1c253e6a4e3afe386/INJUSDT-aggTrades-snapshot.parquet`, 210,514,515 baris, SHA-256 `e13bb2660b590b766f3e65d2e7a6689b94300715327e184570e0fe370b217660` telah diverifikasi. Batas print efektif `1703980799900` hingga `1795996800007` ms. `research_data` pada receipt menyimpan pin part dan bukti repair lengkap.
+- Replay ordinal historis pada ledger mengikuti kontrak `research_events_v1`. ID native dan aggregate asli tersedia pada sumber typed dan provenance.
+
+| Posisi grid | Configuration ID historis | Ledger checkpoint | SHA-256 ledger |
+|---:|---|---|---|
+| 1 | `a4ecd5aa4b248298121cb1ef66974b2ff115cef31d879c072227542164201f8f` | `00000187.parquet` | `6b120fec486ea400e3767e145061601e04335587e47a2bf672d241599270c6b2` |
+| 2 | `d183eb4ed7d6f2b169a4fadb6bba1b9a1369e69c3779b94ce90bb88d4a6650be` | `00000214.parquet` | `49f4eac62d583c1b32f8aca90e6c7b5ef3d045eb0537901664443607b824eb45` |
+| 3 | `9373e99fa1468f2ec03f045d3ab311716cb377a8090a1e4df79c467412dc05d6` | `00000205.parquet` | `ed972260efa7f1ff4af5527ca2e6227ac7077b2cfb8896f036948c92155fbac0` |
+
+Contoh replay berikut menggunakan runner Observe bersama dengan sumber dan kode yang cocok dengan pin di atas. Pakai direktori output baru pada setiap eksekusi.
+
+```powershell
+$model = 'model_development/models/mean_reversion_with_rolling_volume profile'
+$snapshot = 'tmp/cache/observe/monthly_snapshots/9650e9d99243ed5353240a7d3b272c8e0042119664c651c1c253e6a4e3afe386/INJUSDT-aggTrades-snapshot.parquet'
+$output = Join-Path $model 'runs/checkpoint_003_injusdt_reproduction_001'
+$observeArgs = @(
+    '-B', '-m', 'model_development.phase_1.observe', '--batch',
+    '--model', "$model/strategy.py", '--grid-file', "$model/observe_injusdt_checkpoint_003.json",
+    '--input', $snapshot, '--output', $output, '--cache-dir', 'tmp/cache/observe',
+    '--start', '2024-01-01', '--end', '2026-11-30', '--venue', 'binance', '--id-policy', 'error',
+    '--risk', '1.0', '--entry-fee-bps', '5.0', '--exit-fee-bps', '5.0',
+    '--iteration', 'ITER-017', '--checkpoint', 'CHECKPOINT-003', '--inspection-status', 'development'
+)
+& .venv/Scripts/python.exe @observeArgs
+```
+
+Grid ini memakai kapabilitas Observe yang tersedia. Backtest saldo berjalan memerlukan integrasi model ke runner Phase 2. Kontrak menetapkan aturan kandidat untuk pekerjaan tersebut.
+
 ## Riwayat iterasi
 
 ### ITER-017 — 2026-12-13

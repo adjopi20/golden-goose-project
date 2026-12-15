@@ -829,3 +829,14 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Confirmed: Oct-28-2026 absent, with 425,428 checksum-verified official aggTrades exactly filling the only aggregate ID jump. Nov-2026 is not in the catalog; official monthly archive is published.
 - Native: Oct-27-2026 has 13,804 uncovered prints / 10,331.777 ETH; Jun-02-2026 has 998 / 1,748.988 ETH; Aug-29-2025 has 26 / 17.961 ETH. Four native ZIPs and four 1m ZIPs pass checksums and all 5,760 minutes reconcile; Aug-27-2024 has zero uncovered prints. Other 2,531,980 native ID skips are not certified.
 - Evidence: docs/incidents/2026-12-15-ethusdc-dataset-quality.md and audit chat JSON. Original import source absent from receipt path. No repair, import or market run. Next: if requested, import Oct-28 official aggTrades and preview native days before separate publication.
+
+
+### 2026-12-15 WIB - Codex - Model Dev - freeze three INJUSDT candidates - berjalan
+
+- Owner selected the 35/100/124-trade cases from gui_20261214_170018_672098_60803b57. Freezing CHECKPOINT-003 with original feeR Off jobs; the .10/.20 alternatives have identical outcomes. Reverified runtime pins and selected job identities; verifying all checkpoint/master rows and full source checksum before publishing the contract and three-case grid.
+
+
+### 2026-12-15 WIB - Codex - Model Dev - freeze three INJUSDT candidates - selesai
+
+- CHECKPOINT-003 freezes owner-selected 35/100/124-trade cases, in that order. RULES stores effective rules, original full configuration IDs, job ledger/checksum, source receipt/master hashes, matching runtime commit and reproduction instructions. Explicit three-case Observe grid uses feeR Off, feeTP10, structural minSL/TP1, cap1.5 and holding48; BRIEF records both asset checkpoints.
+- Verified all 486 original checkpoint records and exact master rows, current runtime dependencies at e62af59, historical configuration identity and each GUI catalogue plan. Verified complete 4.26GB snapshot SHA-256 e13bb2660b590b766f3e65d2e7a6689b94300715327e184570e0fe370b217660. No market replay or strategy/engine modification. Phase2 integration remains pending.
