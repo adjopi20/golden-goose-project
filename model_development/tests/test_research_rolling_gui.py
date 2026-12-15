@@ -240,8 +240,10 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
     run.validate_launch(settings(dataset),cases,info)
     with pytest.raises(ValueError, match="200 bar 1H"):
         run.validate_launch(settings(dataset),cases,dict(info,first=int(pd.Timestamp("2025-01-20",tz="UTC").timestamp()*1000)-200*3600000+1))
-    with pytest.raises(ValueError, match="Backtest belum"):
-        run.validate_launch(dict(settings(dataset),mode="Backtest"),cases,info)
+    run.validate_launch(dict(settings(dataset),mode="Backtest",initial_equity=1000.,
+                             risk_pct=1.,leverage=5.),cases,info)
+    geometric, geometric_blocked, _ = plan.rolling_profile_cases(choices, observe=False)
+    assert geometric == cases and geometric_blocked == blocked
     with pytest.raises(ValueError, match="kontinu"):
         run.validate_launch(dict(settings(dataset),id_policy="record"),cases,info)
 
@@ -315,8 +317,112 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
     app.run()
     assert not app.exception
     app.radio[0].set_value("Backtest").run()
-    assert any("Backtest belum tersedia" in e.value for e in app.info)
-    assert not any(b.label=="Run" for b in app.button)
+    assert not app.exception
+    assert input_by_label(app.tabs[4].number_input, "Risiko per trade (%)").value == 1.
+    assert any(b.label=="Run" for b in app.button)
+
+
+@pytest.mark.parametrize("source", ["Arsip Parquet", "Katalog bulanan"])
+def test_backtest_gui_sweep_dispatches_geometric_runner(environment, monkeypatch, source):
+    tmp, dataset, _ = environment
+    if source == "Katalog bulanan":
+        import pyarrow as pa
+        from utils.dataset_store import Selection, local_import
+        root = tmp/"datasets"
+        monkeypatch.setenv("GG_DATASET_ROOT", str(root))
+        table = pq.read_table(dataset)
+        ids = table["agg_trade_id"]
+        native = tmp/"monthly-input.parquet"
+        pq.write_table(table.append_column("first_trade_id", ids)
+            .append_column("last_trade_id", ids)
+            .append_column("is_buyer_maker", pa.array([False]*len(ids))), native)
+        local_import(root, native, ("binance","usd-m","TESTUSDT"), "main", Selection("ms"))
+    app = open_app(environment)
+    app.radio[0].set_value("Backtest").run()
+    assert [tab.label for tab in app.tabs[:6]] == [
+        "Setup", "Order Flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]
+    input_by_label(app.selectbox, "Sumber data").select(source).run()
+    input_by_label(app.button_group, "Maksimum fee/R").set_value([None, .20])
+    if source == "Katalog bulanan":
+        assets = input_by_label(app.selectbox, "Aset")
+        assets.select(assets.options[0]).run()
+    else:
+        input_by_label(app.selectbox, "Dataset dari storage").select(dataset.name).run()
+    for widget in app.date_input:
+        widget.set_value(date(2025, 1, 20))
+    input_by_label(app.toggle, "Pratinjau kombinasi").set_value(True).run()
+    assert not app.exception and any("2 siap" in e.value for e in app.subheader)
+    button = input_by_label(app.button, "Run")
+    assert not button.proto.disabled, [e.value for e in app.info]
+    button.click().run()
+    request = next(run.JOBS.glob("*/job.json"))
+    saved = run.read_json(request)
+    grid = run.read_json(request.with_name("grid.json"))
+    assert grid["execution"] == {"risk_fraction": [.01]}
+    assert len(grid["model_cases"]) == 2
+    run.worker(request.parent.name)
+    result = run.read_json(request)
+    assert result["status"] == "complete", result.get("error")
+    output = run.job_output(result)
+    receipt = read_batch(output/"run.json", verify=True)
+    assert receipt["status"] == "complete" and len(receipt["jobs"]) == 2
+    if source == "Katalog bulanan":
+        assert receipt["research_data"]["symbol"] == "TESTUSDT"
+        assert receipt["research_data"]["parts"]
+    assert (output/"equity_curve.png").is_file()
+    jobs = receipt["jobs"]
+    assert all(j["metadata"]["adapter"] == "prepared_raw_lifecycle_v1" for j in jobs)
+    assert jobs[1]["metadata"]["diagnostics"]["prepared_setup_cache"]["reused"]
+    ledger = pd.read_parquet(output/"trades.parquet")
+    closed = ledger[ledger.record_type.eq("closed_trade")]
+    assert not closed.empty
+    assert closed.target.notna().all()
+    for row in closed.itertuples():
+        distance = abs(row.entry_price - row.stop)
+        expected = min(row.equity_before_entry*.01/distance,
+                       row.equity_before_entry*5/row.entry_price)
+        assert row.quantity == pytest.approx(expected)
+        assert row.equity_after_exit == pytest.approx(row.equity_before_entry + row.net_pnl)
+    rows, skipped = results.catalog([output/"run.json"])
+    assert not skipped and len(rows) == 2 and all(r["phase"] == "backtest" for r in rows)
+
+
+@pytest.mark.parametrize("entry_mode", ["touch", "reentry"])
+@pytest.mark.parametrize("leverage", [.1, 1000.])
+def test_backtest_matches_observe_fills_and_compounds(environment, entry_mode, leverage):
+    from model_development.phase_2.backtest import main as backtest
+    tmp, dataset, _ = environment
+    choices = defaults()
+    choices.update(entry_mode=[entry_mode], daily_entry_profile=["unlimited"])
+    cases, _, _ = plan.rolling_profile_cases(choices)
+    backtest_cases, blocked, _ = plan.rolling_profile_cases(choices, observe=False)
+    assert cases == backtest_cases and not blocked
+    fixed_grid = tmp/"observe-grid.json"
+    fixed_grid.write_text(json.dumps(cases))
+    output = tmp/"fixed"
+    _, args = run.runner_args(settings(dataset), run.dataset_info(dataset.name), fixed_grid, output)
+    observe(args)
+    cfg = dict(settings(dataset), mode="Backtest", initial_equity=1000., risk_pct=1., leverage=leverage)
+    grid = tmp/"backtest-grid.json"
+    grid.write_text(json.dumps(run.make_grid(cfg, cases)))
+    geometric = tmp/"geometric"
+    _, argv = run.runner_args(cfg, run.dataset_info(dataset.name), grid, geometric)
+    backtest(argv)
+    def closed(path):
+        g = pd.read_parquet(path/"trades.parquet")
+        return g[g.record_type.eq("closed_trade")].sort_values("entry_agg_trade_id").reset_index(drop=True)
+    fixed, dynamic = closed(output), closed(geometric)
+    assert len(fixed) == len(dynamic) > 1
+    for field in ("entry_agg_trade_id", "exit_agg_trade_id", "entry_price", "exit_price", "stop", "target", "exit_reason"):
+        assert fixed[field].tolist() == dynamic[field].tolist(), field
+    assert dynamic.net_R.tolist() == pytest.approx(fixed.net_R.tolist())
+    equity = 1000.
+    for trade in dynamic.itertuples():
+        assert trade.equity_before_entry == pytest.approx(equity)
+        quantity = min(equity*.01/abs(trade.entry_price-trade.stop), equity*leverage/trade.entry_price)
+        assert trade.quantity == pytest.approx(quantity)
+        equity += trade.net_pnl
+    assert dynamic.quantity.nunique() > 1
 
 
 def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeypatch):

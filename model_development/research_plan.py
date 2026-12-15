@@ -355,8 +355,6 @@ def rolling_profile_warmup_start(cases, start_ms):
 def rolling_profile_cases(choices, *, observe=True):
     from model_development.phase_1.observe import load_model
 
-    if not observe:
-        return [], 1, {"Backtest belum tersedia untuk strategi ini.": 1}
     fields = ROLLING_CATALOGUE["fields"]
     windows = next(field for field in fields if field["id"] == "rolling_window")
     window_values = {option["value"]: option["runner_values"] for option in windows["alternatives"]}

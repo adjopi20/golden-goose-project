@@ -849,3 +849,9 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Bukti: 51 tes `model_development/tests/test_research_run.py` lulus. Tes sintetis baru mencakup ATR off/on, sweep campuran, batas blok kalender NY dan DST, histori kurang, gap di luar/di dalam rentang, ledger archive vs monthly untuk Observe/Backtest, `pre_ny`, serta snapshot cache/resume.
 - Terbuka: tidak ada batch pasar/INJUSDT yang dijalankan ulang; verifikasi pasar menunggu permintaan terpisah. Kolom diagnostik ATR pada konfigurasi tanpa boost ATR dapat berbeda dari histori penuh karena histori kalibrasi tidak lagi disertakan.
 - Posisi: `main`; perubahan lokal sesi lain (Rolling Volume Profile Phase II dan impor LTCUSDT) dipertahankan.
+
+### 2026-12-15 WIB - Codex - Model Dev/UI - Rolling Volume Profile Phase 2 sweep - selesai
+
+- Observe and Backtest now resolve the same strategy sweep from the catalogue. Phase 2 uses independent compounding accounts and leverage caps through the existing runner.
+- Synthetic verification covered both data sources, same-ms raw prints, fill and exit parity, quota outcomes, and prepared cache reuse. Regression suite: 347 tests and 90 subtests passed.
+- BTC/INJ historical checkpoints are intact. Market backtests are pending a separate run.

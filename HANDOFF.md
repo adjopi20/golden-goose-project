@@ -9,6 +9,14 @@ the required range no longer block the snapshot; gaps inside still fail.
 Synthetic Observe/Backtest parity and targeted gap tests pass; no repair,
 catalog change or market rerun was performed.
 
+Rolling Volume Profile Phase 2 (2026-12-15): Observe and Backtest now share
+the catalogue strategy sweep, monthly snapshots and raw candidate preparation.
+The stateful Phase2 lifecycle resolves exact model entry print identities,
+sizes from closed equity with leverage caps, and returns net outcomes to model
+quota/diagnostic hooks. Synthetic GUI/CLI and execution checks accompany
+ITER-018. Market Backtest remains not-run. BTC CHECKPOINT-002 and INJ
+CHECKPOINT-003 retain their historical evidence pins.
+
 ETHUSDC dataset audit (2026-12-15): 34 active monthly parts / 431,108,956
 rows from Jan-04-2024 through Oct-31-2026 UTC pass catalog hashes,
 schema/value and duplicate checks. Oct-28-2026 is entirely absent: 425,428

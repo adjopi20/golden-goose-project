@@ -5,6 +5,7 @@ import importlib.util
 from math import inf, nextafter
 from pathlib import Path
 import sys
+import pyarrow as pa
 
 from model_development.lifecycle import Session, PreparedModel, VERSION, validate_model
 from model_development.phase_2.lifecycle_output import write_result
@@ -32,7 +33,8 @@ def observer(module, request, minutes, cache):
             package=importlib.util.module_from_spec(spec);sys.modules['indicator']=package;spec.loader.exec_module(package)
     config = dict(request.model_config)
     # The maintained VWAP model uses the same complete-anchor window as Observe.
-    first = config.pop('start_date', None) if module.__file__.endswith('monthly_sd_reversion.py') else None
+    raw = getattr(module, 'SUPPORTS_RAW_BACKTEST', False)
+    first = config.pop('start_date', None) if raw or module.__file__.endswith('monthly_sd_reversion.py') else None
     last = config.pop('end_date', None) if first is not None else None
     model=module.create_observer(config)
     validate_model(model)
@@ -44,6 +46,20 @@ def observer(module, request, minutes, cache):
     window=model.prepare_observation_window(first,end_inclusive,cache['source_start_ms'],cache['source_end_ms'])
     start=int(pd.Timestamp(window['effective_start_utc']).timestamp()*1000)
     end=int(pd.Timestamp(window['effective_end_exclusive_utc']).timestamp()*1000)
+    if getattr(model, 'needs_observation_prints', False):
+        if not getattr(model, 'supports_raw_backtest', False):
+            raise ValueError('Model does not declare raw-print Backtest support')
+        reader = RawPrints([request.input])
+        try:
+            schedule = model.prepare_observation_cached(minutes, start_ms=start, as_of_ms=end,
+                prints=reader, directory=request.cache_dir/'prepared',
+                identity=dict(source=cache['identity'], pyarrow=pa.__version__))
+        finally:
+            reader.close()
+        model.configure_execution(entry_fee_bps=request.fee_bps, exit_fee_bps=request.fee_bps)
+        if any(not start <= closing < end for _, closing in schedule):
+            raise ValueError('Raw model decision outside replay window')
+        return model, schedule, start, end, window
     bars=aggregate_candles(minutes,model.config.base_timeframe,start,end)
     schedule=model.prepare_observation(bars,as_of_ms=end)
     previous=None
@@ -111,6 +127,58 @@ def drive(session, reader, schedule, start_ms, end_ms, evaluate, *, skip_inert_p
             hit = reader.crossing(cursor, boundary, stop, target, sign, force_exit=deadline)
             cursor = hit if hit is not None else boundary
     return dict(skip_inert_prints=can_skip, processed_prints=processed_prints)
+
+
+def drive_raw(session, reader, schedule, start_ms, end_ms, evaluate):
+    """Resolve model print identities and skip only intervals without decisions or crossings."""
+    if len(session.portfolios) != 1:
+        raise ValueError('Raw prepared replay requires one model account')
+    portfolio = next(iter(session.portfolios.values()))
+    cursor, cutoff = reader.first(start_ms), reader.first(end_ms)
+    consumed = 0
+
+    def tick(ref):
+        nonlocal consumed
+        session.tick(reader.tick(ref))
+        consumed += 1
+
+    def advance(limit):
+        nonlocal cursor
+        while cursor < limit:
+            position = portfolio.position
+            if position is None:
+                cursor = limit
+                return
+            if portfolio.stop_trigger is None and portfolio.target_trigger is None:
+                sign = 1 if position['direction'] == 'long' else -1
+                hit = reader.crossing(cursor, limit, position['stop'], position['target_price'], sign,
+                                      force_exit=position['force_exit_timestamp_ms'])
+                if hit is None:
+                    cursor = limit
+                    return
+                cursor = hit
+            tick(cursor)
+            cursor = reader.next(cursor)
+
+    for opening, closing in schedule:
+        ref = reader.first(closing)
+        print_id = session.model.prepared_print_id(opening)
+        if print_id is not None:
+            while ref < cutoff and reader.tick(ref)['agg_trade_id'] < print_id:
+                ref = reader.next(ref)
+            if ref >= cutoff or reader.tick(ref)['agg_trade_id'] != print_id:
+                raise ValueError('Prepared entry aggTrade is missing')
+        if ref >= cutoff:
+            break
+        if ref < cursor:
+            raise ValueError('Raw model decisions must follow replay print order')
+        advance(ref)
+        ts = reader.tick(ref)['timestamp_ms']
+        session.decide(lambda: evaluate(opening, closing, ts), ts)
+        tick(ref)
+        cursor = reader.next(ref)
+    advance(cutoff)
+    return dict(skip_inert_prints=True, processed_prints=consumed)
 
 
 def drive_timed_exposure(session, reader, start_ms, end_ms, fraction):
@@ -210,7 +278,10 @@ def drive_timed_exposure(session, reader, start_ms, end_ms, fraction):
 
 def finish(session, reader, schedule, start, end, evaluate, request, metadata, *, dates=None, sink=None):
     try:
-        if 'exposure_fraction' in metadata:
+        if metadata.get('adapter') == 'prepared_raw_lifecycle_v1':
+            metadata['replay'] = drive_raw(session, reader, schedule, start, end, evaluate)
+            session.model.finish_observation()
+        elif 'exposure_fraction' in metadata:
             metadata['replay'] = drive_timed_exposure(session, reader, start, end, metadata['exposure_fraction'])
         else:
             metadata["replay"] = drive(
@@ -229,5 +300,6 @@ def finish(session, reader, schedule, start, end, evaluate, request, metadata, *
     metadata['code'].update({str(p.resolve()):hashlib.sha256(p.read_bytes()).hexdigest()
         for p in (Path(__file__),Path(__file__).with_name('lifecycle_output.py'),Path(__file__).parents[1]/'lifecycle.py',
                   Path(metadata['execution_dependency']))})
-    dates=dates or [datetime.fromtimestamp(t/1000,timezone.utc).date() for t in (start,end)]
+    end_day = end - 1 if metadata.get('adapter') == 'prepared_raw_lifecycle_v1' else end
+    dates=dates or [datetime.fromtimestamp(t/1000,timezone.utc).date() for t in (start,end_day)]
     return write_result(session,request.output_dir,metadata,*dates,end,sink=sink)

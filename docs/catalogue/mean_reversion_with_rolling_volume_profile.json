@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-12",
+  "updated": "2026-12-15",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -575,8 +575,8 @@
       "horizon_hours"
     ],
     "pending": [],
-    "last_sync": "2026-12-13",
-    "verification": "AppTest previews and dispatches EMA 200 slope Off and On through the existing Observe runner. Strategy tests cover 1H and 15m, closed-candle timing, warm-up, both directions, and reseeding after an empty bar."
+    "last_sync": "2026-12-15",
+    "verification": "Observe and Backtest share catalogue fields and conditional sweep. Backtest dispatch uses Phase2 raw-print lifecycle, independent equity-risk accounts and leverage caps. Synthetic GUI/CLI, fills, diagnostics and monthly source checks accompany ITER-018."
   },
-  "iteration": "ITER-017"
+  "iteration": "ITER-018"
 }

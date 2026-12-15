@@ -224,8 +224,6 @@ def validate_launch(settings, cases, info):
     elif strategy == ROLLING_PROFILE:
         from model_development.phase_1.observe import load_model
 
-        if settings["mode"] != "Observe":
-            raise ValueError("Backtest belum tersedia untuk strategi ini.")
         if settings["id_policy"] != "error":
             raise ValueError("Rolling Volume Profile memerlukan ID kontinu tanpa segmentasi.")
         longest = max(cases, key=lambda case: case["lookback_bars"] * (900_000 if case.get("calculation_timeframe", "1h") == "15m" else 3_600_000))

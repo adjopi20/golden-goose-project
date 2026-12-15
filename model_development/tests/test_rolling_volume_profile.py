@@ -4,6 +4,7 @@ import json
 import numpy as np
 
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -20,6 +21,131 @@ def extreme_model(**settings):
     from model_development.phase_1.observe import load_model
     defaults = dict(entry_mode="extreme", lookback_bars=24, stop_mode="attempt_extreme", target_mode="opposite_va")
     return load_model(MODEL / "strategy.py", defaults | settings)
+
+
+def test_backtest_raw_driver_loss_streak_and_deadline_precedence(tmp_path):
+    from model_development.lifecycle import Session
+    from model_development.observation_cache import RawPrints
+    from model_development.phase_2.backtest import Config
+    from model_development.phase_2.stateful import drive_raw
+    model = extreme_model(daily_entry_profile="4x")
+    lane, = model.submodels
+    window = dict(start_ms=0, end_exclusive_ms=DAY, filled=0, net_loss_streak=0,
+                  loss_streak_halt=False, blocked_by_limit=0)
+    model.daily_windows[0] = window
+    rows = [(1,100.),(2,98.),(2,98.),(3,100.),(4,98.),(4,98.),(5,100.)]
+    file = tmp_path/"TESTUSDT-aggTrades-streak.parquet"
+    pq.write_table(pa.table(dict(
+        timestamp=[x[0] for x in rows], price=[x[1] for x in rows],
+        agg_trade_id=list(range(1,len(rows)+1)),qty=[1.]*len(rows))),file)
+    for ts in (1,3,5):
+        model.signals[ts] = dict(setup_id=str(ts), direction="long", stop=99., target=101.,
+            feature_as_of_ms=ts, feature_available_at_ms=ts, decision_timestamp_ms=ts,
+            entry_eligible_timestamp_ms=ts, expires_at_ms=10, daily_start_ms=0)
+    session = Session(model, Config(1000., .01, 4., 10., max_entry_delay_ms=100))
+    reader = RawPrints([file])
+    try:
+        drive_raw(session,reader,[(t,t) for t in (1,3,5)],1,6,
+            lambda opening,closing,ts:model.evaluate_prepared(opening,decision_timestamp_ms=ts))
+    finally:
+        reader.close()
+    trades = session.portfolios[lane].trades
+    assert len(trades) == 2
+    assert window["filled"] == 2 and window["loss_streak_halt"]
+    assert window["blocked_by_limit"] == 1 and window["net_loss_streak"] == 2
+    assert trades[1]["quantity"] < trades[0]["quantity"]
+
+    # A stop triggered before the deadline executes on the next available print,
+    # even when that print is beyond the deadline.
+    model = extreme_model()
+    model.signals[1] = dict(setup_id="deadline", direction="long", stop=99., target=110.,
+        feature_as_of_ms=1, feature_available_at_ms=1, decision_timestamp_ms=1,
+        entry_eligible_timestamp_ms=1, expires_at_ms=20)
+    original = model.accept_fill
+    def accept(*args, **kwargs):
+        position = original(*args, **kwargs)
+        position["force_exit_timestamp_ms"] = 3
+        return position
+    model.accept_fill = accept
+    pq.write_table(pa.table(dict(timestamp=[1,2,4], price=[100.,98.,97.],
+        agg_trade_id=[1,2,3],qty=[1.]*3)),file)
+    session = Session(model, Config(1000., .01, 4., 10.))
+    reader = RawPrints([file])
+    try:
+        drive_raw(session,reader,[(1,1)],1,5,
+            lambda opening,closing,ts:model.evaluate_prepared(opening,decision_timestamp_ms=ts))
+    finally:
+        reader.close()
+    trade, = session.portfolios[lane].trades
+    assert trade["exit_reason"] == "initial_stop_next_print"
+    assert trade["exit_timestamp_ms"] == 4
+
+
+@pytest.mark.parametrize("interval", ["1h", "15m"])
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_extreme_backtest_next_print_and_actual_geometry(interval, direction, tmp_path, monkeypatch):
+    from indicator import volume_profile
+    from model_development.phase_2.backtest import main as backtest
+    duration = HOUR if interval == "1h" else HOUR//4
+    start = pd.Timestamp("2025-01-10T00:00:00Z")
+    boundary = int(start.timestamp()*1000)
+    warm = 210
+    rows = []
+    for i in range(-warm, 0):
+        rows.extend([(boundary+i*duration, 90., 1.), (boundary+i*duration+1, 110., 1.)])
+    rows.extend([(boundary, 89., 1.), (boundary+1, 92., 1.),
+                 (boundary+duration, 92., 1.), (boundary+duration+1, 96., 1.),
+                 (boundary+2*duration, 98., 1.), (boundary+2*duration, 99., 1.),
+                 (boundary+2*duration+1, 106., 1.), (boundary+2*duration+1, 107., 1.),
+                 (boundary+DAY, 100., 1.)])
+    raw = pd.DataFrame(rows, columns=["timestamp", "price", "qty"])
+    if direction == "short":
+        raw["price"] = 200-raw.price
+    raw["agg_trade_id"] = range(1, len(raw)+1)
+    source = tmp_path/"TESTUSDT-aggTrades-synthetic.parquet"
+    raw.to_parquet(source, index=False, row_group_size=7)
+    monkeypatch.setattr(volume_profile, "build_basic_volume_profile", lambda *a, **kw:
+        dict(val=95., vah=105., poc_price=100., session_low=90., session_high=110.))
+    cases = [dict(entry_mode="extreme", lookback_bars=24 if interval=="1h" else 64,
+                  calculation_timeframe=interval, target_mode=target, stop_mode=mode,
+                  minimum_stop_to_target=1.2, reward_risk=1.5, max_holding_hours=24,
+                  daily_entry_profile="4x", ema_slope_filter=False)
+             for target in ("poc", "opposite_va")
+             for mode in ("attempt_extreme", "attempt_extreme_minimum", "reward_risk")]
+    grid = tmp_path/"grid.json"
+    grid.write_text(json.dumps({"schema_version":1, "model_cases":cases}))
+    output = tmp_path/"backtest"
+    backtest(["--batch", "--model", str(MODEL/"strategy.py"), "--input", str(source),
+        "--grid-file", str(grid), "--cache-dir", str(tmp_path/"cache"), "--output", str(output),
+        "--model-config", json.dumps(dict(start_date="2025-01-10",end_date="2025-01-10")),
+        "--initial-equity", "1000", "--risk-fraction", ".01", "--max-leverage", "100",
+        "--fee-bps", "5", "--venue", "synthetic", "--product", "linear_quote_margined",
+        "--quantity-unit", "TEST", "--pnl-unit", "USDT",
+        "--iteration", "ITER-TEST", "--inspection-status", "development"])
+    result = read_batch(output/"run.json", verify=True)
+    assert result["status"] == "complete" and len(result["jobs"]) == 6
+    trades = pd.read_parquet(output/"trades.parquet")
+    trades = trades[trades.record_type.eq("closed_trade")]
+    assert len(trades) == 6
+    assert set(trades.entry_agg_trade_id) == {warm*2+5}
+    assert set(trades.exit_agg_trade_id) == {warm*2+8}
+    assert set(trades.direction) == {direction}
+    for job in result["jobs"]:
+        row, = trades[trades.batch_job_id.eq(job["job_id"])].to_dict("records")
+        entry = 98. if direction == "long" else 102.
+        target = (100. if job["model_config"]["target_mode"] == "poc"
+                  else 105. if direction == "long" else 95.)
+        distance = abs(target-entry)
+        stop_distance = (distance/1.5 if job["model_config"]["stop_mode"] == "reward_risk"
+                         else max(9.,1.2*distance) if job["model_config"]["stop_mode"] == "attempt_extreme_minimum"
+                         else 9.)
+        assert abs(row["entry_price"]-row["stop"]) == pytest.approx(stop_distance)
+        assert row["target"] == target
+        assert row["initial_risk"] == pytest.approx(10.)
+        diagnostics = job["metadata"]["diagnostics"]
+        assert diagnostics["exit_counts"]["tp"] == 1
+        assert diagnostics["trade_windows"][0]["filled"] == 1
+        assert diagnostics["trade_windows"][0]["net_loss_streak"] == 0
 
 
 @pytest.mark.parametrize("timeframe,interval", [("1h", HOUR), ("15m", HOUR // 4)])

@@ -25,6 +25,7 @@ HOUR = timeframe_ms("1h")
 DAY = 24 * HOUR
 DISTANCE_ATR_BARS = 14
 EMA_SLOPE_BARS = 200
+SUPPORTS_RAW_BACKTEST = True
 TP_ATR_BANDS = {"0.5-1": (0.5, 1.0), "0.5-1.5": (0.5, 1.5), "0.5-2": (0.5, 2.0), "1-2": (1.0, 2.0)}
 SL_ATR_BANDS = {"1-2": (1.0, 2.0), "1+": (1.0, float("inf"))}
 LANE = "rolling_volume_profile"
@@ -146,6 +147,7 @@ class Config:
 
 class RollingVolumeProfile:
     needs_observation_prints = True
+    supports_raw_backtest = True
     submodels = (LANE,)
 
     def __init__(self, config):
@@ -185,7 +187,7 @@ class RollingVolumeProfile:
                 exit_price_assumption="target price", evaluated=0, rejected=0, rejected_entries=[])
 
     def evaluate(self, *args, **kwargs):
-        raise ValueError("Rolling Volume Profile requires cached raw-print Observe --batch")
+        raise ValueError("Rolling Volume Profile requires cached raw-print preparation")
 
     prepare_observation = evaluate
 
@@ -990,6 +992,15 @@ class RollingVolumeProfile:
                 and timestamp_ms < window["end_exclusive_ms"]):
             window["net_loss_streak"] = window["net_loss_streak"] + 1 if net_pnl < 0 else 0
             window["loss_streak_halt"] = window["net_loss_streak"] >= 2
+
+    def on_execution(self, event):
+        if event["type"] == "exit_fill":
+            trade = event["trade"]
+            self.record_trade_outcome(event["submodel_key"], timestamp_ms=trade["exit_timestamp_ms"],
+                                      net_pnl=trade["pnl"])
+            self.record_observation_exit(dict(trade, setup_id=trade["sample_id"],
+                gross_R=trade["gross_pnl_before_costs"] / trade["actual_initial_risk"],
+                net_R=trade["r"], initial_risk=trade["actual_initial_risk"]))
 
     def record_exit(self, key, *, price, timestamp_ms, reason):
         del self.positions[key]

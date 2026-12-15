@@ -183,6 +183,8 @@ def write_result(session, output, metadata, start_day, end_day, end_ms, *, sink=
                 ema_feature_as_of_ms=signal.get('ema_feature_as_of_ms'),
                 gross_R=None if exposure else t['gross_pnl_before_costs']/t['actual_initial_risk'],net_R=t['r'],
                 gross_pnl=t['gross_pnl_before_costs'],net_pnl=t['pnl'],initial_risk=t['actual_initial_risk']))
+            if metadata.get('adapter') == 'prepared_raw_lifecycle_v1':
+                rows[-1]['target'] = t.get('target_price')
         for lane,block in session.blocks:
             if lane==key:
                 names=('setup_id','session_day','direction','feature_as_of_ms','feature_available_at_ms','decision_timestamp_ms',

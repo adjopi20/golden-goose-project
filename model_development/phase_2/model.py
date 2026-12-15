@@ -6,7 +6,7 @@ Model capability negotiation rejects unsupported entry/exit protocols explicitly
 """
 from model_development.research_dependencies import bind_clock, clock_source
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import importlib
 import importlib.util
@@ -181,6 +181,10 @@ def run_model(args, *, owner=None):
             minutes, _ = candle_cache([request.input], request.cache_dir, id_policy='error')
             model, schedule, start, end, window = observer(module,request,minutes,cache)
             cfg = engine.Config(request.initial_equity,request.risk_fraction,request.fee_bps,request.max_leverage)
+            raw = getattr(model, 'supports_raw_backtest', False)
+            if raw:
+                # The model pins the exact eligible print, including delayed first prints.
+                cfg = replace(cfg, max_entry_delay_ms=sys.maxsize)
             metadata.update(model_id=args.model.parent.name,model_version=hashlib.sha256(args.model.read_bytes()).hexdigest(),
                 model_path=str(args.model.resolve()),instrument=instrument,venue=args.venue,product=args.product,
                 quantity_unit=args.quantity_unit,pnl_unit=args.pnl_unit,iteration_id=args.iteration,
@@ -189,6 +193,14 @@ def run_model(args, *, owner=None):
                 adapter='prepared_candle_lifecycle_v1',
                 availability='CandleContext gates model snapshots; historical cache availability assumed at close',
                 supported_scope='Independent submodel accounts; fixed absolute brackets, optional time exits, no grid/trailing/limit queue')
+            if raw:
+                metadata.update(adapter='prepared_raw_lifecycle_v1',
+                    diagnostics=model.observation_diagnostics,
+                    replay_window_ms=[start, end],
+                    start_date=window['effective_start_utc'][:10],
+                    end_date=config['end_date'],
+                    availability='Model prepares causal raw-print candidates; fill uses its exact ordered print identity',
+                    supported_scope='Independent raw-print model account; model filters and quotas; equity-risk sizing capped by leverage')
             metadata['configuration_id']=hashlib.sha256(json.dumps(dict(model=asdict(model.config),execution=asdict(cfg)),sort_keys=True).encode()).hexdigest()
             metadata['code']={str(p.resolve()):hashlib.sha256(p.read_bytes()).hexdigest() for p in
                 (Path(__file__),args.model,clock_source(request.shared_core),Path(engine.__file__),

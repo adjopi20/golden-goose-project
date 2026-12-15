@@ -1308,7 +1308,7 @@ def pilot_metadata(source):
     return pilot_info(source)
 
 
-def sweep_dataset(strategy, mode, cutoff):
+def sweep_dataset(strategy, mode, cutoff, *, sizing_tab=None):
     observe = mode == "Observe"
     pilot = None
     dataset = None
@@ -1403,12 +1403,13 @@ def sweep_dataset(strategy, mode, cutoff):
                     fee_bps=fee_bps, id_policy=id_policy, venue=venue)
     if pilot:
         settings["pilot"] = pilot
+    sizing = st if sizing_tab is None else sizing_tab
     if observe:
-        settings["quote_risk"] = st.number_input("Risiko tetap per trade (quote)", min_value=0.01, value=None,
-                                                  key=f"{cutoff}-quote-risk",
-                                                  help="Nominal risiko awal per trade dalam mata uang quote, tanpa compounding." if ny else None)
+        settings["quote_risk"] = sizing.number_input("Risiko tetap per trade (quote)", min_value=0.01, value=None,
+                                                      key=f"{cutoff}-quote-risk",
+                                                      help="Nominal risiko awal per trade dalam mata uang quote, tanpa compounding." if ny else None)
     else:
-        equity, risk_pct, leverage = st.columns(3)
+        equity, risk_pct, leverage = sizing.columns(3)
         settings["initial_equity"] = equity.number_input("Ekuitas awal", min_value=0.01, value=1. if ny else 1000.,
                                                          key=f"{cutoff}-equity")
         settings["risk_pct"] = risk_pct.number_input("Risiko per trade (%)", min_value=0.01, max_value=99.99,
@@ -1827,9 +1828,6 @@ def volume_profile_plan(mode):
 
 
 def rolling_profile_plan(mode):
-    if mode != "Observe":
-        st.info("Backtest belum tersedia untuk Mean Reversion with Rolling Volume Profile.")
-        return
     scope = f"plan-{ROLLING_PROFILE}-{mode}"
     choices, required = {}, {}
     tabs = dict(zip(SWEEP_TABS, st.tabs(SWEEP_TABS)))
@@ -1873,8 +1871,10 @@ def rolling_profile_plan(mode):
         st.caption("Fee/R membagi estimasi biaya dengan risiko awal dan memakai harga entry sebagai estimasi exit. Fee/TP memakai harga target untuk estimasi exit dan membandingkan biaya dengan potensi profit.")
     with tabs["Risk management"]:
         st.caption("Reward:Risk menghitung jarak stop dari entry ke target yang dipilih. TP dan SL tetap setelah entry.")
+    with tabs["Position sizing"]:
+        st.caption("Observe memakai risiko quote tetap. Backtest memakai persentase ekuitas berjalan dengan batas notional dari leverage maksimum.")
     with tabs["Dataset dan periode"]:
-        settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
+        settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope, sizing_tab=tabs["Position sizing"])
     finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
 
 

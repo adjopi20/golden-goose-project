@@ -301,9 +301,22 @@ $observeArgs = @(
 & .venv/Scripts/python.exe @observeArgs
 ```
 
-Grid ini memakai kapabilitas Observe yang tersedia. Backtest saldo berjalan memerlukan integrasi model ke runner Phase 2. Kontrak menetapkan aturan kandidat untuk pekerjaan tersebut.
+Grid beku di atas memakai format Observe. Sejak ITER-018, replay Backtest tersedia
+melalui runner Phase 2. Gunakan ketiga objek grid sebagai `model_cases` dalam
+format `schema_version=1`, lalu isi `model.start_date/end_date` dan pengaturan
+execution. GUI Backtest mengekspor format ini. Ekuitas, risiko per trade dan
+leverage ditentukan untuk eksperimen Backtest yang bersangkutan.
 
 ## Riwayat iterasi
+
+### ITER-018 — 2026-12-15
+
+- Parent ITER-017. Pengguna meminta sweep Backtest Phase 2 dengan seluruh konfigurasi strategi yang tersedia di Observe. GUI dan planner memakai katalog yang sama, termasuk conditional sweep metode entry, TP/SL, ATR, EMA, fee/R, fee/TP dan kuota. Enam tab standar tersedia pada kedua mode.
+- Phase 2 memakai observer strategi yang sama untuk persiapan profil, kandidat, pemeriksaan pada fill, kuota dan outcome. Persiapan memakai cache raw-print yang terikat sumber/config/kode. Print fill diselesaikan melalui ordinal yang disiapkan model, termasuk beberapa print pada milidetik yang sama. Engine lifecycle Phase 2 memiliki otoritas quantity, saldo dan biaya.
+- Backtest menentukan quantity dari nilai terkecil antara ekuitas tertutup berjalan × risk_fraction / jarak stop dan ekuitas × max_leverage / harga entry. Tiap varian mempunyai akun independen. GUI menyediakan ekuitas awal, risiko per trade (%) dan leverage maksimum. CLI juga menerima sweep execution pada format grid Phase 2 yang sudah tersedia.
+- Hasil exit aktual dikembalikan ke strategi untuk menghitung net loss streak di jendela kuota dan diagnosis jarak. TP/SL serta deadline memakai keputusan pada fill. Candle kosong memblok entry lokal dan exit tetap mengikuti raw prints. Posisi terbuka di cutoff disensor. Fee-only next-print mengikuti batas simulasi engine, termasuk ketiadaan funding dan order book.
+- Grid Backtest memakai `schema_version=1`, `model_cases` yang sama dengan Observe, `model.start_date/end_date` (UTC, akhir inklusif), dan `execution.risk_fraction`. Masuk melalui runner `model_development.phase_2.backtest --model ... --batch --grid-file ...`.
+- Verifikasi memakai data sintetis untuk GUI/CLI, entry touch/reentry/Extreme, interval 1H/15m, kedua arah, geometri stop/target, compounding, batas leverage, cache dan metadata. Hasil pasar Backtest belum dijalankan. Checkpoint BTCUSDC dan INJUSDT tetap dirujuk melalui pin historisnya.
 
 ### ITER-017 — 2026-12-13
 

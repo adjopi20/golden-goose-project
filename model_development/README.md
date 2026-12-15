@@ -117,11 +117,15 @@ warm-up terpanjang, dan menyimpan daftar partisi yang dipakai pada receipt.
 dipakai strategi ini.
 Setiap field menerima beberapa nilai; pratinjau menampilkan perkalian kombinasi
 sebelum Run. Dataset harus mencakup warm-up sebanyak jendela terpanjang yang
-dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe memakai
-raw prints tanpa prepared atau segmentasi. ID harus kontinu. Metadata riset
+dipilih dan seluruh periode UTC (tanggal akhir inklusif di GUI). Observe dan
+Backtest memakai kandidat raw-print dari strategi yang sama. ID harus kontinu. Metadata riset
 dari katalog strategi, status development, dan venue Binance diisi otomatis.
-Profil diperbarui tiap jam. POC referensi dan stop dari ekstrem seluruh profil
-dibekukan saat setup. Backtest belum tersedia. Grid unduhan dan command CLI memakai
+Profil diperbarui pada interval terpilih. Level target dan stop mengikuti metode
+strategi, kemudian tetap setelah entry. Backtest memakai saldo berjalan, risiko
+per trade (%) dan batas notional dari leverage maksimum, dengan akun independen
+untuk setiap kombinasi. Seluruh kontrol strategi Observe tersedia di Backtest.
+Grid Backtest memakai format Phase 2 dengan model_cases, tanggal UTC inklusif
+dan execution.risk_fraction. Grid unduhan dan command CLI memakai
 kasus serta pengaturan yang sama dengan Run. Progress, histori dan detail membaca
 hasil runner; receipt asli tidak ditulis ulang untuk tampilan. Status selesai
 memerlukan receipt complete dan ledger final trades.parquet.
