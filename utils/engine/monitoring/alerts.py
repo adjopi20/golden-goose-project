@@ -79,20 +79,30 @@ def inspect_target(target,now):
                     json.loads(s['intention']).get('eligible_timestamp_ms', 0) for s in active
                     if s['state']!='PENDING')))
                 if not -5000<=now-last<=target['freshness_max_age_seconds']*1000:
-                    issues.append(issue('RECONCILIATION_STALE','Posisi/order aktif belum berhasil direkonsiliasi.',30))
+                    issues.append(issue('RECONCILIATION_STALE','Rekonsiliasi lifecycle/jurnal belum berhasil diperbarui.',30))
             if len(active)>1:issues.append(issue('MULTIPLE_ACTIVE','Lebih dari satu lifecycle aktif pada satu allocation.'))
             for s in active:
                 orders=db.execute('SELECT role,state,response,cancel_pending,error FROM orders WHERE session_id=?',(s['session'],)).fetchall()
                 if any(r['state'] in ('SENDING','UNKNOWN') or r['cancel_pending'] or r['error'] for r in orders):
                     issues.append(issue('ORDER_UNRESOLVED','Order/cancel belum pasti; cek posisi dan order Binance sebelum tindakan manual.',30))
+                flat=json.loads(meta.get('reconciliation_flat','null'))
+                confirmed_flat=(isinstance(flat,dict) and flat.get('session_id')==s['session']
+                    and type(flat.get('observed_ms')) is int
+                    and -5000<=now-flat['observed_ms']<=min(30,target.get('freshness_max_age_seconds',30))*1000)
+                if meta.get('external_reconciliation_pending'):
+                    detail=('Exchange flat terkonfirmasi; pembukuan penutupan masih pending.'
+                            if confirmed_flat else 'Pembukuan pending; status exposure belum terkonfirmasi segar.')
+                    issues.append(issue('RECONCILIATION_PENDING',detail))
                 entered=any(r['role']=='ENTRY' and r['response'] and float(json.loads(r['response']).get('executedQty','0'))>0 for r in orders)
                 protected=any(r['role']=='STOP' and r['state'] in ('NEW','TRIGGERING','TRIGGERED','FINISHED') for r in orders)
-                if entered and not protected:
+                if entered and not protected and not confirmed_flat:
                     issues.append(issue('STOP_UNCONFIRMED','Ledger entry terisi tetapi STOP belum terkonfirmasi; periksa Binance segera.',10))
                 if s['plan']:
                     plan=json.loads(s['plan'])
                     if now>int(plan['force_exit_ms'])+15000:
-                        issues.append(issue('DEADLINE_UNRESOLVED','Deadline exit lewat tetapi ledger belum CLOSED; periksa posisi/order Binance.'))
+                        issues.append(issue('DEADLINE_UNRESOLVED',
+                            'Deadline lewat; exchange flat terkonfirmasi, pembukuan belum selesai.' if confirmed_flat
+                            else 'Deadline exit lewat tetapi ledger belum CLOSED; periksa posisi/order Binance.'))
             return list({r['code']:r for r in issues}.values()),True
     except (sqlite3.Error,OSError,ValueError,TypeError,KeyError,OverflowError):
         return [issue('DB_UNREADABLE','Database/status tidak dapat dibaca; periksa mount, disk dan proses.',30)],False

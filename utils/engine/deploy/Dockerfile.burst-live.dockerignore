@@ -49,6 +49,7 @@
 !utils/engine/releases/shared_engine_20261129_v14.json
 !utils/engine/releases/shared_engine_20261130_v16.json
 !utils/engine/releases/shared_engine_20261130_v17.json
+!utils/engine/releases/shared_engine_20261217_v18.json
 !utils/engine/deploy/market_feed/nats.private.conf
 !utils/engine/deploy/market_feed/private_shadow.compose.yaml
 !model_development/
@@ -67,3 +68,4 @@
 !tests/test_futures_preflight.py
 !tests/test_btc_mvrv_signal_monitor.py
 !tests/test_binance_private_shadow.py
+!tests/test_ops_alerts.py

@@ -351,3 +351,93 @@ Regression coverage includes both directions for all registered Futures
 variants, non-engine increases, multi-fill closure, missing/saturated pages,
 cross-lifecycle identity, unresolved orders, failed accounting and restart.
 Follow the [canary and rollback gate](../decisions/2026-11-30-external-close-reconciliation.md#rollout-gate).
+
+
+## External close during host outage — 2026-12-17
+
+The read-only incident report describes Burst HYPE on image a219bc1 while Quiet
+HYPE Stable/Tail were on 3e72ed8 (engine v16). The other six workers had no
+reconciliation error at the reported inspection. Burst HYPE held an OPEN
+journal with BUY 0.50 @ 61.255 and TP SELL 0.05 @ 63.004; the venue was flat
+with no open regular/algo orders. An external SELL MARKET reduce-only 0.45
+@ 62.227 (trade 942257602) accounts for the residual +0.45. The generic
+ValueError is consistent with the old unbalanced-fill cleanup guard; the
+original traceback was unavailable. Public-feed warm-up after the outage
+is independent.
+
+**Operator/user-reported context:** the owner reported manually closing the
+position while the host was down. This statement relates to the above Burst
+HYPE lifecycle (setup burst-1797138000000). The venue report establishes the
+external reduce-only execution; the engine keeps the cause `unclassified`
+unless independently established. This record is operator context, separate
+from the canonical exchange receipts and automated provenance.
+
+Engine v18 extends v16/v17 rather than introducing a second reconciler.
+Before adopting external fills, verify account/mode, fresh signed zero
+exposure, known fills, terminal order status, signed per-order evidence for
+otherwise unknown receipts, full trade/income coverage and exact quantity
+balance. Cancel only known outstanding orders and recheck receipts for races.
+Allow an owned TP/stop to be the final fill if an external partial exit
+participated in the same proven lifecycle. Never submit a PREPARED CLOSE
+when a fresh position query confirms zero. SENDING/UNKNOWN are query-only.
+
+The transaction commits external fill IDs, neutral provenance, reconciled
+accounting, structured venue/order/trade notes and CLOSED together.
+`reconciliation_flat` is session-scoped signed evidence with an observation
+timestamp; it is invalidated at the next cycle and expires for monitoring
+after at most 30 seconds. `external_reconciliation_pending` survives retry
+until proven closure. STOP_UNCONFIRMED is suppressed only with fresh matching
+flat evidence; RECONCILIATION_PENDING and DEADLINE_UNRESOLVED distinguish
+pending accounting from unknown exposure. Identity failure, contradictory
+fills, incomplete history and rate/transport failures keep the lifecycle
+active and entry admission unavailable. Never clear the journal or alert
+manually to pass reconciliation. Log fixed codes and safe diagnostics only.
+
+Required offline regression: reproduce the 0.50 / 0.05 / 0.45 lifecycle in
+LONG and SHORT, including incomplete history, timeout, budget deferral, an
+unsent CLOSE, restart, and once-only structured notes. Test external partial
+then owned-stop flattening, wrong account/order identity, page saturation,
+failed transaction and stale/foreign-session flat evidence. Keep the
+registered seven-model conformance matrix and ordinary entry/exit/ADD-recovery
+tests in the build gate; include notifier regression. The ETH 1% and no-new-ADD
+live overrides remain intentional differences from archived research receipts.
+
+### Rollout gate (pending owner approval)
+
+The seven targets in `live_trading/deploy/hype-burst.compose.yaml` are
+`hype-burst-live`, `inj-burst-live`, `uni-burst-live`,
+`hype-quiet-stable`, `eth-quiet-stable`, `uni-quiet-stable` and
+`hype-quiet-tail`. Each uses its existing journal; Stable and Tail HYPE
+share a package pin and have separate account ownership. Upgrade the
+central notifier separately so it can interpret the new pending evidence.
+Unrelated services remain on their current images.
+
+1. Publish the reviewed source commit and build from that exact remote
+   commit using the existing build gate and deployment receipt. Verify
+   model and engine hashes, effective ETH sizing, ADD disabled, command,
+   mounts, image IDs and single writer per account/symbol.
+2. Read-only preflight on each lane: journal identity/configuration,
+   integrity, account identity, venue position, both order inventories,
+   complete order/trade/income evidence and pending/terminal status.
+   Rehearse against a consistent backed-up journal and verify exactly-once
+   closure without order mutation. Preserve the original journal and WAL.
+3. Canary Burst HYPE first after confirming it is still flat. Replace only
+   that service, using manage-only for initial reconciliation. v15 journals
+   get the additive existing `fill_provenance` table on open; v16/v17 already
+   have it. v18 adds metadata/audit fields without a schema-version change.
+   Verify all three receipts, signed quantity zero, realized P&L, fees,
+   funding, external/unclassified provenance, terminal CLOSED reason,
+   freshness advancing and alert recovery from actual evidence. Confirm no
+   duplicate POST or accounting before restoring the approved entry mode.
+4. Roll through the remaining six individually with the same read-only and
+   runtime verification. Keep existing secrets, volumes, strategy policy
+   and private-stream configuration. Record the exact source, image and
+   runtime result in per-attempt deployment receipts.
+5. Rollback only to an exact prior image proven compatible with the current
+   journal and policy. Do not overwrite a journal with a pre-reconciliation
+   backup or erase adopted fills; v15 lacks external-close recovery and is
+   unsuitable for an unresolved external close. If compatibility is
+   unverified, stop the rollback plan and review recovery. Health alone
+   does not establish a new live lifecycle.
+
+No production journal or service was changed by the local source work.

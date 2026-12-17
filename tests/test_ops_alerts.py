@@ -434,3 +434,26 @@ def test_audit_heartbeat_alive_with_stale_capture_and_gap_recovery(tmp_path):
         capture(db, client, ["ETHUSDC"], since, NOW + DAY)
         assert min(bounds) == NOW - 3 * DAY
         assert int(dict(db.execute("SELECT * FROM metadata"))["coverage_through_ms"]) == NOW + DAY
+
+
+def test_flat_reconciliation_pending_alert_requires_fresh_same_session_evidence(ledger):
+    s,v,e,t=ledger
+    e.offer(intent(),NOW)
+    e.cycle(NOW)
+    s.db.execute("UPDATE orders SET state='EXPIRED' WHERE role='STOP'")
+    plan=json.loads(s.active()['plan'])
+    plan['force_exit_ms']=NOW-15001
+    s.db.execute('UPDATE sessions SET plan=?',(json.dumps(plan),))
+    s.set_meta('external_reconciliation_pending','external_history_missing_known_fills')
+    key=s.active()['session']
+    for session, observed, expected_flat in [(key,NOW,True),(key,NOW-31000,False),('other',NOW,False)]:
+        s.set_meta('reconciliation_flat',json.dumps(dict(session_id=session,observed_ms=observed)))
+        issues,valid=a.inspect_target(t,NOW)
+        assert valid
+        by_code={row['code']:row for row in issues}
+        assert 'RECONCILIATION_PENDING' in by_code
+        assert ('STOP_UNCONFIRMED' not in by_code)==expected_flat
+        assert ('exchange flat' in by_code['DEADLINE_UNRESOLVED']['detail'])==expected_flat
+    s.db.execute("UPDATE sessions SET state='CLOSED'")
+    s.db.execute("DELETE FROM metadata WHERE key IN ('external_reconciliation_pending','reconciliation_flat')")
+    assert not a.inspect_target(t,NOW)[0]

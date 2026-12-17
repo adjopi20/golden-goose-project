@@ -855,3 +855,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Observe and Backtest now resolve the same strategy sweep from the catalogue. Phase 2 uses independent compounding accounts and leverage caps through the existing runner.
 - Synthetic verification covered both data sources, same-ms raw prints, fill and exit parity, quota outcomes, and prepared cache reuse. Regression suite: 347 tests and 90 subtests passed.
 - BTC/INJ historical checkpoints are intact. Market backtests are pending a separate run.
+
+
+### 2026-12-17 WIB - Codex - System - Futures external-close recovery - local verified
+
+- Incident: Burst HYPE on v15 stayed OPEN despite venue flat and an external reduce-only 0.45 fill. Operator reports manual close during host outage; origin/cause remain external/unclassified in venue-derived accounting.
+- Reused v16/v17 recovery in v18; signed account/order evidence, terminal cancellation race, fresh flat/pending separation, once-only audit and accounting. Seven Futures workers and notifier have a canary plan in LIVE_EXECUTION_LESSONS.md; no strategy changes.
+- Existing Docker-gate command run locally: 294 passed, 1 skipped (optional isolated JetStream; no configured test server/image). It includes all 28 registered model/direction/closure matrix cases, new incident/retry/race/alert tests, and preserved ETH 1% / no-new-ADD behavior. No actual broker or production journal access.
+- Review pending: publish reviewed local commit, build exact remote SHA and verify receipt, canary Burst HYPE with original journal only after explicit approval. MVRV pin references shared v18; do not redeploy MVRV or private shadow for this work.

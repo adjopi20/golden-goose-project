@@ -74,9 +74,10 @@ def test_combined_source_runs_and_journals(tmp_path):
         assert sha256(raw).hexdigest() == source["source_run_sha256"]
         run = json.loads(raw)
         assert run["status"] == "complete"
-        assert source["model_config"] == {
-            k: v for k, v in run["requested_model_config"].items() if k not in ("start_date", "end_date")
-        }
+        expected = {k: v for k, v in run["requested_model_config"].items() if k not in ("start_date", "end_date")}
+        if model is TailDependent:
+            expected["pyramid_add"] = False  # Approved live no-new-ADD policy.
+        assert source["model_config"] == expected
     path = tmp_path / Stable.DATABASE
     BurstFuturesStore(path, Stable.execution_config(100, False)).close()
     with pytest.raises(ValueError, match="ledger identity"):
@@ -107,9 +108,12 @@ def test_quiet_live_variant_tags_and_uni_research_receipt():
         assert sha256(raw).hexdigest() == descriptor["source_run_sha256"]
         run = json.loads(raw)
         assert run["status"] == "complete"
-        assert model.model_config() == {
-            key: value for key, value in run["requested_model_config"].items() if key not in ("start_date", "end_date")
-        }
+        expected = {key: value for key, value in run["requested_model_config"].items() if key not in ("start_date", "end_date")}
+        if model in (TailDependent, UniStable):
+            expected["pyramid_add"] = False
+        if model is EthStable:
+            expected["initiative_risk_multiplier"] = 1.0
+        assert model.model_config() == expected
 
 
 def test_variant_config_tamper_is_rejected(tmp_path):
@@ -265,10 +269,10 @@ def test_eth_package_matches_selected_receipt():
         assert sha256(raw).hexdigest() == contract["source_run_sha256"]
         run = json.loads(raw)
         assert run["status"] == "complete"
-        assert EthStable.model_config() == {
-            key: value for key, value in run["requested_model_config"].items()
-            if key not in ("start_date", "end_date")
-        }
+        expected = {key: value for key, value in run["requested_model_config"].items()
+                    if key not in ("start_date", "end_date")}
+        expected["initiative_risk_multiplier"] = 1.0  # Approved live ETH sizing policy.
+        assert EthStable.model_config() == expected
     config = EthStable.execution_config(100, False)
     assert (config["symbol"], config["margin_asset"], config["accept_new_entries"]) == ("ETHUSDC", "USDC", False)
 

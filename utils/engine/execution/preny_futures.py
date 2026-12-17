@@ -19,7 +19,17 @@ NY = ZoneInfo('America/New_York')
 
 class ExternalReconciliationError(ValueError):
     # Messages are fixed local codes, never venue-provided text.
-    pass
+    def diagnostic(self, *, phase, outcome):
+        code = str(self)
+        retryable = code in {
+            "external_known_order_unresolved", "external_history_missing_known_fills",
+            "external_history_request_limit", "external_history_saturated",
+            "external_open_symbol_orders", "external_income_does_not_match_fills",
+            "external_wallet_snapshot_mismatch", "external_wallet_changed",
+        }
+        return dict(execution_diagnostic(self, operation="reconcile", phase=phase, outcome=outcome),
+                    error_code=code, error_class="external_reconciliation_pending" if retryable
+                    else "external_evidence_validation", retryability=retryable)
 
 
 def millis(day, hour, minute=0):
@@ -232,6 +242,11 @@ class FuturesExecutor:
                     return self.s.db.execute('SELECT * FROM orders WHERE client_id=?', (cid,)).fetchone()
             elif row['role'] == 'ADD':
                 deadline = json.loads(self.s.meta('position_addition_plan'))['expires_ms']
+            elif row['role'] == 'CLOSE' and self.s.execution_mode == 'live':
+                amount, _ = self.position()
+                if not amount:
+                    self.cancel(row)
+                    return self.s.db.execute('SELECT * FROM orders WHERE client_id=?', (cid,)).fetchone()
             # A crash after this commit is UNKNOWN, even if the HTTP call never began.
             with self.s.transaction():
                 self.s.db.execute("UPDATE orders SET state='SENDING' WHERE client_id=?", (cid,))
@@ -349,8 +364,8 @@ class FuturesExecutor:
             identity = self.symbol + ':' + str(t['id'])
             encoded = canonical_json(t)
             with self.s.transaction():
-                old = self.s.db.execute('SELECT payload FROM fills WHERE id=?', (identity,)).fetchone()
-                if old and old[0] != encoded: raise ValueError('Conflicting fill redelivery')
+                old = self.s.db.execute('SELECT payload,session_id FROM fills WHERE id=?', (identity,)).fetchone()
+                if old and (old[0] != encoded or old[1] != row['session_id']): raise ValueError('Conflicting fill redelivery')
                 inserted = self.s.db.execute('INSERT OR IGNORE INTO fills VALUES (?,?,?,?,?,?,?,?,?,?)',
                                   (identity, str(oid), row['session_id'], str(qty), str(price), str(pnl), str(fee),
                                    t['commissionAsset'], int(t['maker']), encoded))
@@ -385,23 +400,23 @@ class FuturesExecutor:
             middle = (left + right) // 2
             pending.extend(((left, middle), (middle + 1, right)))
 
-    def _external_flat(self):
+    def _external_position_flat(self):
         rows = self.v.read("/fapi/v3/positionRisk", symbol=self.symbol)
         if not isinstance(rows, list) or len(rows) > 1 or any(
-            (row.get("symbol"), row.get("positionSide")) != (self.symbol, "BOTH")
+            not isinstance(row, dict)
+            or (row.get("symbol"), row.get("positionSide")) != (self.symbol, "BOTH")
             or number(row["positionAmt"], signed=True) for row in rows
         ):
             raise ExternalReconciliationError("external_position_not_flat")
+
+    def _external_flat(self):
+        self._external_position_flat()
         for endpoint in ("openOrders", "openAlgoOrders"):
             rows = self.v.read("/fapi/v1/" + endpoint, symbol=self.symbol)
             if not isinstance(rows, list) or rows:
                 raise ExternalReconciliationError("external_open_symbol_orders")
 
-    def _reconcile_external_flattening(self, session, now_ms, orders):
-        if any(row["cancel_pending"] or row["error"]
-               or row["state"] not in TERMINAL | {"PREPARED"} for row in orders):
-            raise ExternalReconciliationError("external_known_order_unresolved")
-        self._external_flat()
+    def _external_identity(self):
         config = self.v.read("/fapi/v1/accountConfig")
         if (not isinstance(config, dict) or config.get("dualSidePosition") is not False
                 or config.get("multiAssetsMargin") is not False):
@@ -411,6 +426,14 @@ class FuturesExecutor:
             raise ExternalReconciliationError("external_account_identity_unverified")
         if hashlib.sha256(str(self.v.account_uid()).encode()).hexdigest() != uid:
             raise ExternalReconciliationError("external_account_identity_mismatch")
+
+    def _reconcile_external_flattening(self, session, now_ms, orders, *, identity_verified=False):
+        if any(row["cancel_pending"] or row["error"]
+               or row["state"] not in TERMINAL | {"PREPARED"} for row in orders):
+            raise ExternalReconciliationError("external_known_order_unresolved")
+        if not identity_verified:
+            self._external_identity()
+        self._external_flat()
         stamp = int(time.time() * 1000) + self.v.offset
         end = min(now_ms + self.v.offset, stamp)
         key = session["session"]
@@ -462,8 +485,31 @@ class FuturesExecutor:
                 raise ExternalReconciliationError("external_ambiguous_lifecycle_boundary")
             if identity not in known:
                 candidates.append((identity, receipt))
-        if not candidates or net or ordered[-1][0] in known:
+        if not candidates or net:
             raise ExternalReconciliationError("external_fills_do_not_balance_lifecycle")
+
+        # Verify each external order against the native order record; trade history
+        # alone does not prove terminal execution or ownership of the total quantity.
+        external_orders = {}
+        for _, receipt in candidates:
+            trade = receipt[0]
+            external_orders.setdefault(trade["orderId"], []).append(receipt)
+        order_notes = {}
+        for oid, receipts in external_orders.items():
+            native = self.v.read("/fapi/v1/order", symbol=self.symbol, orderId=oid)
+            trades = [receipt[0] for receipt in receipts]
+            if (not isinstance(native, dict)
+                    or (native.get("symbol"), native.get("positionSide"), native.get("orderId"))
+                    != (self.symbol, "BOTH", oid)
+                    or native.get("status") not in TERMINAL
+                    or type(native.get("reduceOnly")) is not bool
+                    or any(t["side"] != native.get("side") for t in trades)
+                    or number(native["executedQty"]) != sum((r[2] for r in receipts), Decimal(0))
+                    or type(native.get("time")) is not int or type(native.get("updateTime")) is not int
+                    or native["time"] > min(t["time"] for t in trades)
+                    or native["updateTime"] < max(t["time"] for t in trades)):
+                raise ExternalReconciliationError("external_order_evidence_mismatch")
+            order_notes[oid] = native["reduceOnly"]
 
         # Compare the entire lifecycle to income so omitted net-zero trades can
         # still be detected through their realized P&L or trading commissions.
@@ -501,11 +547,24 @@ class FuturesExecutor:
             if self.wallet()[0] != wallet:
                 raise ExternalReconciliationError("external_wallet_changed")
             self.s.db.execute("UPDATE orders SET state='CANCELED' WHERE session_id=? AND state='PREPARED'", (key,))
-            self.s.db.execute("DELETE FROM metadata WHERE key='external_reconciliation_pending'")
+            self.s.db.execute("DELETE FROM metadata WHERE key IN ('external_reconciliation_pending','reconciliation_flat')")
             self.s.session_state(key, "CLOSED", "external_close_observed")
+            gross = sum((r[4] for r in evidence.values()), Decimal(0))
+            fees = sum((r[5] for r in evidence.values()), Decimal(0))
+            funding = sum((Decimal(r[0]) for r in self.s.db.execute(
+                "SELECT amount FROM funding WHERE json_extract(payload, '$.time') BETWEEN ? AND ?",
+                (anchor[0], ordered[-1][1][0]["time"]))), Decimal(0))
             self.s.audit("external_close_reconciled", dict(
-                execution_origin="external", cause="unclassified",
-                fill_ids=[identity for identity, _ in candidates]))
+                session_id=key, execution_origin="external", cause="unclassified",
+                closure_reason="external_close_observed", external_cause="unclassified",
+                reconciled_at_ms=now_ms, realized_pnl=str(gross), fees=str(fees),
+                funding=str(funding), net_pnl=str(gross-fees+funding),
+                notes="Signed venue position/order/trade/income evidence; external cause unclassified.",
+                fill_ids=[identity for identity, _ in candidates],
+                fills=[dict(order_id=t["orderId"], trade_id=t["id"], executed_ms=t["time"],
+                            side=t["side"], quantity=str(qty), price=str(price),
+                            realized_pnl=str(pnl), fee=str(fee), reduce_only=order_notes[t["orderId"]])
+                       for _, (t, _, qty, price, pnl, fee) in candidates]))
 
     def accounting(self, now_ms):
         if self.s.meta('initial_wallet') is None: return
@@ -568,7 +627,7 @@ class FuturesExecutor:
             balance += positive(fill["qty"]) * (1 if fill["side"] == "BUY" else -1)
         return balance
 
-    def _cleanup(self, session, now_ms):
+    def _verify_cleanup_fills(self, session):
         orders = self.s.db.execute('SELECT * FROM orders WHERE session_id=?', (session['session'],)).fetchall()
         for row in orders:
             self.sync_fills(row)
@@ -584,40 +643,100 @@ class FuturesExecutor:
             expected = number(native['executedQty'])
             found = sum((number(r[0]) for r in self.s.db.execute('SELECT quantity FROM fills WHERE order_id=? AND session_id=?', (str(oid), session['session']))), Decimal(0))
             if found != expected: raise ValueError('Native fills not complete yet; no closed-equity finalization')
-        if self._known_fill_balance(session):
-            if not self.v.armed or self.s.execution_mode != "live":
+
+    def _mark_reconciliation_flat(self, session):
+        with background_reads():
+            self._external_identity()
+        self._external_position_flat()
+        with self.s.transaction():
+            self.s.set_meta("reconciliation_flat", canonical_json(dict(
+                session_id=session["session"], observed_ms=int(time.time()*1000))))
+
+    def _cleanup(self, session, now_ms):
+        live = self.v.armed and self.s.execution_mode == "live"
+        try:
+            self._cleanup_flat(session, now_ms, live)
+        except Exception as error:
+            if live:
+                # A failed diagnostic write must not replace the original failure.
+                contradictory = (isinstance(error, ExternalReconciliationError)
+                    and str(error) in {"external_position_not_flat", "external_account_identity_mismatch",
+                                       "external_account_identity_unverified", "external_position_mode_mismatch"})
+                try:
+                    if contradictory:
+                        with self.s.transaction():
+                            self.s.db.execute("DELETE FROM metadata WHERE key='reconciliation_flat'")
+                    elif not self.s.meta("reconciliation_flat"):
+                        self._mark_reconciliation_flat(session)
+                except Exception:
+                    pass
+                code = (str(error) if isinstance(error, ExternalReconciliationError)
+                        else "external_history_rate_deferred" if isinstance(error, RestDeferred)
+                        else "external_history_transport" if isinstance(error, (OSError, TimeoutError))
+                        else "external_evidence_unverified")
+                try:
+                    if self.s.meta("external_reconciliation_pending") != code:
+                        with self.s.transaction():
+                            self.s.set_meta("external_reconciliation_pending", code)
+                            detail = (error.diagnostic(phase="flat_cleanup", outcome="pending")
+                                      if isinstance(error, ExternalReconciliationError)
+                                      else execution_diagnostic(error, operation="reconcile",
+                                                                phase="flat_cleanup", outcome="pending"))
+                            if isinstance(error, OSError):
+                                detail.update(error_class="temporary_read_or_budget", retryability=True)
+                            self.s.audit("external_reconciliation_pending", dict(
+                                detail, session_id=session["session"], error_code=code))
+                except Exception:
+                    pass
+            raise
+
+    def _cleanup_flat(self, session, now_ms, live):
+        self._verify_cleanup_fills(session)
+        orders = self.s.db.execute('SELECT * FROM orders WHERE session_id=?',
+                                   (session['session'],)).fetchall()
+        unbalanced = self._known_fill_balance(session)
+        if unbalanced:
+            if not live:
                 raise ValueError("unbalanced_attributed_fills")
-            try:
-                with background_reads():
-                    self._reconcile_external_flattening(session, now_ms, orders)
-            except (ExternalReconciliationError, RestDeferred, VenueError, PreflightError,
-                    ValueError, TypeError, KeyError, ArithmeticError) as error:
-                code = str(error) if isinstance(error, ExternalReconciliationError) else "external_evidence_unverified"
-                if self.s.meta("external_reconciliation_pending") != code:
-                    with self.s.transaction():
-                        self.s.set_meta("external_reconciliation_pending", code)
-                        self.s.audit("external_reconciliation_pending", dict(error_code=code))
-                raise
-            return
+            self._mark_reconciliation_flat(session)
+            if any(row["state"] in {"SENDING", "UNKNOWN"} or row["error"]
+                   for row in orders):
+                raise ExternalReconciliationError("external_known_order_unresolved")
         clear = True
         for row in orders:
             if not self.cancel(row):
                 clear = False
-            self.sync_fills(self.s.db.execute('SELECT * FROM orders WHERE client_id=?', (row['client_id'],)).fetchone())
         if not clear:
+            if unbalanced:
+                raise ExternalReconciliationError("external_known_order_unresolved")
             return
+        self._verify_cleanup_fills(session)
         if self._known_fill_balance(session):
-            raise ValueError("unbalanced_attributed_fills")
+            if not live:
+                raise ValueError("unbalanced_attributed_fills")
+            if not unbalanced:
+                self._mark_reconciliation_flat(session)
+            orders = self.s.db.execute('SELECT * FROM orders WHERE session_id=?',
+                                       (session['session'],)).fetchall()
+            with background_reads():
+                self._reconcile_external_flattening(session, now_ms, orders, identity_verified=True)
+            return
         self.accounting(now_ms)
         entered = self.s.db.execute("SELECT response FROM orders WHERE session_id=? AND role='ENTRY'", (session['session'],)).fetchone()
         filled = number(json.loads(entered[0])['executedQty']) if entered and entered[0] else Decimal(0)
         current_reason = self.s.db.execute('SELECT reason FROM sessions WHERE session=?',
                                            (session['session'],)).fetchone()[0]
         with self.s.transaction():
+            self.s.db.execute("DELETE FROM metadata WHERE key IN ('external_reconciliation_pending','reconciliation_flat')")
             self.s.session_state(session['session'], 'CLOSED' if filled else 'SKIPPED',
                                  current_reason or ('entry_not_filled' if not filled else None))
 
     def cycle(self, now_ms, *, new_entries_ok=True):
+        # A new attempt invalidates the previous flat observation until a fresh
+        # signed position read confirms it again.
+        if self.s.meta("reconciliation_flat"):
+            with self.s.transaction():
+                self.s.db.execute("DELETE FROM metadata WHERE key='reconciliation_flat'")
         if self.v.armed and self.s.meta('key_hash'):
             self.v.load_credentials()
             if hashlib.sha256(self.v._key.encode()).hexdigest() != self.s.meta('key_hash'):

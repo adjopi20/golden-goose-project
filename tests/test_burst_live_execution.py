@@ -8,6 +8,7 @@ import pytest
 
 from live_trading.burst_runtime import NativeBurst, run_stream
 from utils.engine.adapters.binance_execution import VenueError
+from utils.engine.adapters.binance_rest_budget import RestDeferred
 from utils.engine.adapters.binance_futures_readonly import PreflightError
 from utils.engine.adapters.burst_market import BurstMarketInput, trade_batch
 from utils.engine.contracts import make_event
@@ -135,6 +136,10 @@ def install_external_history(venue, lane, monkeypatch, fail=None):
                         + (Decimal(1) if fail == "snapshot" else Decimal(0)))) for row in snapshots]
         if path == "/fapi/v1/userTrades" and "orderId" not in params:
             rows = [r for r in lane.fills if params["startTime"] <= r["time"] <= params["endTime"]]
+            if fail == "rate":
+                raise RestDeferred("weight_budget", 1)
+            if fail == "timeout":
+                raise TimeoutError("fixture")
             if fail == "missing":
                 rows = [r for r in rows if r["id"] >= 9990]
             if fail == "saturated":
@@ -147,6 +152,15 @@ def install_external_history(venue, lane, monkeypatch, fail=None):
                 rows = [dict(r, price="1001") if r["id"] < 9990 else r for r in rows]
             return [dict(r, symbol=params["symbol"], commissionAsset=(
                 "USDT" if params["symbol"].endswith("USDT") else "USDC")) for r in rows]
+        if path == "/fapi/v1/order" and not any(
+                str(r.get("orderId")) == str(params["orderId"]) for r in lane.orders.values()):
+            rows = [r for r in lane.fills if r["orderId"] == params["orderId"]]
+            if rows:
+                return dict(symbol=params["symbol"], positionSide="BOTH", orderId=params["orderId"],
+                            side=rows[0]["side"], status="NEW" if fail == "order" else "FILLED",
+                            reduceOnly=rows[0]["side"] != lane.fills[0]["side"],
+                            executedQty=str(sum(Decimal(r["qty"]) for r in rows)),
+                            time=min(r["time"] for r in rows), updateTime=max(r["time"] for r in rows))
         if path == "/fapi/v1/income" and params["incomeType"] != "FUNDING_FEE":
             kind = params["incomeType"]
             return [dict(tradeId=str(r["id"]), time=r["time"], incomeType=kind,
@@ -198,8 +212,113 @@ def test_external_flattening_closes_lifecycle_with_neutral_provenance(env, monke
         assert reopened.active()["state"] == "OPEN"
 
 
+@pytest.mark.parametrize("direction", ["long", "short"])
+@pytest.mark.parametrize("failure,expected", [("partial",ValueError),("rate",RestDeferred),("timeout",TimeoutError)])
+def test_dec17_external_close_exact_quantities_pending_retry_restart(env, monkeypatch, direction, failure, expected):
+    e, s, v, now = env
+    open_position(env, direction)
+    sign = Decimal(1 if direction == "long" else -1)
+    entry_side, close_side = ("BUY", "SELL") if sign > 0 else ("SELL", "BUY")
+    session = s.active()
+    entry = s.db.execute("SELECT * FROM orders WHERE role='ENTRY'").fetchone()
+    entry_native = v.orders[entry["client_id"]]
+    # Sanitized production receipts seeded as a pre-existing journal/venue lifecycle.
+    entry_native.update(orderId=17083876460, origQty="0.50", executedQty="0.50", avgPrice="61.255")
+    entry_fill = dict(v.fills[0], id=939518082, orderId=17083876460,
+                      side=entry_side, qty="0.50", price="61.255", commission="0.012251")
+    v.fills[:] = [entry_fill]
+    v.position, v.entry_price = sign * Decimal(".50"), Decimal("61.255")
+    v.wallet = Decimal("200") - Decimal(entry_fill["commission"])
+    s.db.execute("DELETE FROM fills")
+    params = json.loads(entry["params"])
+    params["quantity"] = "0.50"
+    s.db.execute("UPDATE orders SET params=?,response=NULL WHERE client_id=?",
+                 (json.dumps(params),entry["client_id"]))
+    e._accept(s.db.execute("SELECT * FROM orders WHERE role='ENTRY'").fetchone(), entry_native)
+    e.sync_fills(s.db.execute("SELECT * FROM orders WHERE role='ENTRY'").fetchone())
+    now[0] = v.clock = NOW + 1000
+    tp = e._prepare(session["session"], "TP1",
+        dict(symbol=e.symbol, side=close_side, positionSide="BOTH", type="LIMIT",
+             quantity="0.05", price="63.004", timeInForce="GTC", reduceOnly="true",
+             newClientOrderId="ggp-fixture-tp"))
+    e.drive(tp)
+    v.orders[tp]["orderId"] = 17083876602
+    v.fill(tp, price="63.004")
+    v.fills[-1]["id"] = 941937649
+    e.drive(tp)  # Existing engine-owned TP receipt.
+    e.sync_fills(s.db.execute("SELECT * FROM orders WHERE role='TP1'").fetchone())
+    now[0] = v.clock = NOW + 2000
+    external = dict(symbol="ETHUSDC", id=942257602, orderId=17127515451, side=close_side,
+                    positionSide="BOTH", qty="0.45", price="62.227",
+                    realizedPnl=str(sign * Decimal(".45") * Decimal(".972")),
+                    commission="0.01120086", commissionAsset="USDC", maker=False, time=now[0])
+    v.fills.append(external)
+    v.wallet += Decimal(external["realizedPnl"]) - Decimal(external["commission"])
+    v.position = Decimal(0)
+    # The old stop is still active, and an unsent CLOSE survives a restart.
+    e._market(session, "CLOSE", Decimal(".45"), close=True)
+    before = list(v.posts)
+    with monkeypatch.context() as failed:
+        install_external_history(v, v, failed, failure)
+        with pytest.raises(expected):
+            e.cycle(now[0], new_entries_ok=False)
+        assert s.active() is not None
+        assert s.meta("external_reconciliation_pending")
+        assert json.loads(s.meta("reconciliation_flat"))["session_id"] == session["session"]
+        assert e._known_fill_balance(session) == sign * Decimal(".45")
+        assert s.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0] == 0
+    path, config = s.path, e.c
+    s.close()
+    install_external_history(v, v, monkeypatch)
+    with closing(BurstFuturesStore(path, config)) as recovered:
+        engine = BurstFuturesExecutor(recovered, v, config)
+        engine.cycle(now[0], new_entries_ok=False)
+        engine.cycle(now[0], new_entries_ok=False)
+        assert recovered.active() is None and engine._known_fill_balance(session) == 0
+        assert list(v.posts) == before
+        assert not recovered.meta("reconciliation_flat")
+        assert not recovered.meta("external_reconciliation_pending")
+        assert recovered.db.execute("SELECT COUNT(*) FROM fills").fetchone()[0] == 3
+        notes = [json.loads(r[0]) for r in recovered.db.execute(
+            "SELECT payload FROM audit WHERE kind='external_close_reconciled'")]
+        assert len(notes) == 1
+        assert notes[0]["closure_reason"] == "external_close_observed"
+        assert notes[0]["external_cause"] == "unclassified"
+        assert notes[0]["fills"][0]["trade_id"] == 942257602
+        assert notes[0]["fills"][0]["reduce_only"] is True
+        assert Decimal(notes[0]["net_pnl"]) == recovered.equity(0)
+        assert recovered.db.execute("SELECT COUNT(*) FROM audit WHERE kind='trade_closed'").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("direction", ["long", "short"])
+def test_partial_external_then_owned_stop_finishes_lifecycle(env, monkeypatch, direction):
+    e,s,v,now=env
+    open_position(env,direction)
+    sign=Decimal(1 if direction=="long" else -1)
+    now[0]=v.clock=NOW+1000
+    quantity=abs(v.position)/2
+    v.fills.append(dict(symbol="ETHUSDC",id=9991,orderId=8881,
+        side="SELL" if sign>0 else "BUY",positionSide="BOTH",qty=str(quantity),
+        price="1000",realizedPnl="0",commission="0",commissionAsset="USDC",
+        maker=False,time=now[0]))
+    v.position-=sign*quantity
+    install_external_history(v,v,monkeypatch)
+    e.cycle(now[0],new_entries_ok=False)
+    assert s.active() is not None
+    assert s.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0]==0
+    now[0]=v.clock=NOW+2000
+    # Use an owned stop child AFTER the external partial fill.
+    # The native history must still permit external attribution when the final fill is owned.
+    v.stop_out(price="990" if sign>0 else "1010")
+    before=list(v.posts)
+    e.cycle(now[0],new_entries_ok=False)
+    assert list(v.posts)==before and s.active() is None
+    assert s.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0]==1
+    assert s.db.execute("SELECT reason FROM sessions").fetchone()[0]=="external_close_observed"
+
+
 @pytest.mark.parametrize("failure", ["missing", "partial", "saturated", "duplicate", "conflict",
-                                     "regular", "algo", "income", "atomic", "uncertain", "uid", "wallet", "other_order", "other_fill", "commit", "snapshot"])
+                                     "regular", "algo", "income", "order", "atomic", "uncertain", "uid", "wallet", "other_order", "other_fill", "commit", "snapshot"])
 def test_external_reconciliation_fails_closed_without_partial_writes(env, monkeypatch, failure):
     e, s, v, now = env
     open_position(env)
@@ -255,6 +374,8 @@ def test_external_reconciliation_fails_closed_without_partial_writes(env, monkey
     assert list(v.posts) == before
     assert not s.db.in_transaction
     assert s.active()["state"] == "OPEN"
+    if failure == "uid":
+        assert not s.meta("reconciliation_flat")  # Wrong account cannot prove the intended account is flat.
     assert s.db.execute("SELECT COUNT(*) FROM fill_provenance").fetchone()[0] == 0
     assert s.db.execute("SELECT COUNT(*) FROM fills WHERE session_id=?",(s.active()["session"],)).fetchone()[0] == 1
 

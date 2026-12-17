@@ -25,6 +25,7 @@ from utils.engine.adapters.binance_public import BinancePublic, UnrecoverableGap
 from utils.engine.execution.burst_futures import (
     BurstFuturesExecutor, BurstFuturesOrders, BurstFuturesStore, CoordinatedBurstAccount, EntryAdmissionBusy, SharedBurstAccount, DAY,
 )
+from utils.engine.execution.preny_futures import ExternalReconciliationError
 from utils.model_registry import verify_model
 
 MINUTE = 60_000
@@ -287,10 +288,15 @@ def run_stream(models, venue, public, *, duration=None):
                 next_management[symbol] = time.monotonic() + min(error.delay, 5) + random.uniform(.15, .8)
             except (ValueError, TypeError, KeyError, ArithmeticError, *transient) as error:
                 cycle_errors[symbol] = "execution_" + type(error).__name__
+                detail = (error.diagnostic(phase="worker_cycle", outcome="pending")
+                          if isinstance(error, ExternalReconciliationError)
+                          else execution_diagnostic(error, operation="reconcile", phase="worker_cycle", outcome="retry_cycle"))
+                pending = bool(model.store.meta("external_reconciliation_pending"))
+                diagnostic = dict(symbol=symbol, error_type=type(error).__name__,
+                                  reconciliation_pending=pending, **detail)
                 with model.store.transaction():
-                    model.store.audit("cycle_error", dict(symbol=symbol, error_type=type(error).__name__,
-                                                          **execution_diagnostic(error, operation="reconcile", phase="worker_cycle", outcome="retry_cycle")))
-                print(json.dumps(dict(event="cycle_error", symbol=symbol, error_type=type(error).__name__)), flush=True)
+                    model.store.audit("cycle_error", diagnostic)
+                print(json.dumps(dict(event="cycle_error", **diagnostic)), flush=True)
 
     def observe(symbol, trade):
         nonlocal last_cycle
@@ -403,7 +409,7 @@ def verify_futures_portfolio(portfolio):
     from live_trading.live_model.quiet_breakout.position_addition import PositionAddition
     from utils.model_registry import verify_model
 
-    approved = "utils/engine/releases/shared_engine_20261130_v17.json"
+    approved = "utils/engine/releases/shared_engine_20261217_v18.json"
     for model_id, (_, model, executor) in portfolio.items():
         contract = verify_model(sys.modules[model.__module__].__file__)
         capability = "market_add" if issubclass(executor, PositionAddition) else "market"
