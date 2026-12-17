@@ -402,7 +402,7 @@ registered seven-model conformance matrix and ordinary entry/exit/ADD-recovery
 tests in the build gate; include notifier regression. The ETH 1% and no-new-ADD
 live overrides remain intentional differences from archived research receipts.
 
-### Rollout gate (pending owner approval)
+### Rollout gate
 
 The seven targets in `live_trading/deploy/hype-burst.compose.yaml` are
 `hype-burst-live`, `inj-burst-live`, `uni-burst-live`,
@@ -441,3 +441,36 @@ Unrelated services remain on their current images.
    does not establish a new live lifecycle.
 
 No production journal or service was changed by the local source work.
+
+
+### Rollout result — 2026-12-17 13:58 WIB
+
+Published source `d051a7ab1476fcfdf2f112a83deccb6ecfd1464a` was fetched from
+GitHub main and archived before the VPS build. Linux image gate: 294 passed,
+1 optional JetStream test skipped. The GET-only rehearsal on a consistent
+copy of the Burst HYPE journal closed the lifecycle with exactly one adopted
+fill. The actual single-writer replacement preserved its normal armed command
+after this manage-only rehearsal, and produced the same closure accounting:
+realized +0.52485000, fees 0.02994486, funding -0.01369295, net +0.48121219 USDT.
+The seven journals passed integrity and historical-fill equality checks. Final
+signed reads confirmed all seven assigned symbols flat, no regular/algo orders,
+healthy workers, fresh reconciliation and no worker errors. The notifier
+retained its outbox and reports no active execution-reconciliation alerts.
+Burst UNI drawdown and loss-streak performance alerts remain. The next live
+order lifecycle has not been observed.
+
+Both portfolio and notifier images were built from the same exact source:
+portfolio `sha256:d833ef7ea05f24d9144d5315cebd4323bfba9e7da32f7cf7a5eb3b0e4a76a5a4`,
+notifier `sha256:65febe8ee69f407c0675d94dbfef9f7aa64892a413ff66cd1672bd583efb990a`.
+Receipts are in
+`~/reports/deploy/external-close-d051a7ab1476fcfdf2f112a83deccb6ecfd1464a-20261217T063820Z/`,
+including `fleet-final-20261217T065842Z.json`. The original HYPE post receipt
+was UNVERIFIED solely for a missing runtime log reference; a separate signed
+runtime verification and supplemental PASS receipt retain that original.
+Quiet UNI's initial preflight correctly rejected an allocation ID where the
+registry expects its existing package alias. The retry used the actual registry
+alias verified against the runtime capability; original FAIL receipt retained.
+All final target preflight/post checks passed. The published v16 rollback
+image opened the verified v18 rehearsal journals, including the adopted fill,
+with matching config hashes; rollback was not needed. Never restore a stale
+journal backup. MVRV, private stream, broker audits and collector were untouched.

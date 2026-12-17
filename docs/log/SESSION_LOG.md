@@ -863,3 +863,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Reused v16/v17 recovery in v18; signed account/order evidence, terminal cancellation race, fresh flat/pending separation, once-only audit and accounting. Seven Futures workers and notifier have a canary plan in LIVE_EXECUTION_LESSONS.md; no strategy changes.
 - Existing Docker-gate command run locally: 294 passed, 1 skipped (optional isolated JetStream; no configured test server/image). It includes all 28 registered model/direction/closure matrix cases, new incident/retry/race/alert tests, and preserved ETH 1% / no-new-ADD behavior. No actual broker or production journal access.
 - Review pending: publish reviewed local commit, build exact remote SHA and verify receipt, canary Burst HYPE with original journal only after explicit approval. MVRV pin references shared v18; do not redeploy MVRV or private shadow for this work.
+
+
+### 2026-12-17 13:58 WIB - Codex - System - Futures v18 production rollout - selesai
+
+- Published d051a7ab1476fcfdf2f112a83deccb6ecfd1464a; built exact verified Git archive, Linux gate 294 passed/1 optional JetStream skipped. Seven workers and notifier replaced individually; image IDs in HANDOFF and LIVE_EXECUTION_LESSONS.
+- Burst HYPE GET-only rehearsal and actual closure adopted trade 942257602 exactly once, net +0.48121219 USDT, external/unclassified. All seven normal armed, healthy, original journals intact, historical fills match, signed flat and zero open orders. No new post-rollout order lifecycle observed.
+- Notifier outbox preserved, no active reconciliation alerts; existing UNI Burst performance DRAWDOWN/LOSS_STREAK only. MVRV, private shadow, audit and market services retained.
+- Receipts: ~/reports/deploy/external-close-d051a7ab1476fcfdf2f112a83deccb6ecfd1464a-20261217T063820Z/fleet-final-20261217T065842Z.json; initial HYPE missing-log UNVERIFIED and UNI allocation/registry alias FAIL retained, follow-up verification passed. v16 rollback compatible on copies; no rollback or DB restoration performed.

@@ -334,23 +334,25 @@ See docs/log/SESSION_LOG.md for QA results and Windows verification limits.
 
 ### 3.3 Live
 
-The two HYPE Quiet workers now run commit `3e72ed8` with shared engine v16,
-normal `--armed` admission, and their original journals. Both stale lifecycles
-closed from verified external fills (Stable 1, Tail 2); neither has an open
-native position or order. The other five Futures workers remain on `a219bc1`
-(v15). All seven were healthy with fresh heartbeat and no unresolved order at
-the 2026-11-30 rollout check. See the
-[session log](docs/log/SESSION_LOG.md) and
-[reconciliation decision](docs/decisions/2026-11-30-external-close-reconciliation.md).
-The top of [AGENTS.md](AGENTS.md) defines the laptop-only application source
-boundary.
+**Current production — 2026-12-17 13:58 WIB.** All seven Futures workers and
+the central notifier have been upgraded from the exact published source commit
+`d051a7ab1476fcfdf2f112a83deccb6ecfd1464a` (shared engine v18). All workers
+are healthy and armed in normal mode, with the original journals and matching
+configuration hashes. Signed reads confirm each assigned symbol flat and no
+open regular/algo orders. Burst HYPE adopted exactly one external fill, closed
+its old lifecycle, and verified net PnL 0.48121219 USDT. Historical fill records
+match the consistent rehearsal copies. The notifier has no active execution
+reconciliation alerts; Burst UNI drawdown/loss-streak performance alerts remain.
+No new post-rollout order lifecycle has been observed. BTC MVRV, private-stream
+services, broker audits and market infrastructure retained their existing images.
 
-**Rollout Futures terbaru.** Pada verifikasi akhir, tujuh worker Burst dan Quiet
-menjalankan commit `f81a18e` dengan engine pin v14 dan mode normal `--armed`.
-Signed preflight Burst UNI lulus. Posisi terbuka dan native stop kedua worker
-HYPE Quiet cocok dengan jurnal sebelum dan sesudah pergantian. Lihat
-[catatan sesi](docs/log/SESSION_LOG.md) dan
-[runbook insiden](docs/operations/LIVE_EXECUTION_LESSONS.md).
+Portfolio image ID:
+`sha256:d833ef7ea05f24d9144d5315cebd4323bfba9e7da32f7cf7a5eb3b0e4a76a5a4`.
+Notifier image ID:
+`sha256:65febe8ee69f407c0675d94dbfef9f7aa64892a413ff66cd1672bd583efb990a`.
+Review the [incident lessons](docs/operations/LIVE_EXECUTION_LESSONS.md) and
+[session log](docs/log/SESSION_LOG.md) for the rollout receipts and rollback
+compatibility. The laptop remains the sole upstream for application source.
 
 Seven Binance USD-M Futures workers, one worker + one journal per submodel, one
 symbol per account so each native close-position stop has a single owner:
@@ -400,10 +402,10 @@ running** — check the host.
 by the historical contracts discussed here). Old manifests are immutable; their guards must fail
 if the pinned sources changed. Every operational package calls
 `verify_release`/`verify_model` before use.
-The canonical checkout now uses `shared_engine_20261130_v17.json` for
-integrated Futures, BTC MVRV, and private-shadow sources. Existing production
-images still use their previously verified commit and pin until an explicitly
-approved rollout.
+The canonical checkout uses `shared_engine_20261217_v18.json` for the shared
+source. On 2026-12-17 all seven Futures workers and the notifier were rolled out
+from d051a7a. MVRV and private-shadow production images remain on their prior
+verified releases.
 
 ## 4. Revisi Git lintas AI
 
@@ -546,8 +548,8 @@ Entri baru dicatat di [SESSION_LOG.md](docs/log/SESSION_LOG.md).
   when UI/model-dev work reaches it.
 
 ## Live policy update — 2026-11-30
-Five production Futures workers run a219bc1, shared engine v15, from
-codex/live-policy-review. HYPE Quiet Stable and Tail run 3e72ed8, engine v16,
+At the 2026-11-30 rollout, five production Futures workers ran a219bc1, shared engine v15, from
+codex/live-policy-review. HYPE Quiet Stable and Tail ran 3e72ed8, engine v16,
 from codex/external-close-reconciliation.
 New ADD is disabled; Quiet ETH is fixed at 1% current-equity price-to-stop risk.
 See latest SESSION_LOG entry for explicit configuration transition and rollback bindings.
