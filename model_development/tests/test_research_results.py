@@ -190,3 +190,130 @@ def test_direct_initiative_and_path_share_only_active_feature_windows():
     assert len(baseline) == 1 and "feature_window_minutes" not in baseline[0]
     _, blocked, reasons = burst_cases(choices, observe=True)
     assert blocked == reasons["Observe fixed risk tidak mendukung dynamic sizing atau capital addition"] == 8
+
+
+def test_parameter_analysis_activation_interaction_cache_and_no_replay(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from model_development.research_results import analyze_run
+    from model_development.phase_2.lifecycle_output import observation_metrics
+    from model_development import research_storage
+    folder=tmp_path/"mean_reversion_by_volume_profile"/"runs"/"synthetic"
+    folder.mkdir(parents=True)
+    jobs=[];ledger=[]
+    for cap in (None,.1,.2):
+        for flag in (False,True):
+            ident=f"{cap}-{flag}"
+            outcome=1 if cap is None else (2 if cap==.1 else 3)
+            outcome += 2 if flag and cap is not None else 0
+            trades=[]
+            for day in range(210):
+                net=outcome+(.1 if day%2 else -.1)
+                row=dict(portfolio_id=ident,job_id=ident,instrument="TESTUSDT",record_type="closed_trade",
+                    entry_timestamp_ms=day*86400000,exit_timestamp_ms=day*86400000+1000,
+                    net_R=net,net_pnl=net,gross_pnl=net+.01,fees=.01)
+                ledger.append(row)
+                trades.append(dict(pnl=net,r=net,gross_pnl_before_costs=net+.01,fees=.01,exit_timestamp_ms=row["exit_timestamp_ms"]))
+            jobs.append(dict(job_id=ident,status="complete",instrument="TESTUSDT",pnl_unit="USDT",
+                model_config=dict(max_fee_r=cap,test_flag=flag,start_date="2020-01-01",end_date="2020-07-28"),
+                metadata=dict(accounts=[dict(portfolio_id=ident,metrics=observation_metrics(trades))])))
+    path=folder/"run.json"
+    for job in jobs:
+        job["metadata"]["accounts"][0]["observation_periods"]={"verbose":"x"*70000}
+    path.write_text(json.dumps(dict(status="complete",phase="observation",jobs=jobs)))
+    pq.write_table(pa.Table.from_pylist(ledger),folder/"trades.parquet")
+    original=path.read_bytes()
+    result=analyze_run(path,iterations=100)
+    root=folder/"analysis"/result["identity"]
+    effects=pq.read_table(root/"parameter_effects.parquet").to_pandas()
+    activation=effects.loc[(effects.parameter=="max_fee_r") & (effects.comparison=="activation") & (effects.metric=="total_r")].iloc[0]
+    assert activation.matched_contexts==2
+    assert activation.effect==525.
+    assert activation.ci_low>0 and activation.p_adjusted>=activation.p_value
+    assert effects.loc[effects.comparison=="interaction","effect"].dropna().abs().max()>0
+    summary=pq.read_table(root/"summary.parquet").to_pandas()
+    assert len(summary)==6 and summary.max_drawdown_r.eq(0).all()
+    assert path.read_bytes()==original
+    import subprocess,sys
+    command=[sys.executable,"-B","-m","model_development.research_results","--read-analysis",str(path),
+             "--parameter","max_fee_r","--comparison","activation","--metric","total_r"]
+    saved=json.loads(subprocess.check_output(command,text=True))
+    assert len(saved)==1 and saved[0]["effect"]==525.
+    # Cache reuse must not read the receipt/ledger or invoke a market runner.
+    monkeypatch.setattr(research_storage,"read_batch",lambda *a,**kw: (_ for _ in ()).throw(AssertionError("recalculated")))
+    import model_development.research_results as results
+    monkeypatch.setattr(results,"read_batch",lambda *a,**kw: (_ for _ in ()).throw(AssertionError("recalculated")))
+    assert analyze_run(path,iterations=100)["identity"]==result["identity"]
+
+
+def test_parameter_effects_missing_pairs_and_dependent_time_blocks():
+    import numpy as np
+    from model_development.research_results import parameter_effects
+    rows=[]
+    for i,(flag,other) in enumerate([(False,1),(True,2)]):
+        rows.append(dict(index=i,strategy="synthetic",phase="observation",instrument="X",
+                         configuration=json.dumps(dict(flag=flag,other=other)),total_r=i))
+    effects=parameter_effects(rows,{},np.arange(10),iterations=100)
+    assert all(r.get("matched_contexts")==0 for r in effects)
+    assert all(r.get("p_value") is None for r in effects)
+
+
+def test_analysis_failure_keeps_committed_run_complete(tmp_path,monkeypatch):
+    import model_development.research_results as results
+    from model_development.research_storage import write_json_atomic
+    (tmp_path/"trades.parquet").touch()
+    monkeypatch.setattr(results,"analyze_run",lambda *a,**k: (_ for _ in ()).throw(OSError("fixture")))
+    write_json_atomic(tmp_path/"run.json",dict(status="complete"))
+    assert json.loads((tmp_path/"run.json").read_text())["status"]=="complete"
+
+
+def test_holm_adjustment_known_values():
+    from model_development.research_results import _holm
+    rows=[dict(p_value=p) for p in (.01,.04,.03,None)]
+    _holm(rows)
+    assert [r.get("p_adjusted") for r in rows]==[.03,.06,.06,None]
+
+
+def test_analysis_backtest_partition_and_atomic_retry(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import pytest
+    from model_development.research_results import analyze_run, compact_summary
+    path=tmp_path/"run.json"
+    path.write_text(json.dumps(dict(status="complete",phase="backtest",jobs=[
+        dict(job_id="j",status="complete",model_config=dict(threshold=1),execution=dict(risk_fraction=.01),
+             metadata=dict(accounts=[dict(portfolio_id="a",metrics=dict(max_drawdown=.2))]))])))
+    pq.write_table(pa.Table.from_pylist([dict(portfolio_id="a",job_id="j",record_type="closed_trade",
+        entry_timestamp_ms=i*86400000,exit_timestamp_ms=i*86400000+1,
+        net_R=value,net_pnl=value*10,gross_pnl=value*10+1,fees=1.)
+        for i,value in enumerate([1.,-2.,3.])]),path.with_name("trades.parquet"))
+    import model_development.research_storage as storage
+    original=storage.write_json_atomic
+    def fail_pointer(p,*args,**kw):
+        if p.name=="analysis.json":raise OSError("pointer fixture")
+        return original(p,*args,**kw)
+    with monkeypatch.context() as patch:
+        patch.setattr(storage,"write_json_atomic",fail_pointer)
+        with pytest.raises(OSError,match="pointer"):analyze_run(path,iterations=100)
+    receipt=analyze_run(path,iterations=100)
+    rows=compact_summary(path)
+    assert len(rows)==1 and rows[0]["max_drawdown"]==.2 and rows[0]["max_drawdown_r"]==2.
+    assert rows[0]["total_r"]==2. and rows[0]["longest_loss_streak"]==1
+    assert receipt["effects"]==0
+    # A changed source invalidates the compact cache instead of returning stale metrics.
+    path.write_text(path.read_text()+" ")
+    assert compact_summary(path) is None
+
+
+def test_holding_period_sets_minimum_bootstrap_block(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from model_development.research_results import analyze_run
+    path=tmp_path/"run.json"
+    path.write_text(json.dumps(dict(status="complete",phase="observation",jobs=[
+        dict(job_id="a",status="complete",model_config={},metadata=dict(accounts=[dict(portfolio_id="a")]))])))
+    pq.write_table(pa.Table.from_pylist([dict(portfolio_id="a",record_type="closed_trade",
+        entry_timestamp_ms=0,exit_timestamp_ms=10*86400000,net_R=1.,net_pnl=1.,gross_pnl=1.,fees=0.)]),
+        tmp_path/"trades.parquet")
+    result=analyze_run(path,iterations=100,block_days=2)
+    assert result["effective_block_days"]==10

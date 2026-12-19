@@ -235,6 +235,10 @@ def catalog(paths):
     for path in paths:
         path = Path(path)
         try:
+            saved = compact_summary(path)
+            if saved is not None:
+                rows.extend(saved)
+                continue
             run = read_receipt(path)
             phase = run.get("phase")
             if phase not in ("observation", "backtest"):
@@ -328,3 +332,498 @@ def read_ledger(row, *, master=None, all_accounts=False):
     else:
         return None
     return pq.read_table(path, filters=None if all_accounts else filters).to_pandas()
+
+# Analysis outputs are derived artifacts. The original receipt and ledger stay immutable.
+ANALYSIS_VERSION = 1
+
+
+def _json_key(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _off_levels(strategy):
+    """Use the maintained catalogue's explicit Off semantics."""
+    path = Path(__file__).parents[1] / "docs/catalogue" / (strategy + ".json")
+    result = {}
+    if path.is_file():
+        for field in json.loads(path.read_text(encoding="utf-8-sig")).get("fields", []):
+            for option in field.get("alternatives", []):
+                if option.get("label", "").lower() == "off":
+                    result[field.get("runner_key", field["id"])] = _json_key(option.get("value"))
+    return result
+
+
+def _holm(rows):
+    valid = sorted((r["p_value"], i) for i, r in enumerate(rows) if r.get("p_value") is not None)
+    previous = 0.
+    for rank, (p, i) in enumerate(valid):
+        previous = max(previous, min(1., p * (len(valid) - rank)))
+        rows[i]["p_adjusted"] = previous
+        rows[i]["significant"] = previous < .05
+
+
+def parameter_effects(summary, daily, days, *, iterations=1000, block_days=7, seed=1729):
+    """Matched contrasts with fixed design weights and synchronized calendar blocks.
+
+    Inference concerns the observed closed-trade time series conditional on the
+    tested configurations. A grid is not a set of independent market samples.
+    """
+    import itertools
+    import numpy as np
+
+    effects = []
+    off = {}
+    for strategy in {row["strategy"] for row in summary}:
+        off.update(_off_levels(strategy))
+    metric_names = sorted({k for r in summary for k, v in r.items()
+                           if isinstance(v, (int, float)) and not isinstance(v, bool)
+                           and k not in {"index"}})
+    strata = {}
+    for row in summary:
+        key = _json_key([row.get(k) for k in
+                         ("strategy", "phase", "instrument", "pnl_unit", "start", "end", "submodel")])
+        strata.setdefault(key, []).append(row)
+    for stratum, rows in strata.items():
+        configs = {r["index"]: dict(json.loads(r["configuration"]),
+                    **{"execution."+k:v for k,v in json.loads(r.get("execution","{}")).items()}) for r in rows}
+        names = sorted(set().union(*(c.keys() for c in configs.values())))
+        varying = [name for name in names if len({_json_key(c.get(name)) for c in configs.values()}) > 1]
+        for parameter in varying:
+            contexts = {}
+            for row in rows:
+                c = configs[row["index"]]
+                context = _json_key({k: v for k, v in c.items() if k != parameter})
+                level = _json_key(c.get(parameter))
+                levels = contexts.setdefault(context, {})
+                if level in levels:
+                    raise ValueError("Duplicate effective configuration in parameter analysis")
+                levels[level] = row
+            levels = sorted({_json_key(c.get(parameter)) for c in configs.values()})
+            disabled = off.get(parameter)
+            if disabled is None and '"off"' in levels:
+                disabled='"off"'
+            if disabled is None and "false" in levels and "true" in levels:
+                disabled = "false"
+            contrasts = [("value", a, b, [(g[a], [g[b]]) for g in contexts.values() if a in g and b in g])
+                         for a, b in itertools.combinations(levels, 2)]
+            active = [v for v in levels if v != disabled]
+            if disabled in levels:
+                contrasts.append(("activation", disabled, "on",
+                    [(g[disabled], [g[v] for v in active])
+                     for g in contexts.values() if disabled in g and all(v in g for v in active)]))
+            for kind, reference, level, pairs in contrasts:
+                for metric in metric_names:
+                    valid = [(a, bs) for a, bs in pairs
+                             if all(isinstance(x.get(metric), (int, float)) and isfinite(x[metric])
+                                    for x in [a, *bs])]
+                    deltas = [sum(b[metric] for b in bs) / len(bs) - a[metric] for a, bs in valid]
+                    result = dict(stratum=stratum, parameter=parameter, comparison=kind,
+                        reference=reference, level=level, metric=metric, effect=float(np.mean(deltas)) if deltas else None,
+                        matched_contexts=len(valid), available_contexts=len(contexts),
+                        coverage=len(valid)/len(contexts), positive_fraction=float(np.mean(np.array(deltas)>0)) if deltas else None,
+                        min_context_effect=min(deltas) if deltas else None,
+                        max_context_effect=max(deltas) if deltas else None,
+                        ci_low=None, ci_high=None, p_value=None, p_adjusted=None, significant=None,
+                        preferred_direction=("lower" if metric in {"max_drawdown","max_drawdown_r","longest_loss_streak","total_fees"}
+                                             else "higher" if metric in {"total_r","expectancy","expectancy_r","profit_factor","profit_factor_r",
+                                                                         "net_pnl_after_fees_slippage","gross_pnl_before_fees_slippage","win_rate","return_geometric"}
+                                             else None),
+                        inference_status="descriptive", block_days=block_days, iterations=iterations, seed=seed)
+                    # Total closed R/cash admit a linear calendar-block statistic:
+                    # average across fixed matched contexts first, then bootstrap
+                    # the single shared time axis. Memory is O(days + iterations).
+                    slot = {"total_r": 0, "net_pnl_after_fees_slippage": 1}.get(metric)
+                    if not valid:
+                        result["inference_status"] = "no_matched_comparisons"
+                    elif slot is not None:
+                        eligible = all(x["index"] in daily for a, bs in valid for x in [a, *bs])
+                        if not eligible:
+                            result["inference_status"] = "ledger_or_units_unavailable"
+                        elif len(days) < block_days * 20:
+                            result["inference_status"] = "insufficient_time_blocks"
+                        else:
+                            series = np.zeros(len(days),dtype=float)
+                            for a,bs in valid:
+                                series -= daily[a["index"]][:,slot]/len(valid)
+                                for b in bs:
+                                    series += daily[b["index"]][:,slot]/(len(valid)*len(bs))
+                            rng = np.random.default_rng(seed)
+                            count = (len(days)+block_days-1)//block_days
+                            boot = np.empty(iterations)
+                            # Bounded vectorization, common draws for every contrast.
+                            offsets = np.arange(block_days)
+                            for begin in range(0, iterations, 64):
+                                size = min(64, iterations-begin)
+                                starts = rng.integers(0, len(days), size=(size, count))
+                                sampled = (starts[:, :, None]+offsets) % len(days)
+                                boot[begin:begin+size] = series[sampled.reshape(size, -1)[:, :len(days)]].sum(axis=1)
+                            estimate = float(series.sum())
+                            if not np.isclose(estimate, result["effect"], rtol=1e-8, atol=1e-8):
+                                raise ValueError("Summary and calendar ledger totals disagree")
+                            result.update(ci_low=float(np.quantile(boot,.025)), ci_high=float(np.quantile(boot,.975)),
+                                p_value=float((1+np.sum(np.abs(boot-estimate)>=abs(estimate)))/(iterations+1)),
+                                inference_status="conditional_calendar_block_bootstrap")
+                    preferred=result["preferred_direction"]
+                    result["improved_fraction"]=(float(np.mean(np.array(deltas)*(1 if preferred=="higher" else -1)>0))
+                                                 if deltas and preferred else None)
+                    effects.append(result)
+            # A metric-specific descriptive importance across balanced complete contexts.
+            complete = [g for g in contexts.values() if all(v in g for v in levels)]
+            for metric in metric_names:
+                ranges = [max(g[v][metric] for v in levels)-min(g[v][metric] for v in levels)
+                          for g in complete if all(isinstance(g[v].get(metric),(int,float))
+                                                   and isfinite(g[v][metric]) for v in levels)]
+                effects.append(dict(stratum=stratum,parameter=parameter,comparison="importance",reference=None,
+                    level=None,metric=metric,effect=float(np.mean(ranges)) if ranges else None,
+                    matched_contexts=len(ranges),available_contexts=len(contexts),coverage=len(ranges)/len(contexts),
+                    inference_status="descriptive_grid_range",p_value=None))
+        # Difference-in-differences measures conditional two-parameter interactions.
+        # Only observed complete 2x2 contexts contribute; never impute missing cases.
+        for first, second in itertools.combinations(varying, 2):
+            contexts = {}
+            first_levels = sorted({_json_key(c.get(first)) for c in configs.values()})
+            second_levels = sorted({_json_key(c.get(second)) for c in configs.values()})
+            first_ref = off.get(first) if off.get(first) in first_levels else first_levels[0]
+            second_ref = off.get(second) if off.get(second) in second_levels else second_levels[0]
+            for row in rows:
+                c=configs[row["index"]]
+                context=_json_key({k:v for k,v in c.items() if k not in (first,second)})
+                contexts.setdefault(context,{})[(_json_key(c.get(first)),_json_key(c.get(second)))]=row
+            for a,b in itertools.product([v for v in first_levels if v!=first_ref],
+                                         [v for v in second_levels if v!=second_ref]):
+                cells=[(a,b),(first_ref,b),(a,second_ref),(first_ref,second_ref)]
+                complete=[g for g in contexts.values() if all(cell in g for cell in cells)]
+                for metric in metric_names:
+                    differences=[g[cells[0]][metric]-g[cells[1]][metric]-g[cells[2]][metric]+g[cells[3]][metric]
+                                 for g in complete if all(isinstance(g[cell].get(metric),(int,float))
+                                                           and isfinite(g[cell][metric]) for cell in cells)]
+                    effects.append(dict(stratum=stratum,parameter=first,other_parameter=second,
+                        comparison="interaction",reference=_json_key([first_ref,second_ref]),
+                        level=_json_key([a,b]),metric=metric,effect=float(np.mean(differences)) if differences else None,
+                        matched_contexts=len(differences),available_contexts=len(contexts),
+                        coverage=len(differences)/len(contexts),inference_status="descriptive_interaction",p_value=None))
+    # One declared family per artifact, including all strata, metrics and contrasts.
+    _holm(effects)
+    for stratum, metric in itertools.product(strata, metric_names):
+        ranked = sorted([r for r in effects if r["comparison"]=="importance" and r["stratum"]==stratum
+                         and r["metric"]==metric and r["effect"] is not None],
+                        key=lambda r:r["effect"],reverse=True)
+        for rank, row in enumerate(ranked,1):
+            row["importance_rank"] = rank
+    return effects
+
+
+
+def _compact_run(path):
+    """Stream top-level jobs and discard verbose period reports immediately."""
+    decoder=json.JSONDecoder()
+    with Path(path).open(encoding="utf-8-sig") as handle:
+        buffer=""
+        position=0
+        def read_value():
+            nonlocal buffer,position
+            while True:
+                try:
+                    value,end=decoder.raw_decode(buffer,position)
+                    if end==len(buffer):
+                        chunk=handle.read(65536)
+                        if chunk:
+                            buffer=buffer[position:]+chunk
+                            position=0
+                            continue
+                    position=end
+                    return value
+                except json.JSONDecodeError:
+                    chunk=handle.read(65536)
+                    if not chunk:
+                        raise ValueError("Incomplete run receipt")
+                    buffer=buffer[position:]+chunk
+                    position=0
+                    whitespace()
+        def whitespace():
+            nonlocal buffer,position
+            while True:
+                while position<len(buffer) and buffer[position].isspace():
+                    position+=1
+                if position<len(buffer):
+                    return
+                buffer=handle.read(65536)
+                position=0
+                if not buffer:
+                    return
+        def punctuation(expected):
+            nonlocal position
+            whitespace()
+            if buffer[position:position+1]!=expected:
+                raise ValueError("Invalid run receipt structure")
+            position+=1
+        punctuation("{")
+        result={}
+        while True:
+            whitespace()
+            if buffer[position:position+1]=="}":
+                break
+            key=read_value()
+            punctuation(":")
+            whitespace()
+            if key=="jobs":
+                punctuation("[")
+                jobs=[]
+                while True:
+                    whitespace()
+                    if buffer[position:position+1]=="]":
+                        position+=1
+                        break
+                    job=read_value()
+                    job.pop("observation_periods",None)
+                    for account in (job.get("metadata") or {}).get("accounts",[]):
+                        periods=account.pop("observation_periods",{})
+                        account.setdefault("metrics",{}).update(
+                            {k:v for k,v in periods.items() if isinstance(v,(int,float))})
+                    jobs.append(job)
+                    whitespace()
+                    if buffer[position:position+1]==",":
+                        position+=1
+                result[key]=jobs
+            else:
+                value=read_value()
+                if key not in {"grid","observation_periods"}:
+                    result[key]=value
+            whitespace()
+            if buffer[position:position+1]==",":
+                position+=1
+        return result
+
+def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
+    """Create/cache compact results from a completed receipt, without replay.
+
+    Derived publication uses a separate lock and immutable generation directory.
+    A final analysis.json pointer commits both outputs together.
+    """
+    import hashlib
+    import math
+    import shutil
+    import tempfile
+    import numpy as np
+    import pandas as pd
+    import pyarrow as pa
+    from model_development.research_storage import exclusive_lock, write_json_atomic
+
+    path = Path(path).resolve()
+    if path.is_dir():
+        path = path/"run.json"
+    if not 100 <= iterations <= 10000 or not 1 <= block_days <= 365:
+        raise ValueError("Require 100..10000 bootstrap iterations and 1..365 block days")
+    ledger = path.with_name("trades.parquet")
+    files = [path, Path(__file__), Path(__file__).parent/"phase_2/lifecycle_output.py",
+             Path(__file__).parent/"phase_2/backtest.py"]
+    if ledger.is_file():
+        files.append(ledger)
+    strategy = path.parent.parent.parent.name
+    catalogue = Path(__file__).parents[1]/"docs/catalogue"/(strategy+".json")
+    if catalogue.is_file():
+        files.append(catalogue)
+    identities = [dict(path=str(p),size=p.stat().st_size,mtime_ns=p.stat().st_mtime_ns) for p in files]
+    settings = dict(version=ANALYSIS_VERSION,iterations=iterations,block_days=block_days,seed=seed,sources=identities)
+    key = hashlib.sha256(_json_key(settings).encode()).hexdigest()
+    root = path.parent/"analysis"
+    root.mkdir(exist_ok=True)
+    destination = root/key
+    with exclusive_lock(root/"writer.lock"):
+        if (destination/"receipt.json").is_file():
+            receipt = json.loads((destination/"receipt.json").read_text())
+            for name, digest in receipt["checksums"].items():
+                if hashlib.sha256((destination/name).read_bytes()).hexdigest()!=digest:
+                    raise ValueError("Derived analysis checksum mismatch")
+            write_json_atomic(path.with_name("analysis.json"),receipt,allow_nan=False)
+            return receipt
+        raw = _compact_run(path)
+        if raw.get("status") != "complete":
+            raise ValueError("Parameter analysis requires a completed run")
+        run = raw
+        summary = []
+        for job, metadata, account in entries(run):
+            if job.get("status","complete")!="complete":
+                continue
+            config = dict(configuration(job,metadata) or job.get("configuration") or {})
+            window=config.pop("observation_window",{})
+            if window:
+                config.setdefault("start_date",window.get("effective_start_utc"))
+                config.setdefault("end_date",window.get("effective_end_exclusive_utc"))
+            row = dict(index=len(summary),strategy=strategy,
+                phase=run.get("phase","observation" if "observe" in run.get("protocol","") else None),
+                path=str(path),run=run.get("run_id"),run_status="complete",job_status="complete",
+                instrument=job.get("instrument",metadata.get("instrument")),
+                pnl_unit=job.get("pnl_unit",metadata.get("pnl_unit")),
+                start=config.get("start_date",run.get("start_date")),
+                end=config.get("end_date",run.get("end_date")),job=job.get("job_id",job.get("configuration_id")),
+                portfolio=account.get("portfolio_id"),submodel=account.get("submodel_id"),
+                configuration=_json_key({k:v for k,v in config.items() if k not in ("start_date","end_date")}),
+                execution=_json_key(job.get("execution",run.get("config",{}))))
+            row.update(account.get("metrics",{}))
+            summary.append(row)
+        if not summary:
+            raise ValueError("No completed accounts in receipt")
+        daily = {}
+        days = []
+        if ledger.is_file():
+            schema = pq.read_schema(ledger)
+            wanted = ["job_id","portfolio_id","configuration_id","instrument","record_type","entry_timestamp_ms",
+                      "exit_timestamp_ms","net_R","net_pnl","gross_pnl","fees","submodel_id"]
+            columns = [c for c in wanted if c in schema.names]
+            filters = [("record_type","=","closed_trade")] if "record_type" in schema.names else None
+            frame = pq.read_table(ledger,columns=columns,filters=filters).to_pandas()
+            if len(frame) and "exit_timestamp_ms" in frame:
+                frame = frame.sort_values("exit_timestamp_ms",kind="stable")
+                frame["day"] = (frame.exit_timestamp_ms//86400000).astype("int64")
+                days = np.arange(int(frame.day.min()),int(frame.day.max())+1)
+                identity = "portfolio_id" if "portfolio_id" in frame else "configuration_id" if "configuration_id" in frame else None
+                group_columns = ([identity] if identity else []) + (["instrument"] if "instrument" in frame else [])
+                groups = {tuple(k) if isinstance(k,tuple) else (k,):v
+                          for k,v in frame.groupby(group_columns,dropna=False,sort=False)} if group_columns else {():frame}
+                expanded=[]
+                for row in summary:
+                    groupkey = ([row["portfolio"]] if identity=="portfolio_id" else [row["portfolio"] or row["job"]] if identity else [])
+                    if "instrument" in frame:groupkey.append(row["instrument"])
+                    trades=groups.get(tuple(groupkey),frame.iloc[:0])
+                    variants=trades.submodel_id.dropna().unique() if "submodel_id" in trades and row["submodel"] is None else []
+                    if len(variants)>1:
+                        for submodel in variants:
+                            expanded.append(dict(row,submodel=str(submodel)))
+                    else:expanded.append(row)
+                summary=expanded
+                for index,row in enumerate(summary):
+                    row["index"]=index
+                    groupkey = ([row["portfolio"]] if identity=="portfolio_id" else [row["portfolio"] or row["job"]] if identity else [])
+                    if "instrument" in frame:groupkey.append(row["instrument"])
+                    trades = groups.get(tuple(groupkey),frame.iloc[:0])
+                    if row["submodel"] is not None and "submodel_id" in trades:
+                        trades=trades.loc[trades.submodel_id.astype(str).eq(row["submodel"])]
+                    if "job_id" in trades and row["job"] is not None:
+                        trades = trades.loc[trades.job_id.eq(row["job"])]
+                    if not {"net_R","net_pnl","gross_pnl","fees"}<=set(frame):
+                        continue
+                    records = trades.rename(columns={"net_R":"r","net_pnl":"pnl","gross_pnl":"gross_pnl_before_costs"}).to_dict("records")
+                    from model_development.phase_2.lifecycle_output import observation_metrics
+                    calculated = observation_metrics(records)
+                    # Preserve existing account semantics, fill missing summaries only.
+                    for name,value in calculated.items():
+                        row.setdefault(name,value)
+                    values = trades.net_R.to_numpy(dtype=float)
+                    if np.isfinite(values).all():
+                        cumulative=np.r_[0.,np.cumsum(values)]
+                        row["max_drawdown_r"]=float(np.max(np.maximum.accumulate(cumulative)-cumulative))
+                        row.setdefault("profit_factor_r",float(values[values>0].sum()/-values[values<0].sum())
+                                       if np.any(values<0) else None)
+                        grouped=trades.groupby("day")[["net_R","net_pnl"]].sum().reindex(days,fill_value=0)
+                        daily[row["index"]]=grouped.to_numpy(dtype=float)
+                    if len(trades) and "entry_timestamp_ms" in trades:
+                        duration=(trades.exit_timestamp_ms-trades.entry_timestamp_ms).max()
+                        block_days=max(block_days,int(math.ceil(duration/86400000)))
+        if ledger.is_file() and "frame" in locals() and frame.empty:
+            from model_development.phase_2.lifecycle_output import observation_metrics
+            for row in summary:
+                for name,value in observation_metrics([]).items():
+                    row.setdefault(name,value)
+                row.setdefault("max_drawdown_r",0.)
+        effects=parameter_effects(summary,daily,days,iterations=iterations,block_days=block_days,seed=seed)
+        # Fail closed if any source changed while reading.
+        if identities != [dict(path=str(p),size=p.stat().st_size,mtime_ns=p.stat().st_mtime_ns) for p in files]:
+            raise ValueError("Analysis source changed")
+        temporary=Path(tempfile.mkdtemp(prefix=".analysis-",dir=root))
+        try:
+            checksums={}
+            for name,rows in (("summary.parquet",summary),("parameter_effects.parquet",effects)):
+                columns=sorted(set().union(*(r.keys() for r in rows))) if rows else []
+                normalized=[{name:row.get(name) for name in columns} for row in rows]
+                table=pa.Table.from_pylist(normalized) if rows else pa.table({"parameter":pa.array([],type=pa.string())})
+                pq.write_table(table,temporary/name,compression="zstd")
+                checksums[name]=hashlib.sha256((temporary/name).read_bytes()).hexdigest()
+            receipt=dict(status="complete",identity=key,settings=settings,effective_block_days=block_days,
+                accounts=len(summary),effects=len(effects),checksums=checksums,
+                directory=str(destination),inference="Conditional on observed ledgers and tested grid; no selection-adjusted OOS claim",
+                inference_metrics=["total_r","net_pnl_after_fees_slippage"],
+                metric_notes="Drawdown R is peak-to-trough closed cumulative net R. Undefined PF remains null. Other metrics have descriptive matched effects.",
+                interaction_notes="Two-factor difference-in-differences on observed complete 2x2 contexts; descriptive only.")
+            write_json_atomic(temporary/"receipt.json",receipt,allow_nan=False)
+            temporary.rename(destination)
+            write_json_atomic(path.with_name("analysis.json"),receipt,allow_nan=False)
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary)
+        return receipt
+
+
+
+def compact_summary(path):
+    """Return display rows from a valid generation, with no ledger/receipt parsing."""
+    import hashlib
+    path=Path(path)
+    pointer=path.with_name("analysis.json")
+    if not pointer.is_file():
+        return None
+    record=json.loads(pointer.read_text(encoding="utf-8"))
+    if record.get("status")!="complete":
+        return None
+    for source in record["settings"]["sources"]:
+        p=Path(source["path"])
+        if not p.is_file() or (p.stat().st_size,p.stat().st_mtime_ns)!=(source["size"],source["mtime_ns"]):
+            return None
+    summary=Path(record["directory"])/"summary.parquet"
+    if hashlib.sha256(summary.read_bytes()).hexdigest()!=record["checksums"]["summary.parquet"]:
+        raise ValueError("Summary checksum mismatch")
+    result=pq.read_table(summary).to_pylist()
+    for row in result:
+        row.update({"config:"+k:v for k,v in saved_variations(
+            json.loads(row["configuration"]),{},row["strategy"]).items()})
+    return result
+
+
+def publish_analysis(path):
+    """Optional derived failure cannot turn committed simulation into failed replay."""
+    import logging
+    path=Path(path)
+    if not path.with_name("trades.parquet").is_file():
+        return
+    try:
+        analyze_run(path)
+    except Exception:
+        logging.getLogger(__name__).exception("Derived parameter analysis failed; retry with research_results --analyze-run")
+        from model_development.research_storage import write_json_atomic
+        write_json_atomic(path.with_name("analysis.json"),dict(status="failed",
+            error_class="derived_analysis_failed",retry="python -m model_development.research_results --analyze-run RUN_DIRECTORY"))
+
+
+if __name__ == "__main__":
+    import argparse
+    parser=argparse.ArgumentParser(description="Saved research metrics and matched parameter effects")
+    choice=parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--analyze-run",type=Path)
+    choice.add_argument("--read-analysis",type=Path)
+    parser.add_argument("--parameter")
+    parser.add_argument("--comparison",choices=("activation","value","importance","interaction"))
+    parser.add_argument("--summary",action="store_true")
+    parser.add_argument("--metric",default="total_r")
+    parser.add_argument("--limit",type=int,default=20)
+    parser.add_argument("--iterations",type=int,default=1000)
+    parser.add_argument("--block-days",type=int,default=7)
+    parser.add_argument("--seed",type=int,default=1729)
+    args=parser.parse_args()
+    if args.analyze_run:
+        print(json.dumps(analyze_run(args.analyze_run,iterations=args.iterations,block_days=args.block_days,seed=args.seed)))
+    else:
+        path=args.read_analysis
+        if path.is_dir():path=path/"run.json"
+        if compact_summary(path) is None:
+            raise ValueError("No current analysis; use --analyze-run on the saved run")
+        pointer=json.loads(path.with_name("analysis.json").read_text())
+        if args.summary:
+            table=pq.read_table(Path(pointer["directory"])/"summary.parquet")
+            if args.metric in table.column_names:
+                table=table.sort_by([(args.metric,"descending")])
+        else:
+            filters=[("metric","=",args.metric)]
+            if args.parameter:filters.append(("parameter","=",args.parameter))
+            if args.comparison:filters.append(("comparison","=",args.comparison))
+            table=pq.read_table(Path(pointer["directory"])/"parameter_effects.parquet",filters=filters)
+        print(json.dumps(table.slice(0,max(0,min(args.limit,1000))).to_pylist(),allow_nan=False))

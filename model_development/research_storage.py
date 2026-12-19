@@ -37,6 +37,10 @@ def write_json_atomic(path, value, *, allow_nan=True):
             except OSError:
                 pass  # Cleanup must not hide the original write/replace error.
 
+    if path.name == "run.json" and isinstance(value, dict) and value.get("status") == "complete":
+        from model_development.research_results import publish_analysis
+        publish_analysis(path)
+
 
 def replace_file(pending, path):
     delays = (.05, .1, .2, .4, .8, 1., 1., 1.)

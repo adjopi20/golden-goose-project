@@ -783,3 +783,62 @@ replacement ditolak. local-remove memakai --venue/--product/--symbol/--segment
 dan --month YYYY-MM untuk melepas bulan dari katalog. Versi berkas lama tetap
 tersedia bagi run yang sudah terikat padanya. Root dapat dikonfigurasi melalui
 GG_DATASET_ROOT. Lihat desain section 14 untuk batas dan pemulihan.
+
+
+## Ringkasan dan analisis parameter otomatis
+
+Runner Observe dan Backtest yang menerbitkan run.json complete kini membuat
+analysis.json sebagai pointer ke satu generasi hasil di analysis/<identity>/.
+Folder itu berisi summary.parquet, parameter_effects.parquet dan receipt.json.
+Satu baris summary mewakili satu akun/submodel/konfigurasi. Ledger, checkpoint
+dan receipt simulasi asli tetap menjadi sumber. Analisis turunan dapat dibangun
+setelah run lama selesai tanpa snapshot baru atau replay pasar.
+
+    .\.venv\Scripts\python.exe -B -m model_development.research_results --analyze-run "PATH_KE_FOLDER_RUN"
+    .\.venv\Scripts\python.exe -B -m model_development.research_results --read-analysis "PATH_KE_FOLDER_RUN" --parameter max_fee_r --metric total_r --limit 20
+
+AI memulai dari summary dan parameter effects yang valid. Gunakan ledger hanya
+untuk pertanyaan yang belum dijawab oleh hasil tersimpan. Pembacaan UI inventory
+memakai compact summary yang valid. Fallback receipt lama tetap tersedia.
+
+Analisis mendeteksi parameter model dan execution yang benar-benar divariasikan.
+Konfigurasi dipasangkan dengan seluruh parameter lain tetap sama, dalam aset,
+periode, phase, unit dan submodel yang sama. Off berasal dari alternatif Off pada
+katalog existing; boolean false/true juga dikenali. Parameter kategorikal tanpa
+Off mendapat perbandingan nilai dan importance. Angka nol tidak otomatis berarti
+Off. Parameter konstan tidak memiliki kontras estimable.
+
+Activation adalah mean(On values) minus Off, dengan bobot sama per nilai aktif
+dan konteks yang mempunyai semua nilai pembanding. Value contrast memakai selisih
+level minus reference. Coverage dan jumlah pasangan dilaporkan; kasus hilang,
+gagal atau pasangan tidak lengkap tidak diimputasi. Importance adalah mean rentang
+hasil antarlevel pada konteks lengkap, diranking per metrik dan stratum. Ranking
+bergantung pada level/rentang yang diuji. Interaksi dua parameter memakai
+difference-in-differences pada sel 2x2 yang lengkap. Positive_fraction adalah
+fraksi efek positif, sedangkan improved_fraction mengikuti preferred_direction.
+
+Bootstrap inferensial saat ini berlaku untuk total Net R dan total Net P&L
+tertutup. Kalender harian berisi nol pada hari tanpa exit; seluruh pasangan
+menggunakan urutan circular moving blocks yang sama. Default 1000 resamples,
+blok 7 hari (otomatis diperpanjang minimal sepanjang durasi posisi terpanjang),
+seed 1729, CI percentile 95%. P-value memakai null-centered bootstrap dan koreksi
+Holm atas seluruh kontras yang diuji dalam satu artifact. Setidaknya 20 blok
+waktu diperlukan. Blok dapat diatur dengan --block-days; validitas inferensi
+bergantung pada asumsi dependensi/stasioneritas seri. Hasil bersifat conditional
+pada grid dan outcome historis tersimpan, belum mengoreksi seluruh proses
+pemilihan strategi atau membuktikan performa OOS.
+
+Expectancy, PF, drawdown, loss streak dan metrik lain memiliki matched descriptive
+effects; CI/p-value kosong dan inference_status eksplisit. Max drawdown Observe
+ditambahkan sebagai max_drawdown_r dari cumulative closed Net R dengan peak awal
+nol. Max drawdown Backtest original tetap mengikuti account equity. PF tanpa
+loss tetap null; sampel nol/tidak cukup tidak diberi signifikansi palsu.
+
+Analisis memproyeksikan kolom ledger sekali, membaca job receipt besar secara
+streaming dan membuang laporan periode verbose. Cache memakai identitas file
+(size/mtime), source calculator dan katalog, serta setting bootstrap. Output
+memiliki checksum, generasi immutable, writer lock terpisah dan pointer atomik.
+Jika publication terputus, command yang sama dapat melanjutkan tanpa replay.
+Jika analisis gagal, status simulasi complete tetap valid dan analysis.json
+menandai kegagalan turunan yang bisa dicoba ulang. Run yang sudah berjalan
+menggunakan proses/source yang sudah dimuatnya.

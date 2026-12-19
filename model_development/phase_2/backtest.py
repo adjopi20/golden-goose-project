@@ -655,7 +655,8 @@ def run_phase2(input_path: Path, signals: list[dict], output: Path, config: Conf
     output.mkdir(parents=True, exist_ok=True)
     metadata = {**metadata, "phase": "backtest", "status": "running", "config": asdict(config)}
     def save():
-        (output / "run.json").write_text(json.dumps(metadata, indent=2, allow_nan=False), encoding="utf-8")
+        from model_development.research_storage import write_json_atomic
+        write_json_atomic(output / "run.json", metadata, allow_nan=False)
     save()
     try:
         original = (input_path.stat().st_size, input_path.stat().st_mtime_ns)

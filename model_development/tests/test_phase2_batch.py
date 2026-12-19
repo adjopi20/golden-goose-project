@@ -93,7 +93,10 @@ def prepare_backtest(a):
             result=run_batch(args)
             self.assertEqual(result['status'],'complete');self.assertEqual(len(result['jobs']),8)
             self.assertNotIn('metrics',result)  # No pooled account return.
-            self.assertEqual({p.name for p in args.output_dir.iterdir()},{'trades.parquet','run.json','equity_curve.png','plan.json','progress.json','checkpoints'})
+            self.assertEqual({p.name for p in args.output_dir.iterdir()},{'analysis','analysis.json','trades.parquet','run.json','equity_curve.png','plan.json','progress.json','checkpoints'})
+            analysis=json.loads((args.output_dir/'analysis.json').read_text())
+            self.assertEqual(analysis['status'],'complete')
+            self.assertEqual(analysis['accounts'],8)
             rows=pq.read_table(args.output_dir/'trades.parquet').to_pylist()
             closed=[r for r in rows if r['record_type']=='closed_trade']
             self.assertEqual(len(closed),8)
@@ -276,7 +279,7 @@ def prepare_backtest(a):
             self.assertEqual(len(meta['jobs']),4)
             self.assertEqual(sum(len(j['metadata']['accounts']) for j in meta['jobs']),6)
             self.assertGreater(meta['closed_trades'],0);self.assertGreater(meta['position_blocks'],0)
-            self.assertEqual({p.name for p in (base/'cli').iterdir()},{'trades.parquet','run.json','equity_curve.png','plan.json','progress.json','checkpoints'})
+            self.assertEqual({p.name for p in (base/'cli').iterdir()},{'analysis','analysis.json','trades.parquet','run.json','equity_curve.png','plan.json','progress.json','checkpoints'})
             self.assertNotIn('final_equity',meta)
 
 
