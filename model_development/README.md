@@ -842,3 +842,28 @@ Jika publication terputus, command yang sama dapat melanjutkan tanpa replay.
 Jika analisis gagal, status simulasi complete tetap valid dan analysis.json
 menandai kegagalan turunan yang bisa dicoba ulang. Run yang sudah berjalan
 menggunakan proses/source yang sudah dimuatnya.
+
+
+### Kestabilan antarperiode
+
+Generasi analisis v2 menambahkan period_metrics.parquet. Setiap akun memiliki
+outcome bulanan UTC berdasarkan waktu exit dan rolling window lengkap yang
+mengikuti train_months/train_step_months receipt (fallback 8 bulan/step2).
+Definisi ini dicatat terpisah dari observation_periods lama yang menggunakan
+entry-window dan purging. Bulan parsial ditandai dan dikeluarkan dari ringkasan
+kestabilan; bulan tanpa trade dicatat. Coverage mengikuti batas run tersimpan;
+jika tidak tersedia, hanya observed_trade_envelope yang diakui.
+
+Summary menyimpan jumlah bulan lengkap/aktif/tanpa trade, fraksi bulan aktif
+yang positif, median/deviasi standar dan bulan terburuk Net R, konsentrasi
+kontribusi positif di bulan terbaik/tiga bulan terbaik, serta fraksi positif dan
+hasil terburuk rolling window. Untuk setiap activation/value contrast, efek
+parameter juga dibandingkan pada bulan lengkap yang sama dengan pasangan
+konfigurasi yang sama: matched_complete_months, positive_month_effect_fraction,
+worst_month_effect dan best_month_effect. Interaksi dan kestabilan tetap
+deskriptif; rolling windows saling overlap dan tidak menambah jumlah observasi
+independen untuk signifikansi. Belum ada skor gabungan atau threshold kelulusan
+yang diterapkan otomatis.
+
+Versi lama dapat dibuatkan generasi v2 dari receipt/ledger melalui command
+--analyze-run yang sama, tanpa replay pasar. Generasi sebelumnya tetap tersedia.

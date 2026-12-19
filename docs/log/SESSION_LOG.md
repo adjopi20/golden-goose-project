@@ -880,3 +880,11 @@ No push, VPS access, deployment, service restart, or production journal edits.
 - Verification: 121 distinct regression tests and 76 subtests pass across results, BatchStore, Observe, Backtest, and research_run (two legacy artifact-list assertions updated and rerun). New tests exercise 16-submodel Observe and 8-account Backtest publication, CLI, multi-buffer streaming, zero/missing matches, CI/Holm, restart-safe artifact publication and cache invalidation.
 - Synthetic benchmark: 512 cases / 76,800 trades / 4,680 effects in 6.62s; cache hit 0.006s and compact read 0.027s; summary 17,401 bytes. No user market run, historical ledger mutation, or live service touched. Bootstrap defaults 1000, 7 days enlarged to holding duration, seed1729; minimum20 blocks.
 - Local changes from other sessions in VP strategy/catalogue/GUI/runner/docs/checkpoints were retained and excluded from this scoped commit. Future AI should read analysis.json and compact Parquet first; old runs can derive outputs via --analyze-run, current processes keep loaded source.
+
+
+### 2026-12-19 WIB - Codex - System - Research period stability - selesai
+
+- Derived analysis v2 adds period_metrics.parquet, complete UTC exit-month and receipt-configured rolling-window metrics, profit concentration, monthly dispersion/worst period, and same-context parameter effect consistency across common complete months.
+- Declared run bounds preserve zero-trade months; missing bounds explicitly use observed_trade_envelope. Partial months excluded from stability ratios; positive-month fraction uses active complete months with inactive count reported. Overlapping rolling results remain descriptive.
+- 19 relevant regression tests pass across results/metrics and Observe/Backtest entrypoint publication (17 final results/metrics tests plus both runner tests). Includes concentrated benefit, partial/empty calendar months, invalid window configuration and single Observe receipt identity/bounds.
+- Rebuild derived analysis with existing --analyze-run CLI; prior artifact generations and original receipt/ledger remain intact. No user study replay or operational change. CI/p-values remain scoped to total Net R and Net PnL.

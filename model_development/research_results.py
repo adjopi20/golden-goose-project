@@ -334,7 +334,7 @@ def read_ledger(row, *, master=None, all_accounts=False):
     return pq.read_table(path, filters=None if all_accounts else filters).to_pandas()
 
 # Analysis outputs are derived artifacts. The original receipt and ledger stay immutable.
-ANALYSIS_VERSION = 1
+ANALYSIS_VERSION = 2
 
 
 def _json_key(value):
@@ -362,7 +362,70 @@ def _holm(rows):
         rows[i]["significant"] = previous < .05
 
 
-def parameter_effects(summary, daily, days, *, iterations=1000, block_days=7, seed=1729):
+
+def period_stability(trades, start=None, end=None, *, months=8, step=2):
+    """Closed outcome attribution by exit month in UTC; complete windows only."""
+    import numpy as np
+    import pandas as pd
+    from model_development.phase_2.lifecycle_output import observation_metrics
+    if not 1 <= months <= 120 or not 1 <= step <= 120:
+        raise ValueError("Stability calendar months/step must be 1..120")
+    if trades.empty and (not start or not end):
+        return dict(stability_status="calendar_coverage_unavailable"), []
+    def utc(value):
+        stamp=pd.Timestamp(value)
+        return stamp.tz_localize("UTC") if stamp.tzinfo is None else stamp.tz_convert("UTC")
+    first=utc(start) if start else pd.to_datetime(trades.entry_timestamp_ms.min(),unit="ms",utc=True).normalize()
+    last=(utc(end)+(pd.Timedelta(days=1) if len(str(end))==10 else pd.Timedelta(0))) if end else (
+        pd.to_datetime(trades.exit_timestamp_ms.max(),unit="ms",utc=True).normalize()+pd.Timedelta(days=1))
+    if first>=last:
+        raise ValueError("Invalid stability calendar bounds")
+    if not trades.exit_timestamp_ms.is_monotonic_increasing:
+        trades=trades.sort_values("exit_timestamp_ms",kind="stable")
+    exits=trades.exit_timestamp_ms.to_numpy()
+    results=[]
+    def emit(left,right,kind,partial=False):
+        a,b=utc(left).value//1000000,utc(right).value//1000000
+        low,high=np.searchsorted(exits,[a,b],side="left")
+        selected=trades.iloc[low:high]
+        records=selected.rename(columns={"net_R":"r","net_pnl":"pnl","gross_pnl":"gross_pnl_before_costs"}).to_dict("records")
+        metrics=observation_metrics(records)
+        values=selected.net_R.to_numpy(dtype=float)
+        curve=np.r_[0.,np.cumsum(values)]
+        metrics["max_drawdown_r"]=float(np.max(np.maximum.accumulate(curve)-curve))
+        results.append(dict(period_kind=kind,start=left.isoformat(),end_exclusive=right.isoformat(),
+                            partial=partial,**metrics))
+    cursor=first.normalize().replace(day=1)
+    while cursor<last:
+        stop=cursor+pd.DateOffset(months=1)
+        emit(max(first,cursor),min(last,stop),"month",cursor<first or stop>last)
+        cursor=stop
+    cursor=first.normalize().replace(day=1)
+    if cursor<first:cursor+=pd.DateOffset(months=1)
+    while cursor+pd.DateOffset(months=months)<=last:
+        stop=cursor+pd.DateOffset(months=months)
+        emit(cursor,stop,"rolling")
+        cursor+=pd.DateOffset(months=step)
+    monthly=[r for r in results if r["period_kind"]=="month" and not r["partial"]]
+    active=[r for r in monthly if r["trade_count"]]
+    rolling=[r for r in results if r["period_kind"]=="rolling"]
+    positive=sum(max(0.,r["total_r"]) for r in monthly)
+    ordered=sorted((max(0.,r["total_r"]) for r in monthly),reverse=True)
+    summary=dict(stability_status="declared_calendar" if start and end else "observed_trade_envelope",
+        stability_complete_months=len(monthly),stability_active_months=len(active),
+        stability_zero_trade_months=len(monthly)-len(active),
+        stability_positive_month_fraction=sum(r["total_r"]>0 for r in active)/len(active) if active else None,
+        stability_worst_month_r=min((r["total_r"] for r in monthly),default=None),
+        stability_median_month_r=float(np.median([r["total_r"] for r in monthly])) if monthly else None,
+        stability_month_r_std=float(np.std([r["total_r"] for r in monthly],ddof=1)) if len(monthly)>1 else None,
+        stability_best_month_positive_share=ordered[0]/positive if positive else None,
+        stability_best_three_months_positive_share=sum(ordered[:3])/positive if positive else None,
+        stability_rolling_windows=len(rolling),
+        stability_positive_rolling_fraction=sum(r["total_r"]>0 for r in rolling)/len(rolling) if rolling else None,
+        stability_worst_rolling_r=min((r["total_r"] for r in rolling),default=None))
+    return summary,results
+
+def parameter_effects(summary, daily, days, *, period_data=None, iterations=1000, block_days=7, seed=1729):
     """Matched contrasts with fixed design weights and synchronized calendar blocks.
 
     Inference concerns the observed closed-trade time series conditional on the
@@ -463,6 +526,23 @@ def parameter_effects(summary, daily, days, *, iterations=1000, block_days=7, se
                             result.update(ci_low=float(np.quantile(boot,.025)), ci_high=float(np.quantile(boot,.975)),
                                 p_value=float((1+np.sum(np.abs(boot-estimate)>=abs(estimate)))/(iterations+1)),
                                 inference_status="conditional_calendar_block_bootstrap")
+                    # Retain the same matched contexts in every common complete month.
+                    # A month with undefined PF is excluded for that metric, not imputed.
+                    period_pairs=[]
+                    if period_data and valid:
+                        identifiers=[x["index"] for a,bs in valid for x in [a,*bs]]
+                        common=set.intersection(*(set(period_data.get(index,{})) for index in identifiers))
+                        for period in sorted(common):
+                            values=[period_data[x["index"]][period].get(metric) for a,bs in valid for x in [a,*bs]]
+                            if not all(isinstance(v,(int,float)) and isfinite(v) for v in values):
+                                continue
+                            changes=[sum(period_data[b["index"]][period][metric] for b in bs)/len(bs)
+                                     -period_data[a["index"]][period][metric] for a,bs in valid]
+                            period_pairs.append(float(np.mean(changes)))
+                    result.update(matched_complete_months=len(period_pairs),
+                        positive_month_effect_fraction=float(np.mean(np.array(period_pairs)>0)) if period_pairs else None,
+                        worst_month_effect=min(period_pairs) if period_pairs else None,
+                        best_month_effect=max(period_pairs) if period_pairs else None)
                     preferred=result["preferred_direction"]
                     result["improved_fraction"]=(float(np.mean(np.array(deltas)*(1 if preferred=="higher" else -1)>0))
                                                  if deltas and preferred else None)
@@ -645,18 +725,23 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
         for job, metadata, account in entries(run):
             if job.get("status","complete")!="complete":
                 continue
-            config = dict(configuration(job,metadata) or job.get("configuration") or {})
+            config = dict(configuration(job,metadata) or job.get("configuration")
+                          or metadata.get("requested_config") or metadata.get("configuration") or {})
             window=config.pop("observation_window",{})
             if window:
                 config.setdefault("start_date",window.get("effective_start_utc"))
                 config.setdefault("end_date",window.get("effective_end_exclusive_utc"))
+            if run.get("start_ms") is not None:
+                config.setdefault("start_date",pd.to_datetime(run["start_ms"],unit="ms",utc=True).isoformat())
+            if run.get("end_ms") is not None:
+                config.setdefault("end_date",pd.to_datetime(run["end_ms"],unit="ms",utc=True).isoformat())
             row = dict(index=len(summary),strategy=strategy,
                 phase=run.get("phase","observation" if "observe" in run.get("protocol","") else None),
                 path=str(path),run=run.get("run_id"),run_status="complete",job_status="complete",
                 instrument=job.get("instrument",metadata.get("instrument")),
                 pnl_unit=job.get("pnl_unit",metadata.get("pnl_unit")),
                 start=config.get("start_date",run.get("start_date")),
-                end=config.get("end_date",run.get("end_date")),job=job.get("job_id",job.get("configuration_id")),
+                end=config.get("end_date",run.get("end_date")),job=job.get("job_id",job.get("configuration_id",run.get("configuration_id"))),
                 portfolio=account.get("portfolio_id"),submodel=account.get("submodel_id"),
                 configuration=_json_key({k:v for k,v in config.items() if k not in ("start_date","end_date")}),
                 execution=_json_key(job.get("execution",run.get("config",{}))))
@@ -665,6 +750,8 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
         if not summary:
             raise ValueError("No completed accounts in receipt")
         daily = {}
+        period_rows=[]
+        period_data={}
         days = []
         if ledger.is_file():
             schema = pq.read_schema(ledger)
@@ -709,6 +796,13 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
                     # Preserve existing account semantics, fill missing summaries only.
                     for name,value in calculated.items():
                         row.setdefault(name,value)
+                    stability,periods=period_stability(trades,row["start"],row["end"],
+                        months=int(run.get("train_months",8)),step=int(run.get("train_step_months",2)))
+                    row.update(stability)
+                    period_data[row["index"]]={r["start"]:r for r in periods
+                                               if r["period_kind"]=="month" and not r["partial"]}
+                    period_rows.extend(dict(account_index=row["index"],job=row["job"],portfolio=row["portfolio"],
+                                            instrument=row["instrument"],submodel=row["submodel"],**r) for r in periods)
                     values = trades.net_R.to_numpy(dtype=float)
                     if np.isfinite(values).all():
                         cumulative=np.r_[0.,np.cumsum(values)]
@@ -726,14 +820,14 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
                 for name,value in observation_metrics([]).items():
                     row.setdefault(name,value)
                 row.setdefault("max_drawdown_r",0.)
-        effects=parameter_effects(summary,daily,days,iterations=iterations,block_days=block_days,seed=seed)
+        effects=parameter_effects(summary,daily,days,period_data=period_data,iterations=iterations,block_days=block_days,seed=seed)
         # Fail closed if any source changed while reading.
         if identities != [dict(path=str(p),size=p.stat().st_size,mtime_ns=p.stat().st_mtime_ns) for p in files]:
             raise ValueError("Analysis source changed")
         temporary=Path(tempfile.mkdtemp(prefix=".analysis-",dir=root))
         try:
             checksums={}
-            for name,rows in (("summary.parquet",summary),("parameter_effects.parquet",effects)):
+            for name,rows in (("summary.parquet",summary),("parameter_effects.parquet",effects),("period_metrics.parquet",period_rows)):
                 columns=sorted(set().union(*(r.keys() for r in rows))) if rows else []
                 normalized=[{name:row.get(name) for name in columns} for row in rows]
                 table=pa.Table.from_pylist(normalized) if rows else pa.table({"parameter":pa.array([],type=pa.string())})
@@ -744,6 +838,7 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
                 directory=str(destination),inference="Conditional on observed ledgers and tested grid; no selection-adjusted OOS claim",
                 inference_metrics=["total_r","net_pnl_after_fees_slippage"],
                 metric_notes="Drawdown R is peak-to-trough closed cumulative net R. Undefined PF remains null. Other metrics have descriptive matched effects.",
+                stability_notes="UTC closed exit attribution, complete months and rolling windows; zero-trade months explicit, partial months excluded from stability ratios. Rolling windows overlap. These are descriptive development metrics.",
                 interaction_notes="Two-factor difference-in-differences on observed complete 2x2 contexts; descriptive only.")
             write_json_atomic(temporary/"receipt.json",receipt,allow_nan=False)
             temporary.rename(destination)

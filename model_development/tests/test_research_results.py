@@ -317,3 +317,64 @@ def test_holding_period_sets_minimum_bootstrap_block(tmp_path):
         tmp_path/"trades.parquet")
     result=analyze_run(path,iterations=100,block_days=2)
     assert result["effective_block_days"]==10
+
+
+def test_calendar_stability_concentration_partial_and_zero_trade_months():
+    import pandas as pd
+    import pytest
+    from model_development.research_results import period_stability
+    dates=pd.to_datetime(["2025-01-15","2025-02-15","2025-04-15"],utc=True)
+    frame=pd.DataFrame(dict(entry_timestamp_ms=(dates.as_unit("ms").asi8-1000),
+        exit_timestamp_ms=dates.as_unit("ms").asi8,
+        net_R=[10.,-1.,1.],net_pnl=[10.,-1.,1.],gross_pnl=[10.,-1.,1.],fees=[0.,0.,0.]))
+    summary,periods=period_stability(frame,"2025-01-01","2025-12-31",months=3,step=1)
+    assert summary["stability_complete_months"]==12
+    assert summary["stability_active_months"]==3 and summary["stability_zero_trade_months"]==9
+    assert summary["stability_positive_month_fraction"]==pytest.approx(2/3)
+    assert summary["stability_best_month_positive_share"]==pytest.approx(10/11)
+    assert summary["stability_rolling_windows"]==10
+    assert summary["stability_worst_month_r"]==-1.
+    assert len(periods)==22
+    partial,rows=period_stability(frame,"2025-01-10","2025-04-20",months=3,step=1)
+    assert partial["stability_complete_months"]==2
+    assert sum(r["partial"] for r in rows)==2
+    empty,rows=period_stability(frame.iloc[:0],"2025-01-01","2025-12-31")
+    assert empty["stability_active_months"]==0
+    assert empty["stability_positive_month_fraction"] is None
+    with pytest.raises(ValueError):period_stability(frame,months=0)
+
+
+def test_parameter_period_effect_distinguishes_concentrated_benefit():
+    import numpy as np
+    from model_development.research_results import parameter_effects
+    rows=[dict(index=i,strategy="synthetic",phase="observation",configuration=json.dumps(dict(flag=bool(i))),total_r=float(i*10))
+          for i in (0,1)]
+    periods={0:{month:dict(total_r=0.) for month in ("jan","feb","mar")},
+             1:{"jan":dict(total_r=12.),"feb":dict(total_r=-1.),"mar":dict(total_r=-1.)}}
+    effects=parameter_effects(rows,{},np.arange(3),period_data=periods,iterations=100)
+    activation=next(r for r in effects if r["comparison"]=="activation")
+    assert activation["effect"]==10.
+    assert activation["matched_complete_months"]==3
+    assert activation["positive_month_effect_fraction"]==1/3
+    assert activation["worst_month_effect"]==-1.
+
+
+def test_single_observe_receipt_calendar_and_configuration(tmp_path):
+    from pathlib import Path
+    import pandas as pd
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from model_development.research_results import analyze_run
+    def ms(value):return pd.Timestamp(value,tz="UTC").value//1000000
+    path=tmp_path/"run.json"
+    path.write_text(json.dumps(dict(status="complete",protocol="global_observe_v3",
+        configuration_id="raw",requested_config=dict(max_fee_r=.2),instrument="TEST",
+        start_ms=ms("2025-01-01"),end_ms=ms("2026-01-01"))))
+    pq.write_table(pa.Table.from_pylist([dict(configuration_id="raw",record_type="closed_trade",
+        entry_timestamp_ms=ms("2025-03-01"),exit_timestamp_ms=ms("2025-03-02"),
+        net_R=2.,net_pnl=2.,gross_pnl=2.,fees=0.)]),tmp_path/"trades.parquet")
+    result=analyze_run(path,iterations=100)
+    row=pq.read_table(Path(result["directory"])/"summary.parquet").to_pylist()[0]
+    assert row["trade_count"]==1 and row["total_r"]==2.
+    assert json.loads(row["configuration"])==dict(max_fee_r=.2)
+    assert row["stability_complete_months"]==12
