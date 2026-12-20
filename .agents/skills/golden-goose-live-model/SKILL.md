@@ -5,7 +5,7 @@ description: Design, prepare, or verify a Golden Goose live model package, inclu
 
 # Golden Goose Live Model
 
-Start with [HANDOFF.md](../../../HANDOFF.md), the applicable live sections in [AGENTS.md](../../../AGENTS.md), and the [deployment runbook](../../../live_trading/deploy/README.md). Match the selected package and verified release to the task.
+Start with [AGENTS.md](../../../AGENTS.md), then the relevant [HANDOFF.md](../../../HANDOFF.md) status and the [deployment runbook](../../../live_trading/deploy/README.md). Match the selected package and verified release to the task.
 
 ## 1. Establish the promotion input
 
@@ -21,3 +21,9 @@ Start with [HANDOFF.md](../../../HANDOFF.md), the applicable live sections in [A
 
 - From the source root, use `utils.model_registry.verify_model(path_to_strategy)` to check one package and `live_trading.live_model.verify_release()` to check the whole registry. For registry wiring, use `load_model(submodel_id)` offline. Inspect the relevant tests before running them. Read [execution checks](references/execution-checks.md) for lifecycle tests, venue constraints, and rollout.
 - Treat local package preparation as offline work. Broker preflight, testnet, GitHub publication, server build and deployment, state migration, Telegram delivery, and arming require authorization for the relevant operation. Report the selected evidence, files/IDs and pins, exact checks passed or blocked, behavior differences, and actual stage reached.
+
+
+Follow AGENTS rolling documentation when closing a work unit. Load only the
+relevant contract, model and evidence; keep current status in BRIEF/HANDOFF
+and recent cross-session notes in SESSION_LOG. Archive superseded global notes
+without moving pinned model/run/release evidence.

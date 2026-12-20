@@ -3,3 +3,5 @@
 *.json -text
 utils/engine/deploy/market_feed/nats.private.conf text eol=lf
 utils/engine/deploy/market_feed/private_shadow.compose.yaml text eol=lf
+# Preserve exact historical documentation bytes, including original whitespace.
+docs/archive/context-2026-12-20/** -text -whitespace

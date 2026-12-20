@@ -1,5 +1,9 @@
 # Sesi: Project System (engine, arsitektur, operasional umum)
 
+Mulai melalui [AGENTS](../../AGENTS.md), sekali per percakapan. Baca hanya
+bagian domain yang diperlukan. Pemeliharaan status/log mengikuti rolling
+documentation di AGENTS; perbarui konteks pada penutupan unit kerja terkait.
+
 **Jenis:** `system` — isu teknis lintas-model: engine live/paper, backtest,
 arsitektur, deployment, keandalan.
 **Pemilik state:** `docs/decisions/` + seksi precedence `AGENTS.md`.
@@ -30,10 +34,96 @@ commit, dan konteks di [AGENTS.md](../../AGENTS.md) bagian teratas.
 1. `docs/decisions/<YYYY-MM-DD>-<topik>.md` — bila ada keputusan teknis,
    lengkap dengan alasan, alternatif yang ditolak, dan dampak.
 2. Update `AGENTS.md` — hanya untuk keputusan precedence baru yang disetujui
-   user (seksi baru di paling atas, newest-first).
+   user; ganti aturan aktif pada tempatnya dan arsipkan aturan yang digantikan.
 3. [SESSION_LOG](../log/SESSION_LOG.md) — hanya bila pemicu aturan ekonomi log
    berlaku.
 
 ## Prompt & caching
 
 Aturan/arsitektur stabil di depan; status pekerjaan & timestamp di belakang.
+
+
+## Invariant teknis research aktif
+
+Baca hanya saat mengubah komponen terkait.
+
+## Monthly research snapshot builder - 2026-12-13
+
+Keep snapshot projection and validation columnar in local_snapshot. Preserve
+warm-up/cutoff prints, row order, output schema, original IDs, native evidence
+and checks across batches/parts. Pin the validator source in the snapshot cache
+identity. Publish only after successful validation; progress logs are not receipts.
+
+
+
+## Research reader/progress invariant - 2026-12-12
+
+Typed event validation is vectorized without float coercion of nullable IDs.
+Preserve source domains, chronological/ordinal and cross-batch checks, strict
+aggregate/native seams and exact proof-bound sparse native pairs. RawPrints may
+reuse row-group validation only within the same open reader/source/proof lifetime;
+check pinned path/size/mtime before and after disk reloads, retain neighbor seam
+checks, and clear markers on close. Cached arrays remain that reader's pinned
+values; runners retain their final source identity check. No persistent trust cache.
+Observe stage/timing in progress.json is presentation only: snapshot, candles,
+setups, replay and finalization do not count as committed jobs. Keep existing
+checkpoint/source hash guards; changed reader code may require one cold cache build.
+Do not retrofit active workers or rewrite historical data/runs to apply optimization.
+
+
+
+## Native trade research repair — 2026-12-11
+
+Use dataset_store repair-preview before token-bound repair-publish.
+Use --auto-bounds instead of --from/--to to discover source-backed omissions and
+close the previewed replacement envelope over whole aggregates/same-ms events.
+Automatic bounds do not waive source continuity/conflict checks or authorize publish.
+--native-archive enables a proof-bound sparse-ID exception: verify official ZIP
+checksums/CSV identity and complete daily 1m count/OHLC/volume/side reconciliation,
+plus mixed-candidate seam minutes. Recompute under the writer lock. Readers accept
+only exact evidenced pairs within their bound UTC/source context; legacy input,
+unlisted skips and aggregate/native seams remain strict. This is not a global gap
+bypass, source-completeness guarantee or authorization to publish user repairs.
+Native and aggregate exchange IDs remain separate in typed immutable parts; never import
+them as ordinary seven-column aggTrades. Existing readers use an explicitly
+declared research-events snapshot contract with replay ordinals and preserved
+source IDs/provenance. Read README native-repair contract before interpreting
+legacy-named ledger ID fields. Enforce UTC/native-range seams, no double volume,
+writer ownership and atomic catalog publication. Preserve historical part pins.
+Capability implementation does not authorize repairing user data or market runs.
+
+
+
+## Research checkpoint commit boundary — 2026-12-06
+
+The verified atomic checkpoint receipt is the BatchStore commit point. Acknowledge
+and dequeue jobs before cleanup or progress. Retry uncommitted work at the same
+sequence; verify jobs, metadata, ledger identity, rows and checksum after a lost
+ACK. Staging cleanup is best effort under the runner writer lock and may retry
+only known committed temporary paths. Keep the primary traceback when failure
+reporting also fails. Complete requires all unique planned jobs and a master
+matching verified checkpoints. Never recover a damaged historical attempt in
+place; use a separately verified new attempt when authorized.
+
+
+
+## Dataset exporter boundary — 2026-12-05
+
+Use utils/export_dataset.py for explicit aggTrades CSV/Parquet inputs. Preserve
+argument/source row order and all distinct seven-field source values; dedup only
+proven identical copies before lossy normalization. Keep conflicts/gaps visible.
+Observe/Backtest own research data-quality eligibility. No folder/range expansion,
+subset dedup, implicit sorting or historical receipt rewriting. README.md owns
+the CLI/storage contract. The uncalled Excel utils/export.py is retired.
+
+
+
+## Physical research storage — 2026-12-04
+
+Active source, venv, data, cache, jobs and results must use physical directories,
+not junctions/symlinks into another checkout. HANDOFF.md owns the current location
+inventory. Keep historical paths/hashes as provenance; do not rewrite receipts.
+Reuse model_development/research_storage.py for research publication/checkpoints.
+Completed jobs require a committed ledger; progress is a display snapshot, never
+proof of completion. Resume only matching verified checkpoints under the writer
+lock. Preserve legacy failed runs and use a new attempt when recovery is unproven.

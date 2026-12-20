@@ -14,7 +14,7 @@ description: "Design or develop a Golden Goose research strategy from a title, t
 
 ## Locate the maintained rules and code
 
-Start with [HANDOFF.md](../../../HANDOFF.md), [AGENTS.md](../../../AGENTS.md), and the [Model Development session contract](../../../docs/sessions/model-dev.md). Use the [model index](../../../model_development/models/README.md) and the relevant [canonical research protocol sections](../../../docs/research_protocol/README.md). Check maintained interfaces when historical notes differ from current code.
+Start with [AGENTS.md](../../../AGENTS.md), then the relevant [HANDOFF.md](../../../HANDOFF.md) status and the [Model Development session contract](../../../docs/sessions/model-dev.md). Use the [model index](../../../model_development/models/README.md) and the relevant [canonical research protocol sections](../../../docs/research_protocol/README.md). Check maintained interfaces when historical notes differ from current code.
 
 ## Design the premise
 
@@ -37,3 +37,9 @@ Start with [HANDOFF.md](../../../HANDOFF.md), [AGENTS.md](../../../AGENTS.md), a
 - **Phase 3** enters through model_development/phase_3/evaluate.py. Reuse existing Monte Carlo, Kelly, sizing, or regime components with explicit inputs and a selected completed run when the task supports it. Freeze and replay a changed sizing or regime-based strategy policy in Phase 2 before claiming geometric results. No phase starts the next automatically.
 - Preserve each run and its source, config, version, coverage, assumptions, and completion status. Use the shared runner's artifact contract, typically trades.parquet and run.json, with Phase 2 equity_curve.png under the supported compact contract. Report gross and net together. A partial exit belongs to one logical trade, blocked setups have no P&L, and open positions at end of data are censored unless a genuine strategy exit already occurred. Preserve genuine tail events and report any separate sensitivity as such.
 - Before reporting an implementation complete, use focused offline checks for its relevant contract, such as availability, future invariance, fill and fee accounting, position blocking, and output provenance. Distinguish a design, a tested implementation, and observed market evidence. Keep generated scripts and reports to the approved scope.
+
+
+Follow AGENTS rolling documentation when closing a work unit. Load only the
+relevant contract, model and evidence; keep current status in BRIEF/HANDOFF
+and recent cross-session notes in SESSION_LOG. Archive superseded global notes
+without moving pinned model/run/release evidence.

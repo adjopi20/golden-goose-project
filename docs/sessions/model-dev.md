@@ -1,5 +1,9 @@
 # Sesi: Model Development (1 model = 1 sesi)
 
+Mulai melalui [AGENTS](../../AGENTS.md), sekali per percakapan. Baca hanya
+bagian domain yang diperlukan. Pemeliharaan status/log mengikuti rolling
+documentation di AGENTS; perbarui konteks pada penutupan unit kerja terkait.
+
 **Jenis:** `model-dev` — siklus penuh satu model: premise → observe → backtest
 → analisa → iterasi, hingga paper/live bila dipromosikan.
 **Pemilik state:** dokumen strategi dan `BRIEF.md` di
