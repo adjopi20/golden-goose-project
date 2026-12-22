@@ -3,10 +3,13 @@ import json
 
 import pytest
 
+from live_trading.burst_runtime import run_stream
 from test_bnb_volume_profile_live import bnb, Venue as BnbVenue, offer as offer_bnb
 from test_burst_live_execution import portfolio
 from test_ltc_volume_profile_live import ltc, Venue as LtcVenue, offer as offer_ltc
 from test_futures_execution import NOW
+from utils.engine.adapters.burst_market import BurstMarketInput
+from utils.engine.contracts import make_event
 from utils.engine.execution.coordinated_account import CoordinatedAccount
 
 
@@ -14,11 +17,91 @@ def peer_config(module):
     return dict(module.Strategy.execution_config(armed=True), expected_account_uid="12345")
 
 
+@pytest.mark.parametrize("module,venue_type", [(bnb, BnbVenue), (ltc, LtcVenue)])
+def test_disarmed_market_warmup_resumes_the_canonical_journal(tmp_path, monkeypatch, module, venue_type):
+    venue = venue_type()
+    venue.armed = False
+    path = tmp_path / module.DATABASE
+    first, opening, _ = module.session_bounds(NOW)
+    wall = [first]
+    seconds = [0]
+    monkeypatch.setattr(module.time, "time", lambda: wall[0]/1000)
+    monkeypatch.setattr(module.time, "monotonic", lambda: seconds[0])
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("disarmed collection must not access private venue operations")
+
+    for operation in ("read", "get", "sync_time", "submit", "cancel"):
+        monkeypatch.setattr(venue, operation, forbidden, raising=False)
+
+    ticks = []
+    for identity, stamp in enumerate(range(first, opening+1, 60_000), start=1):
+        offset = (identity % 41)-20
+        ticks.append(dict(symbol=module.SYMBOL, agg_trade_id=identity, timestamp_ms=stamp,
+                          price=100+offset/4, quantity=21-abs(offset), buy=True))
+
+    def collect(model, batches):
+        market = BurstMarketInput("nats://offline", model)
+
+        class Public:
+            repair = market.repair
+
+            def stream(self, symbols):
+                assert symbols == [module.SYMBOL]
+                for sequence, trades in batches:
+                    stamp = trades[-1]["timestamp_ms"]
+                    event = make_event(venue="binance", product="futures", instrument_id=module.SYMBOL,
+                        source="native_aggregate_trades", event_type="trade", event_timestamp_ms=stamp,
+                        available_at_ms=stamp, received_timestamp_ms=stamp, stream_sequence=sequence,
+                        source_sequence=trades[-1]["agg_trade_id"], source_epoch="retained-source",
+                        feature_version="market-data-v1", quality="complete",
+                        payload=dict(trades=trades, first_source_sequence=trades[0]["agg_trade_id"],
+                                     last_source_sequence=trades[-1]["agg_trade_id"]))
+                    for trade in market.apply("retained-broker", sequence, event):
+                        wall[0] = trade["timestamp_ms"]
+                        yield trade
+                seconds[0] += 31
+                yield None
+
+        run_stream({module.SYMBOL: model}, venue, Public(), duration=30)
+
+    model = module.create_model(path, venue, expected_account_uid=12345)
+    try:
+        collect(model, [(1, ticks[:500])])
+        assert "poc" not in model.get("mr_state")
+        assert model.get("public_cursor") == ticks[499]
+        assert model.get("burst_broker_sequence") == 1
+        assert model.store.meta("worker_armed") == "0"
+        config_hash = model.store.meta("config_hash")
+        model.store.close()
+        model = module.create_model(path, venue, expected_account_uid=12345)
+        assert model.store.meta("config_hash") == config_hash
+        assert model.get("public_cursor") == ticks[499]
+        collect(model, [(1, ticks[:500]), (2, ticks[500:1000]), (3, ticks[1000:])])
+        state = model.get("mr_state")
+        assert state["opening"] == opening and state["val"] < state["poc"] < state["vah"]
+        if module is bnb:
+            atr = model.get("mr_atr")
+            assert atr["value"] > 0 and 0 <= opening-atr["available_ms"] < module.HOUR
+        assert model.get("burst_broker_sequence") == 3
+        assert model.get("public_cursor") == ticks[-1]
+        assert model.store.db.execute("SELECT COUNT(*) FROM mr_prints").fetchone()[0] == len(ticks)
+        offer = offer_bnb if module is bnb else offer_ltc
+        offer((model, venue, wall), identity="disarmed-probe")
+        assert model.store.db.execute("SELECT state FROM sessions WHERE session='disarmed-probe'").fetchone()[0] == "DISARMED"
+        assert model.store.equity("100") == Decimal("100")
+        assert not model.store.active() and not venue.posts
+        assert model.store.db.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 0
+    finally:
+        model.store.close()
+
+
 @pytest.mark.parametrize("first_symbol", ["BNBUSDC", "LTCUSDC"])
-def test_two_models_share_collateral_and_keep_independent_equity(tmp_path, monkeypatch, first_symbol):
+@pytest.mark.parametrize("wallet", [Decimal("100"), Decimal("102")])
+def test_two_models_share_collateral_and_keep_independent_equity(tmp_path, monkeypatch, first_symbol, wallet):
     monkeypatch.setattr(bnb.time, "time", lambda: NOW / 1000)
     bnb_venue, ltc_venue = BnbVenue(), LtcVenue()
-    bnb_venue.wallet = ltc_venue.wallet = Decimal("100")
+    bnb_venue.wallet = ltc_venue.wallet = wallet
     bnb_path, ltc_path = tmp_path / bnb.DATABASE, tmp_path / ltc.DATABASE
     first = bnb.create_model(bnb_path, bnb_venue, expected_account_uid=12345,
                              peer_journals={ltc.SYMBOL: (ltc_path, peer_config(ltc))},
@@ -32,6 +115,8 @@ def test_two_models_share_collateral_and_keep_independent_equity(tmp_path, monke
                 assert isinstance(model.executor.shared_account, CoordinatedAccount)
                 model.executor.shared_account.bind_portfolio_account(NOW)
                 assert model.store.equity("100") == Decimal("100")
+                with model.executor.shared_account.admission():
+                    assert model.executor.shared_account.balance("USDC", NOW) == (Decimal("100"), wallet)
             opening = (first, bnb_venue, offer_bnb)
             following = (second, ltc_venue, offer_ltc)
             if first_symbol == "LTCUSDC":

@@ -6,7 +6,7 @@ Snapshot hidup untuk onboarding cepat. Sejarah/aturan:
 
 ## Status
 - **Active BNB003 / LTC005:** frozen selections in `checkpoints/index.json`. BNB RR1.2, min2% and >=2 ATR; LTC RR1, min1%, outside-inclusive/favored. Both retry60min, one entry/session.
-  Local package v19 CoordinatedAccount; planned physical100USDC shared, independent100USDC journals/1.2%/4bps/5x max. External sub-account confirmed by owner; build, preflight, warm-up and activation pending. Historical v31 superseded.
+  v19 CoordinatedAccount, 102USDC physical wallet accepted by owner, independent100USDC journals/1.2%/4bps/5x max. Server reported matching sub-account and journals. ISOLATED broker settings, disarmed collector/worker rollout, warm-up, preflight and separately approved arming pending. [Daily MR runbook](../../../live_trading/deploy/DAILY_MEAN_REVERSION.md). Historical v31 superseded.
 
 - **Historical research:** v31 `baseline_intersection`; v32 = sizing Kelly/MC;
   v33 = forward paper (fill/exit/risk berbeda).

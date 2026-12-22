@@ -19,7 +19,7 @@
     "path": "utils/engine/releases/shared_engine_20261221_v19.json",
     "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
   },
-  "strategy_sha256": "76d622eef5e3b2103eb9a882dc0868009d7140a8b3e3750564622e5627157874",
+  "strategy_sha256": "e4eab50bc075f2e190f99b6e10b92c96d7bcf086ef026cdd1f01a272d2a41649",
   "dependencies": {
     "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",

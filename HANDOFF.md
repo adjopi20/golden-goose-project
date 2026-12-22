@@ -11,13 +11,13 @@ Git/diff dan status job nyata sebelum melanjutkan atau mengulang pekerjaan.
 Checkout fisik laptop `C:/Users/adjop/Projects/golden-goose-project`, main.
 Gunakan .venv proyek. Storage/datasets, cache dan hasil run berada pada checkout
 ini dan di luar Git. Workspace OneDrive ChatGPT hanya laporan/bukti/arsip.
-Main GitHub terverifikasi 50607853d61ce5b63171dcf65d3bb59bb91e75fb saat audit
-2026-12-20; source/doc lokal sesi lain masih belum dipublikasikan. Periksa Git
-lagi sebelum perubahan/publikasi berikutnya.
+Main GitHub terverifikasi 0f8303146bde7db5d6ce6d91dfb5a8276062901b sebelum
+perbaikan cold start Daily Mean Reversion 2026-12-22. Source/doc lokal sesi lain
+masih belum dipublikasikan. Periksa Git lagi sebelum perubahan/publikasi berikutnya.
 
 | Domain aktif | Status terakhir dan konteks lanjutan |
 | --- | --- |
-| Volume Profile | BNB003 + LTC005 frozen; v19 CoordinatedAccount, 100USDC shared physical collateral and independent100USDC journals/1.2% risk. Separate Compose template/feed config; exact image build, account/peer verification, warm-up, preflight and arming pending. Read live deployment README. |
+| Volume Profile | BNB003/LTC005 v19 CoordinatedAccount, saldo fisik 102USDC diterima pemilik, jurnal independen100USDC/1.2% risk masing-masing. Server melaporkan UID/peer dan image 0f83031 terverifikasi; masih CROSSED, feed BNB/LTC dan warm-up kosong. Perbaikan cold start BNB dan overlay disarmed siap; build/feed/warm-up, preflight dan arming terpisah pending. Baca [runbook Daily MR](live_trading/deploy/DAILY_MEAN_REVERSION.md). |
 | Rolling VP | Observe/Backtest shared runner, ITER-018; market Backtest belum dijalankan pada catatan terakhir. Baca BRIEF model. |
 | Research GUI/results | Tiga GUI memakai judul/tab/urutan bersama. Summary, parameter effects, period stability tersedia melalui runner existing. Baca kontrak UI dan README Model Development. |
 | Dataset | SQLite katalog + partisi bulanan Parquet. BTC repair tercatat committed; audit ETH/INJ/LTC mencatat coverage belum lengkap. Baca README dataset dan insiden aset sebelum memakai interval terkait. |

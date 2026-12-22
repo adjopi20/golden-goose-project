@@ -134,6 +134,45 @@ def test_restart_duplicate_conflict_and_sequence(tmp_path):
     s.close()
 
 
+def test_expand_existing_binance_collector_preserves_epoch_and_checkpoints(tmp_path):
+    from utils.engine.collectors.market_data.run import read_config
+
+    config = read_config(Path(__file__).resolve().parents[1] /
+                         'utils/engine/deploy/market_feed/burst-binance.json')
+    existing = {'ETHUSDC', 'HYPEUSDT', 'INJUSDT', 'UNIUSDC'}
+    added = {'BNBUSDC', 'LTCUSDC'}
+    assert set(config['symbols']) == existing | added
+    path = tmp_path/'binance.sqlite'
+    s = DataStore(path, 'binance', environment=config['environment'])
+    try:
+        c = Collector(s, {symbol: symbol for symbol in existing})
+        for symbol in existing:
+            c.consume(symbol, [dict(tick(1, MINUTE), symbol=symbol)], MINUTE+1)
+        epoch = s.get_meta('source_epoch')
+        sequence = int(s.get_meta('stream_sequence'))
+        pending = [tuple(row) for row in s.pending()]
+        cursors = {symbol: c.market.state(symbol) for symbol in existing}
+    finally:
+        s.close()
+    s = DataStore(path, 'binance', environment=config['environment'])
+    try:
+        c = Collector(s, {symbol: symbol for symbol in config['symbols']})
+        assert s.get_meta('source_epoch') == epoch and int(s.get_meta('stream_sequence')) == sequence
+        assert [tuple(row) for row in s.pending()] == pending
+        assert {symbol: c.market.state(symbol) for symbol in existing} == cursors
+        for symbol in config['symbols']:
+            identity = 2 if symbol in existing else 1
+            c.consume(symbol, [dict(tick(identity, 2*MINUTE), symbol=symbol)], 2*MINUTE+1)
+            state = c.market.state(symbol)
+            assert state['cursor']['agg_trade_id'] == identity
+            assert state['coverage_start_ms'] == (MINUTE if symbol in existing else 2*MINUTE)
+        trades = [json.loads(row['payload']) for row in s.pending() if row['subject'].startswith('exec.')]
+        assert {event['instrument_id'] for event in trades} == existing | added
+        assert all(event['source_epoch'] == epoch for event in trades)
+    finally:
+        s.close()
+
+
 def test_no_synthetic_minute_and_gap_resets_profile_coverage(tmp_path):
     s=DataStore(tmp_path/'c.sqlite','lighter'); c=Collector(s,{'ETHUSDC':'0'})
     start=clock_ms(date(2026,10,3),1)

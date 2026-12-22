@@ -1,0 +1,27 @@
+# Apply after volume-profile.compose.yaml for persistent warm-up.
+services:
+  bnb-vp-live:
+    command:
+      - --database
+      - /data/mr_volume_profile_bnbusdc_checkpoint_003.sqlite
+      - --account-settings
+      - /run/account-secrets/bnbusdc.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+
+  ltc-vp-live:
+    command:
+      - --database
+      - /data/mr_volume_profile_ltcusdc_checkpoint_005.sqlite
+      - --account-settings
+      - /run/account-secrets/ltcusdc.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222

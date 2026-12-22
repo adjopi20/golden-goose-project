@@ -360,9 +360,10 @@ done
 
 Review any existing account JSON before reuse. Confirm both symbols have one
 execution writer, one-way single-asset mode, isolated margin with auto-add off,
-configured leverage at most 5, and actual funding. The planned shared physical
-collateral is 100 USDC; each journal starts at 100 USDC and risks 1.2% of its own
-equity. Venue quantity filters and actual available collateral constrain orders.
+configured leverage at most 5, and actual funding. The owner accepts the
+observed physical wallet of 102 USDC. Each independent journal starts at 100
+USDC and risks 1.2% of its own equity, with 4 bps per side as the fee assumption.
+Venue quantity filters and actual available collateral constrain orders.
 
 Use `docker compose -f live_trading/deploy/volume-profile.compose.yaml config`
 after supplying the external env. Run **each** service's exact worker arguments
@@ -376,6 +377,9 @@ changing it; changing the collector requires separate approved rollout while
 preserving its journal, broker and existing subjects. Verify fresh native
 aggregate trades on both symbols. A fresh strategy journal needs a complete
 previous NY session of chronological trades; BNB also requires ATR readiness.
-The existing stream retention is shorter than that warm-up. Let the workers
-accumulate the required data with arming disabled, preserve their journals, and
-verify readiness; only then authorize `docker compose up -d` for the two services.
+The existing stream retention is shorter than that warm-up. Apply
+`volume-profile.disarmed.compose.yaml` after the base file to run continuously
+with neither `--armed` nor `--preflight`. The external acknowledgement must
+remain empty. Follow the [Daily Mean Reversion runbook](DAILY_MEAN_REVERSION.md)
+for the collector rollout, warm-up, read-only preflight and readiness report.
+Arming is a separate operator authorization.

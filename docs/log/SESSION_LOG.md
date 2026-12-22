@@ -76,8 +76,10 @@ bukan pasangan entri progres per prompt.
 - Terverifikasi: 12 salinan byte asli cocok; tautan aktif valid; invariant metode dipertahankan. Lihat diff dokumentasi untuk perubahan.
 - Pemilik menyetujui satu commit dokumentasi terkait di main. Sertakan aturan GUI dan konteks yang sudah ada; source strategi/engine serta pekerjaan lain tetap di luar paket commit ini.
 
-### 2026-12-21 WIB - Codex - Live Model - BNBUSDC/LTCUSDC publication - selesai lokal
+### 2026-12-22 WIB - Codex - Live Model - Daily Mean Reversion rollout preparation - menunggu rollout
 
-- Owner authorized publication of BNB003/LTC005, shared100USDC physical collateral, independent100USDC journals at1.2%, v19 generic coordinator. Frozen contracts and exact research source pins included; raw run evidence remains local.
-- Separate Compose services, native market collector symbols and Docker conformance gate prepared. Existing registry hashes corrected to match committed package bytes. Unrelated research/GUI and INJ changes excluded.
-- Exact publication candidate conformance: 338 passed, 1 skipped; Compose config validated; exact published image build, external account settings, broker preflight, feed warm-up and separately approved arming pending.
+- Published exact commit 0f8303146bde7db5d6ce6d91dfb5a8276062901b to main; remote verified. Scope: BNB003/LTC005, v19 generic coordinator, selected checkpoint/source pins, isolated Compose deployment, collector symbols, conformance tests and relevant docs. INJ and unrelated research/GUI changes retained locally.
+- Candidate exported from HEAD plus exact 40-file allowlist; 338 passed, 1 skipped, Compose syntax validated, registry/checkpoint and staged source pins verified. Raw run artifacts, account identity and credentials remain external.
+- Server report: prior exact image conformance337 passed/1 skipped, UID/peer and canonical journals valid, wallet/available102 USDC accepted by owner. Journal equity100 each/1.2%/4bps/5x max. Both symbols CROSSED, no BNB/LTC collector events or journal warm-up; 20 existing containers preserved.
+- Cold-start BNB repeated rejected profile scans (100k prints ~146ms per check); persist one unready-session marker as LTC. Add disarmed Compose overlay and concrete [server runbook](../../live_trading/deploy/DAILY_MEAN_REVERSION.md). Engine v19 and checkpoint/model config pins retained. Exact candidate 364 passed/1 skipped including collector extension/restart, disarmed persistent profile/ATR, missing ATR gate and physical102 USDC; Compose command-only override and registry PASS.
+- Next: build revised exact image, configure ISOLATED, roll collector only, warm up two disarmed workers, repeat broker/peer checks and bootstrap/venue parity, report readiness and await separate arming. No production action in laptop session.

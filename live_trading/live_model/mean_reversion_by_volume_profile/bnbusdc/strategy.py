@@ -166,6 +166,9 @@ class Strategy:
             if state is None or state["opening"] != opening:
                 state = self._profile(opening, end, first)
                 previous = tick
+                if state is None:
+                    # A missing previous-session profile cannot become complete mid-session.
+                    state = dict(opening=opening, end=end, done=True)
                 self.store.db.execute("DELETE FROM mr_prints WHERE stamp<?", (first,))
             self.store.db.execute("INSERT INTO mr_prints VALUES (?,?,?,?)",
                                   (tick["agg_trade_id"], tick["timestamp_ms"], tick["price"], tick["quantity"]))

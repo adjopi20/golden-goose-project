@@ -170,6 +170,44 @@ def test_atr_matches_canonical_closed_hour_values(env):
     assert result["available_ms"] == 20*bnb.HOUR
 
 
+def test_incomplete_profile_is_checked_once_per_session_across_restart(tmp_path, monkeypatch):
+    venue = Venue()
+    venue.armed = False
+    path = tmp_path / bnb.DATABASE
+    model = bnb.create_model(path, venue, expected_account_uid=12345)
+    _, opening, end = bnb.session_bounds(NOW)
+    calls = []
+    original = bnb.Strategy._profile
+
+    def profile(self, *bounds):
+        calls.append(bounds[0])
+        return original(self, *bounds)
+
+    monkeypatch.setattr(bnb.Strategy, "_profile", profile)
+
+    def ingest(identity, stamp):
+        model.ingest(dict(symbol=bnb.SYMBOL, agg_trade_id=identity, timestamp_ms=stamp,
+                          price=100., quantity=1., buy=True), stamp, allow_entry=True)
+
+    try:
+        ingest(1, opening+bnb.HOUR)
+        ingest(2, opening+bnb.HOUR+1)
+        assert calls == [opening]
+        assert model.get("mr_state") == dict(opening=opening, end=end, done=True)
+        model.store.close()
+        model = bnb.create_model(path, venue, expected_account_uid=12345)
+        ingest(3, opening+bnb.HOUR+2)
+        assert calls == [opening]
+        # A coverage reset invalidates the session marker and starts collection afresh.
+        ingest(5, opening+bnb.HOUR+3)
+        assert calls == [opening, opening]
+        assert model.get("public_cursor")["agg_trade_id"] == 5
+        assert model.store.db.execute("SELECT COUNT(*) FROM mr_prints").fetchone()[0] == 1
+        assert not model.store.active() and not venue.posts
+    finally:
+        model.store.close()
+
+
 def test_candidate_retry_cooldown_and_single_session_slot(env):
     model, _, _ = env
     captured = []
@@ -187,6 +225,19 @@ def test_candidate_retry_cooldown_and_single_session_slot(env):
     model._candidate(state, dict(price=100.), dict(price=98., timestamp_ms=bnb.HOUR),
                      dict(value=1., available_ms=bnb.HOUR), bnb.HOUR, True)
     assert len(captured) == 1 and state["done"]
+
+
+def test_ready_profile_still_rejects_candidate_without_completed_atr(env):
+    model, _, _ = env
+    captured = []
+    model.executor = SimpleNamespace(offer=lambda signal, now: captured.append(signal))
+    state = dict(opening=0, end=24*bnb.HOUR, val=98., vah=102., poc=100.,
+                 attempted=False, rearmed=False, cooldown_until=0, done=False)
+    model._candidate(state, dict(price=100.), dict(price=98., timestamp_ms=0),
+                     dict(value=None, available_ms=None), 0, True)
+    assert not captured and not state["done"]
+    assert state["cooldown_until"] == bnb.HOUR
+    assert json.loads(model.store.db.execute("SELECT payload FROM audit WHERE kind='candidate_rejected'").fetchone()[0])["reason"] == "atr_unready"
 
 
 def test_registry_selects_new_checkpoint_only():

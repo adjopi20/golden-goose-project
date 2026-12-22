@@ -38,8 +38,8 @@
     "live_trading/live_model/burst_breakout/uniusdc/strategy.py": "c93c5c6370c596874a446748c0f4108682480391fe382f71571665e07352c4a8",
     "live_trading/live_model/burst_breakout/uniusdc/contract.json": "68987d15f1c0f49c9dcf3a4f41ed6238c209c2c9d45e3c9bb819ae0fa513126f",
     "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
-    "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/strategy.py": "76d622eef5e3b2103eb9a882dc0868009d7140a8b3e3750564622e5627157874",
-    "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json": "6e152812a867a620f8bdaafeb27cc604a02179f9b5e513eaa185b33d5283b0f7",
+    "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/strategy.py": "e4eab50bc075f2e190f99b6e10b92c96d7bcf086ef026cdd1f01a272d2a41649",
+    "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json": "5ead580455e6a5db90a926272ad16cd03d7cd44b25cd1525d24e39f64c0b4dbd",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/strategy.py": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json": "dd368d214e6641f180253ed128038aa6e5e2ddcffb3b3873e84479c3f63d6c6e"
   }
