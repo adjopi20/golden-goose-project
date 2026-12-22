@@ -1,6 +1,6 @@
 {
   "schema": "live_model_packages_v1",
-  "date": "2026-11-03",
+  "date": "2026-12-21",
   "status": "portfolio_packaged",
   "models": {
     "btc_mvrv_fixed": "live_trading/live_model/btc_mvrv",
@@ -11,30 +11,36 @@
     "quiet_breakout_uniusdc_stable": "live_trading/live_model/quiet_breakout/uniusdc",
     "burst_hypeusdt_16h_f_p1_initiative_add": "live_trading/live_model/burst_breakout/hypeusdt",
     "burst_injusdt_24h_f_p15_initiative": "live_trading/live_model/burst_breakout/injusdt",
-    "burst_uniusdc_12h_f_p10_initiative": "live_trading/live_model/burst_breakout/uniusdc"
+    "burst_uniusdc_12h_f_p10_initiative": "live_trading/live_model/burst_breakout/uniusdc",
+    "mr_volume_profile_bnbusdc_checkpoint_003": "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc",
+    "mr_volume_profile_ltcusdc_checkpoint_005": "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc"
   },
   "files": {
     "live_trading/live_model/__init__.py": "a9410b6923336c59bc968c72ff49a320aef80d8ca59ab8af0d791057b82bfc66",
-    "live_trading/live_model/btc_mvrv/contract.json": "09936cb79094ac61cc1513fcf0109ca9d97c193f1a45fe99759e2b60396b7886",
+    "live_trading/live_model/btc_mvrv/contract.json": "1277d7e03a9482c6891cb1ab49bd3fdb674f1f6037e0e5eb504c8e033e4dd844",
     "live_trading/live_model/btc_mvrv/model_config.json": "5fa782e11cfe806e1cb4bcf5d5e457e34569131421a9fd1744676659f0f5b804",
     "live_trading/live_model/btc_mvrv/strategy.py": "ab3423112cefe3ba10f90a2d1b6bc1239b3c174ec7e786a46d99dc4a1af99068",
     "live_trading/live_model/quiet_breakout/hypeusdt/stable/model_config.json": "7abe1f48ed8a1de45a4a5b7bcc4ab7e369b2f39203696e3af910ec73cc41bc80",
     "live_trading/live_model/quiet_breakout/hypeusdt/tail_dependent/model_config.json": "98fd5357be96031f0943fe318a57e6f0952b812eadd500194794bf1387c6915a",
     "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "9e855a61b050656c864ff924eb7c2e4747e6ef8f6a13b3652613dbf8e82013b4",
-    "live_trading/live_model/quiet_breakout/hypeusdt/contract.json": "66766246bc7fa0f107d3821ff8669490e835fc8db81d01cec5da90756d6f812e",
+    "live_trading/live_model/quiet_breakout/hypeusdt/contract.json": "f5faa390e168df0fbd2166822784c35bdb2e240745ce4953a2d9936e536ce0a8",
     "live_trading/live_model/quiet_breakout/ethusdc/strategy.py": "d2eda25407de44b5b87c03a436d659d0d5ddbeba9ec9a77b6273931ee60a5b92",
-    "live_trading/live_model/quiet_breakout/ethusdc/contract.json": "d916c041e06d4d07b269e109884a620677bdb671f9495def731e7dd0b98d3938",
+    "live_trading/live_model/quiet_breakout/ethusdc/contract.json": "dbb67feb927cc389c84847acfb3c5d3ff1fbc76402f5a511807f409215f4763f",
     "live_trading/live_model/quiet_breakout/ethusdc/model_config.json": "6043ddf1a1e2985844c13f5ffa5bc32b898d18bd4c644e79c4c5f23c2625c3fa",
     "live_trading/live_model/quiet_breakout/position_addition.py": "cfdbb766cb7128cb966a504e55d539884d3dd4dcb75602a00ec72a2b98f5488a",
     "live_trading/live_model/quiet_breakout/uniusdc/strategy.py": "d3810c431a7517d095eff15f9b5855cda6480eabaab49ee36c55e540787fcf09",
-    "live_trading/live_model/quiet_breakout/uniusdc/contract.json": "c81f465e2868b01a6609f0402acdc92255fccb285a8920acb8efb8dd8a3bd3d7",
+    "live_trading/live_model/quiet_breakout/uniusdc/contract.json": "851199b8ec6326419cab91a1c4fabd6d1c5c19aa1f36d1d11c8c4e0bc395619d",
     "live_trading/live_model/quiet_breakout/uniusdc/model_config.json": "2d28aec40cbbef46f28c0d9a13d83b7c9bf2276dbcb2f05962a6984b4c068435",
     "live_trading/live_model/burst_breakout/hypeusdt/strategy.py": "2f827bb2f6560979875802932735c0ee5c32e171f039ad289ba313461031b8d8",
-    "live_trading/live_model/burst_breakout/hypeusdt/contract.json": "0cf4635f1ea82d6fe66f7997aadd3d30b67451efa728fdb4a30ee02a5ab0a60f",
+    "live_trading/live_model/burst_breakout/hypeusdt/contract.json": "6b5f7e9c86f0737e2b97e03b8f2bf6505befa66cfcad4e4d1c4ed05160c8a83b",
     "live_trading/live_model/burst_breakout/injusdt/strategy.py": "c50db8f10161a576325836909ad8c61a442db231f298c54dd64c15b37bc00c6d",
-    "live_trading/live_model/burst_breakout/injusdt/contract.json": "5a95d69fe2394463751fd00639e29fa533ab7f90d6206bc3b24cf4de70d42338",
+    "live_trading/live_model/burst_breakout/injusdt/contract.json": "fd53b4c3bae06a5bb25e228581d8f5bea5064b6ac9245e394628c3601a06c1af",
     "live_trading/live_model/burst_breakout/uniusdc/strategy.py": "c93c5c6370c596874a446748c0f4108682480391fe382f71571665e07352c4a8",
-    "live_trading/live_model/burst_breakout/uniusdc/contract.json": "c38514917bcc15dfa1f78955d151d18528d93943281d3a5dad95351469abd169",
-    "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86"
+    "live_trading/live_model/burst_breakout/uniusdc/contract.json": "68987d15f1c0f49c9dcf3a4f41ed6238c209c2c9d45e3c9bb819ae0fa513126f",
+    "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
+    "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/strategy.py": "76d622eef5e3b2103eb9a882dc0868009d7140a8b3e3750564622e5627157874",
+    "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json": "6e152812a867a620f8bdaafeb27cc604a02179f9b5e513eaa185b33d5283b0f7",
+    "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/strategy.py": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
+    "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json": "dd368d214e6641f180253ed128038aa6e5e2ddcffb3b3873e84479c3f63d6c6e"
   }
 }

@@ -1,0 +1,93 @@
+name: golden-goose-volume-profile
+
+x-worker: &worker
+  image: ${VP_IMAGE:?set the verified Git image tag}
+  restart: unless-stopped
+  stop_grace_period: 30s
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  group_add: ["${GG_BINANCE_REST_GID:-19901}"]
+  logging:
+    driver: local
+    options: {max-size: "20m", max-file: "5"}
+  networks: [default, market]
+  env_file:
+    - ${VP_ARMING_ENV:?set the external arming env file}
+  volumes:
+    - type: bind
+      source: ${GG_BINANCE_REST_BUDGET_DIR:?set the shared Binance REST directory}
+      target: /rest-budget
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${VP_STATE:?set the existing shared portfolio state directory}
+      target: /data
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${VP_SECRETS:?set the external volume-profile account directory}
+      target: /run/account-secrets
+      read_only: true
+      bind: {create_host_path: false}
+
+x-health: &health
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 90s
+
+x-rest: &rest
+  BINANCE_REST_BUDGET_DB: /rest-budget/binance.sqlite
+  BINANCE_REST_FUTURES_1M: ${GG_BINANCE_REST_FUTURES_1M:-1920}
+  BINANCE_REST_ACCOUNT: daily-mean-reversion
+
+services:
+  bnb-vp-live:
+    <<: *worker
+    entrypoint: [python, -m, live_trading.live_model.mean_reversion_by_volume_profile.bnbusdc.strategy]
+    environment:
+      <<: *rest
+      BINANCE_REST_SERVICE: bnb-vp-live
+    command:
+      - --database
+      - /data/mr_volume_profile_bnbusdc_checkpoint_003.sqlite
+      - --account-settings
+      - /run/account-secrets/bnbusdc.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+      - --armed
+    healthcheck:
+      <<: *health
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_volume_profile_bnbusdc_checkpoint_003.sqlite, --keys, worker_heartbeat_ms]
+
+  ltc-vp-live:
+    <<: *worker
+    entrypoint: [python, -m, live_trading.live_model.mean_reversion_by_volume_profile.ltcusdc.strategy]
+    environment:
+      <<: *rest
+      BINANCE_REST_SERVICE: ltc-vp-live
+    command:
+      - --database
+      - /data/mr_volume_profile_ltcusdc_checkpoint_005.sqlite
+      - --account-settings
+      - /run/account-secrets/ltcusdc.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+      - --armed
+    healthcheck:
+      <<: *health
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_volume_profile_ltcusdc_checkpoint_005.sqlite, --keys, worker_heartbeat_ms]
+
+networks:
+  market:
+    external: true
+    name: golden-goose-live-market_broker

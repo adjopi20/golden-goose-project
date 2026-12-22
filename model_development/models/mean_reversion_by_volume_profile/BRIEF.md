@@ -5,15 +5,15 @@ Snapshot hidup untuk onboarding cepat. Sejarah/aturan:
 `ARTIFACTS.md` (v01–v33).
 
 ## Status
-- **Research:** rujukan = v31 `baseline_intersection`; v32 = sizing Kelly/MC;
+- **Active BNB003 / LTC005:** frozen selections in `checkpoints/index.json`. BNB RR1.2, min2% and >=2 ATR; LTC RR1, min1%, outside-inclusive/favored. Both retry60min, one entry/session.
+  Local package v19 CoordinatedAccount; planned physical100USDC shared, independent100USDC journals/1.2%/4bps/5x max. External sub-account confirmed by owner; build, preflight, warm-up and activation pending. Historical v31 superseded.
+
+- **Historical research:** v31 `baseline_intersection`; v32 = sizing Kelly/MC;
   v33 = forward paper (fill/exit/risk berbeda).
 - **Paper:** `paper_v33` (LTCUSDC, 2.5% risk, 10,000 USDC, 5× cap, 4 bps/side)
   di host lama 157.230.244.232 (compose `mr-ltcusdc-paper`, service `ltc-paper`).
-- **Live prepared (belum aktif):** `volume_profile_reversion_ltcusdc_intersection`
-  (1% risk, akun Binance dedicated, UID dicek saat startup). Verifikasi exchange/
-  deployment **masih outstanding**.
 
-## Logika v31 (intersection)
+## Logika historis v31 (intersection)
 Profil 09:30→09:30 NY (50 bin, 70% VA). Open vs POC menentukan arah (long di
 VAL / short di VAH). TP = POC beku; SL simetris 1:1. D = jarak entry→POC ≥ 1%;
 L = open NY strictly di luar [VAL,VAH]. Intersection = D AND L. Satu trade per

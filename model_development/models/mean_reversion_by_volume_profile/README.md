@@ -1,3 +1,11 @@
+# Current BNBUSDC and LTCUSDC checkpoints
+
+BNBUSDC CHECKPOINT-003 and LTCUSDC CHECKPOINT-005 are the owner-selected frozen
+configurations. See [checkpoint index](checkpoints/index.json), the exact
+checkpoint contracts, and [live deployment instructions](../../../live_trading/deploy/README.md).
+Research run artifacts remain local; frozen source dependency pins are in archive/pinned_sources.
+The older LTC v31 selection is superseded.
+
 # Selected research reference — 2026-11-02
 
 At the user's request to choose the latest historically profitable supported

@@ -176,3 +176,68 @@ use `python -m live_trading.live_model.quiet_breakout.uniusdc.strategy --help`.
 The coordinated portfolio uses the account groups listed above and a fresh
 external journal per worker. The legacy standalone command uses a dedicated
 account. See the deployment README for the coordinated entry point.
+
+## Prepared BNBUSDC Volume Profile CHECKPOINT-003 - 2026-12-20
+
+Current BNB selection is mr_volume_profile_bnbusdc_checkpoint_003 at
+live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/.
+The owner superseded research CHECKPOINT-002 with CHECKPOINT-003. The package
+is registered for offline loading with its own worker, contract, fresh SQLite
+journal and v18 engine pin. It is prepared locally.
+
+Approved allocation starts at100USDC and compounds its own reconciled realized
+fills, commissions and funding. Price-to-stop risk is1.2% of its journal equity.
+Actual collateral, venue limits and configured leverage<=5 cap sizing. Shared
+accounts use the existing CoordinatedBurstAccount admission lock and external
+peer journals. Pool balance does not replace this model's own sizing equity.
+External settings supply native account UID, group and peer configurations.
+One account/symbol has one writer.
+
+Policy is previous NY09:30 profile,50 bins/VA70%, both/first/first_touch/on_setup,
+>=2% AND >=2 Wilder ATR14 completed UTC1H, RR1.2. Filter rejection retries after
+60min and inside-VA rearm. One filled position consumes the NY session slot.
+TP is a full reduce-only LIMIT at frozen POC. Entry is market, with native
+CONTRACT_PRICE stop finalized from reconciled fill VWAP. Partial-fill stop
+adjustments retain the confirmed quantity guard through close-position stop
+replacement. A rejected fixed-stop replacement or TP exits under protection.
+Deadline is next NY09:30 and survives restart. Tick rounding and native fills
+can differ from historical crossing-print fills.
+
+The worker adopts the existing runtime's10-second live-event freshness as a
+transport preparation assumption. Stale/repaired valid candidates consume the
+session opportunity without sending an order. Wilder state persists and resets
+after gaps. Start-up requires a complete previous NY profile and sufficient
+consecutive completed-hour history. The live seed origin follows observed
+bootstrap history; research used a fixed earlier origin. Bootstrap and
+near-threshold feature parity require checking before arming. Actual fills,
+fees and funding own accounting;4bps/sisi is the declared planning assumption.
+
+Run python -m live_trading.live_model.mean_reversion_by_volume_profile.bnbusdc.strategy --help
+for worker options. --database must have the canonical filename
+mr_volume_profile_bnbusdc_checkpoint_003.sqlite. --account-settings is external
+JSON with expected_account_uid, optional account_group and peer_journals mapping
+peer symbols to their external database and frozen config. Credentials stay
+external. Existing NATS or public stream supplies market events. Read-only
+--preflight and --armed are separately authorized stages. No broker request,
+testnet run, service, account or deployment was activated by preparation.
+
+Selected Backtest used1000USDC/1% risk:94trades, return16.095855%, closedDD4.752989%.
+The live allocation has the approved100USDC/1.2% policy.
+
+## Prepared LTCUSDC Volume Profile CHECKPOINT-005 - 2026-12-21
+
+Current selection mr_volume_profile_ltcusdc_checkpoint_005 (LTCUSDC_0002).
+Package: `live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/`.
+Fresh journal100USDC, 1.2% price-to-stop risk of own equity, fee4bps/side,
+max5 leverage, no ADD. Native full POC reduce-only LIMIT, stop mirrored from
+actual fill VWAP, next NY09:30 deadline. Prior NY24h profile, 50 bins/VA70%;
+aggTrades outside-inclusive/favored/first_touch/on_setup, min1%, RR1, retry
+60min after failed filter and inside-VA rearm, max one filled trade/session.
+All optional filters Off. Ten-second freshness uses existing runtime; complete
+previous profile and continuous chronological feed required.
+
+Worker: `python -m live_trading.live_model.mean_reversion_by_volume_profile.ltcusdc.strategy --help`.
+Journal: mr_volume_profile_ltcusdc_checkpoint_005.sqlite. External account JSON
+provides expected_account_uid and optional account_group/peer_journals in the
+BNB format above. Account/peer ownership, feed bootstrap, venue conformance and
+exact-commit deployment pending. Local preparation only.

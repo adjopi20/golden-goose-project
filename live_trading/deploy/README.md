@@ -317,3 +317,65 @@ stream confirmation. Removing the variable restores REST for all order reads.
 Position, conditional orders, TP limit status, fees, realized P&L and funding
 still reconcile through REST. Use this candidate image for the portfolio
 workers. The running private shadow and MVRV services retain separate images.
+## Daily mean reversion BNBUSDC and LTCUSDC
+
+Use `volume-profile.compose.yaml` as a separate Compose project. It runs only
+BNB CHECKPOINT-003 and LTC CHECKPOINT-005 with the v19 coordinated account.
+Build the exact approved Git revision using `utils/engine/deploy/Dockerfile.burst-live`.
+The existing conformance stage now includes both model suites and shared
+account tests. Verify the image revision label and package registry before use.
+
+Set `VP_IMAGE` to that verified image; `VP_STATE` to the existing common
+portfolio state directory (same host directory used by the established workers
+for the UID registry); `VP_SECRETS` to the external account directory with
+`api-key`, `hmac-secret`, `bnbusdc.json` and `ltcusdc.json`; `VP_ARMING_ENV` to an
+external acknowledgement env file. Use the existing `GG_BINANCE_REST_BUDGET_DIR`,
+REST group GID and global rate coordination. Both services use the named REST
+account `daily-mean-reversion`. The external broker network is
+`golden-goose-live-market_broker`. Keep secret files private and readable by the
+container UID1000. No account credentials or expected UID are source settings.
+
+Produce the two external account JSON files from the exact image's frozen
+execution configs, using the verified native UID. For example, with `VP_UID`,
+`VP_SECRETS` and `VP_IMAGE` set externally:
+
+```bash
+umask 077
+for symbol in BNBUSDC LTCUSDC; do
+  docker run --rm --network none --entrypoint python "$VP_IMAGE" -c '
+import json, sys
+from live_trading.live_model.mean_reversion_by_volume_profile.bnbusdc import strategy as bnb
+from live_trading.live_model.mean_reversion_by_volume_profile.ltcusdc import strategy as ltc
+uid, symbol = sys.argv[1:]
+assert uid.isdigit() and int(uid) > 0
+peer = ltc if symbol == bnb.SYMBOL else bnb
+config = peer.Strategy.execution_config(armed=True)
+config["expected_account_uid"] = uid
+print(json.dumps({"expected_account_uid": uid, "account_group": "daily-mean-reversion",
+    "peer_journals": {peer.SYMBOL: {"database": "/data/" + peer.DATABASE, "config": config}}}, indent=2))
+' "$VP_UID" "$symbol" > "$VP_SECRETS/${symbol,,}.json.new" || exit 1
+  mv -n "$VP_SECRETS/${symbol,,}.json.new" "$VP_SECRETS/${symbol,,}.json"
+done
+```
+
+Review any existing account JSON before reuse. Confirm both symbols have one
+execution writer, one-way single-asset mode, isolated margin with auto-add off,
+configured leverage at most 5, and actual funding. The planned shared physical
+collateral is 100 USDC; each journal starts at 100 USDC and risks 1.2% of its own
+equity. Venue quantity filters and actual available collateral constrain orders.
+
+Use `docker compose -f live_trading/deploy/volume-profile.compose.yaml config`
+after supplying the external env. Run **each** service's exact worker arguments
+with `--preflight` substituted for `--armed` via `docker compose run --rm --no-deps`.
+Verify both peer journals, shared account UID, native protection, absence of
+existing conflicting positions/orders, and venue readiness before arming.
+
+The shared collector config `utils/engine/deploy/market_feed/burst-binance.json`
+now includes BNBUSDC and LTCUSDC. Inspect the actual deployed feed config before
+changing it; changing the collector requires separate approved rollout while
+preserving its journal, broker and existing subjects. Verify fresh native
+aggregate trades on both symbols. A fresh strategy journal needs a complete
+previous NY session of chronological trades; BNB also requires ATR readiness.
+The existing stream retention is shorter than that warm-up. Let the workers
+accumulate the required data with arming disabled, preserve their journals, and
+verify readiness; only then authorize `docker compose up -d` for the two services.

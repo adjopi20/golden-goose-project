@@ -1,0 +1,31 @@
+{
+  "checkpoints": [
+    {
+      "file": "checkpoint_002_bnbusdc.json",
+      "sha256": "3e257b8ec34ca72fc260badc6a78409831ab3df5db9fa792153096e14b1095f1",
+      "status": "superseded",
+      "superseded_by": "checkpoint_003_bnbusdc.json"
+    },
+    {
+      "file": "ltcusdc_v31_reference.json",
+      "sha256": "9fa23d391fad6c307376c51274bbd7e7a628e5af9b60ffdc78b3e36b9e333ecb",
+      "status": "superseded",
+      "superseded_by": "checkpoint_005_ltcusdc.json"
+    },
+    {
+      "file": "checkpoint_003_bnbusdc.json",
+      "sha256": "896b47845b848f5b41f32a35574928cf329e487773292fb432ca5414d3dbf908",
+      "status": "active_selection"
+    },
+    {
+      "file": "checkpoint_005_ltcusdc.json",
+      "sha256": "c5387cec6a88879c1fd1aa2b692674b8a5748734421fb9905a58446f15133bb3",
+      "status": "active_selection"
+    }
+  ],
+  "historical_sources": "../archive/index.json",
+  "active_by_instrument": {
+    "BNBUSDC": "checkpoint_003_bnbusdc.json",
+    "LTCUSDC": "checkpoint_005_ltcusdc.json"
+  }
+}

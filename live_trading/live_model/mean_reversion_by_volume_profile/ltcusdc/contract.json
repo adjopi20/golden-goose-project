@@ -1,0 +1,1059 @@
+{
+  "schema": "operational_model_package_v1",
+  "model": "mean_reversion_by_volume_profile",
+  "symbol": "LTCUSDC",
+  "venue": "binance",
+  "product": "linear_quote_margined",
+  "status": "prepared_offline_not_activated",
+  "contract": "MR-VP-LTCUSDC-CP005-RR1-RETRY-1X",
+  "allocation_id": "mr_volume_profile_ltcusdc_checkpoint_005",
+  "journal": "mr_volume_profile_ltcusdc_checkpoint_005.sqlite",
+  "pnl_unit": "USDC",
+  "quantity_unit": "LTC",
+  "initial_equity": 100.0,
+  "risk_fraction": 0.012,
+  "notional_equity_cap": 5,
+  "fee_bps_per_side": 4.0,
+  "max_configured_leverage": 5,
+  "engine_release": {
+    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
+    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
+  },
+  "strategy_sha256": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
+  "dependencies": {
+    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+    "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075"
+  },
+  "model_files": {},
+  "model_config": {
+    "profile_window": "previous_ny_24h",
+    "candle_timeframe": "aggtrades",
+    "open_location": "outside_inclusive",
+    "outside_route": "wait",
+    "boundary_selection": "favored",
+    "setup_pattern": "first_touch",
+    "candle_open_rule": "any",
+    "candle_close_rule": "any",
+    "pullback_rule": "half_touch",
+    "entry_timing": "on_setup",
+    "order_flow_signal": "off",
+    "poc_before_entry": "allow",
+    "min_target_distance_pct": 1.0,
+    "filter_location_enabled": false,
+    "filter_operator": "and",
+    "reward_risk": 1.0,
+    "boost_condition": "none",
+    "risk_multiplier": 1.0,
+    "max_fee_r": null,
+    "max_fee_tp": null,
+    "tp_atr_band": "off",
+    "ema_endpoint_filter": false,
+    "retry_failed_candidate": true,
+    "session_entry_profile": "1x",
+    "start_date": "2024-05-01",
+    "end_date": "2026-11-29",
+    "target_anchor": "POC",
+    "position_exit": "NY open berikutnya",
+    "stop_anchor": "Symmetric"
+  },
+  "checkpoint": {
+    "id": "CHECKPOINT-005",
+    "path": "model_development/models/mean_reversion_by_volume_profile/checkpoints/checkpoint_005_ltcusdc.json",
+    "sha256": "c5387cec6a88879c1fd1aa2b692674b8a5748734421fb9905a58446f15133bb3",
+    "supersedes": "ltcusdc_v31_reference.json",
+    "evidence": {
+      "run_directory": "model_development/models/mean_reversion_by_volume_profile/runs/gui_20261221_140652_191426_bee8e630",
+      "job": "LTCUSDC_0002",
+      "run_receipt_sha256": "2432157e2a0059df26282cf2c378d2a4d1b19a628afa5b49d265a1444726def0",
+      "ledger_sha256": "f1bd831c95f4eab13ed82184517a9d6ca4c01b12d81d8beb0d18b3f8241be27b",
+      "analysis_receipt_sha256": "c80f19d4876b98f412c33a4f3ec7e967afe9220ae9ea107181757e5bad45ff0f",
+      "analysis_checksums": {
+        "summary.parquet": "4cffc24654449854143d34a827bbe6bafc55a72d3320ccbe8509d754caa5dfb7",
+        "parameter_effects.parquet": "2fc40737869f373bbf1550de5ac331bd6e32eebf3330d9a47ffc3594fb8472ad",
+        "period_metrics.parquet": "738cdccfd7a7c33c31b002c04e775c727d036babe4363a1a1f577b4407364824"
+      },
+      "committed_checkpoint": {
+        "record": "model_development/models/mean_reversion_by_volume_profile/runs/gui_20261221_140652_191426_bee8e630/checkpoints/00000001.json",
+        "receipt_sha256": "f99c727d509d2d63bdd630875246843727c4c70852a091161b5cba5a031dde87",
+        "ledger": "model_development/models/mean_reversion_by_volume_profile/runs/gui_20261221_140652_191426_bee8e630/checkpoints/00000001.parquet",
+        "ledger_sha256": "b89d3ce058871d1d8588cb7d4d714493c960279c9729f8984401c46b6bff7f0e",
+        "rows": 120
+      },
+      "source_snapshot": {
+        "path": "tmp/cache/observe/monthly_snapshots/035c132ad95579ec04dee1737a18890641bc92e8fa2fe7da68494f3b0a4c1ca5/LTCUSDC-aggTrades-snapshot.parquet",
+        "sha256": "a5ee02abdcb01e0fef4290324a9aec68e02b3b7f8b6dd542fc8ee1bc1a697af4",
+        "bytes": 577390199,
+        "mtime_ns": 1797862072059522200
+      },
+      "research_data": {
+        "venue": "binance",
+        "product": "usd-m",
+        "symbol": "LTCUSDC",
+        "segment": "main",
+        "backend": "monthly",
+        "requested_window_ms": [
+          1714482000000,
+          1796049000000
+        ],
+        "first_ms": 1714481989818,
+        "last_ms": 1796049000598,
+        "rows": 26132073,
+        "snapshot": {
+          "path": "C:\\Users\\adjop\\Projects\\golden-goose-project\\tmp\\cache\\observe\\monthly_snapshots\\035c132ad95579ec04dee1737a18890641bc92e8fa2fe7da68494f3b0a4c1ca5\\LTCUSDC-aggTrades-snapshot.parquet",
+          "size": 577390199,
+          "mtime_ns": 1797862072059522200
+        },
+        "volume_profile_history": {
+          "version": 1,
+          "source_start_ms": 1712818867748,
+          "atr_required": false,
+          "window": [
+            1714482000000,
+            1796049000000
+          ]
+        },
+        "event_contract": {
+          "contract": "research_events_v1",
+          "agg_trade_id": "Compatibility replay ordinal alias of event_id, NOT an exchange aggregate ID",
+          "source_agg_trade_id": "Original Binance aggregate ID; null on native trades",
+          "native_trade_id": "Original Binance native trade ID; null on aggregate events",
+          "ordering": "timestamp then native range first ID; dense event_id scoped to pinned snapshot",
+          "repairs": [
+            {
+              "boundary_native_trades": {
+                "after": [
+                  1756506148907,
+                  26921024
+                ],
+                "before": [
+                  1756476473248,
+                  26888120
+                ]
+              },
+              "conflicts": 0,
+              "contract": "native_repair_v1",
+              "detection": {
+                "expanded_for_aggregate_boundaries": false,
+                "legacy_binary64_comparisons": 121999,
+                "mode": "automatic",
+                "policy": "One replacement envelope over source-backed omissions, closed over whole aggregates and same-ms events",
+                "replacement_window_ms": [
+                  1756476473323,
+                  1756506143379
+                ],
+                "seed_window_ms": [
+                  1756476473323,
+                  1756506143379
+                ],
+                "source_conflicts": 0,
+                "source_window_ms": [
+                  1756425601616,
+                  1756511997762
+                ],
+                "uncovered_examples": [
+                  {
+                    "native_trade_id": 26888121,
+                    "timestamp": 1756476473323
+                  },
+                  {
+                    "native_trade_id": 26921023,
+                    "timestamp": 1756506143378
+                  }
+                ],
+                "uncovered_native_rows": 2
+              },
+              "end_exclusive_utc": "2025-08-29T22:22:23.379Z",
+              "end_ms": 1756506143379,
+              "exact_native_duplicates": 0,
+              "issues": [],
+              "market": [
+                "binance",
+                "usd-m",
+                "LTCUSDC"
+              ],
+              "native_id_bounds": [
+                26888121,
+                26921023
+              ],
+              "native_id_gaps": [],
+              "observed_ms": [
+                1756476473323,
+                1756506143378
+              ],
+              "overlap_native_ids": 32901,
+              "publishable": true,
+              "removed_rows": 13769,
+              "removed_volume": "82718.848999999999926999692811957487492691143415868282318115234375",
+              "repair_id": "d278a963b5f5fdb56cd006b29198eefd7637c5f033b9602be35ea2f75138ea89",
+              "rows": 32903,
+              "segment": "main",
+              "source_proof": {
+                "allowed_gap_pairs": [],
+                "checked_fields": [
+                  "open",
+                  "high",
+                  "low",
+                  "close",
+                  "volume",
+                  "quote_volume",
+                  "count",
+                  "taker_buy_volume",
+                  "taker_buy_quote_volume"
+                ],
+                "contract": "binance_usdm_native_evidence_v1",
+                "coverage": "reconciled_to_official_1m",
+                "end_ms": 1756506143379,
+                "kline_archives": [
+                  {
+                    "sha256": "e23716824f240272151fea996002b3710db4b5c82a007817527e1eee5353db6c",
+                    "url": "https://data.binance.vision/data/futures/um/daily/klines/LTCUSDC/1m/LTCUSDC-1m-2025-08-29.zip"
+                  }
+                ],
+                "market": [
+                  "binance",
+                  "usd-m",
+                  "LTCUSDC"
+                ],
+                "minute_sha256": "77d4e7439952c051b7253d4565bf4f7222ea60b05fd7983d23c6958ebb6ae628",
+                "minutes_verified": 1440,
+                "mixed_minute_sha256": "61966289d97e7842995b66b36843cfb5ca23b8b76d2595891e5150ebaadc517a",
+                "mixed_minutes_verified": 496,
+                "mixed_status": "matched",
+                "native_archives": [
+                  {
+                    "csv_sha256": "cd0da6a62734953019f6971960b4a5a0005ee88d3e5e0c4cf8fa12e45661ff14",
+                    "mtime_ns": 1797237372799556300,
+                    "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2025-08-29.zip",
+                    "sha256": "16f5fe126557b666c95cafd2601706a2a14a3c2791c82f446a394e26e77eaca8",
+                    "size": 986475,
+                    "url": "https://data.binance.vision/data/futures/um/daily/trades/LTCUSDC/LTCUSDC-trades-2025-08-29.zip"
+                  }
+                ],
+                "native_rows": 88887,
+                "proof_sha256": "de1a145b41fa6e190b764c35bb3b00daa9d83809620c6c60f4bc3f33c0f53b22",
+                "segment": "main",
+                "sources": [
+                  {
+                    "sha256": "cd0da6a62734953019f6971960b4a5a0005ee88d3e5e0c4cf8fa12e45661ff14",
+                    "unit": "ms"
+                  }
+                ],
+                "start_ms": 1756476473323
+              },
+              "source_rows": 88887,
+              "sources": [
+                {
+                  "mtime_ns": 1797237387466531000,
+                  "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2025-08-29\\LTCUSDC-trades-2025-08-29.csv",
+                  "sha256": "cd0da6a62734953019f6971960b4a5a0005ee88d3e5e0c4cf8fa12e45661ff14",
+                  "size": 4443683,
+                  "source_type": "binance_usdm_trades",
+                  "unit": "ms"
+                }
+              ],
+              "start_ms": 1756476473323,
+              "start_utc": "2025-08-29T14:07:53.323Z",
+              "unverified_coverage": "Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.",
+              "volume": "82721.333"
+            },
+            {
+              "boundary_native_trades": {
+                "after": [
+                  1793061012345,
+                  55588965
+                ],
+                "before": [
+                  1793059367196,
+                  55588177
+                ]
+              },
+              "conflicts": 0,
+              "contract": "native_repair_v1",
+              "detection": {
+                "expanded_for_aggregate_boundaries": false,
+                "legacy_binary64_comparisons": 57052,
+                "mode": "automatic",
+                "policy": "One replacement envelope over source-backed omissions, closed over whole aggregates and same-ms events",
+                "replacement_window_ms": [
+                  1793059371420,
+                  1793060975873
+                ],
+                "seed_window_ms": [
+                  1793059371420,
+                  1793060975873
+                ],
+                "source_conflicts": 0,
+                "source_window_ms": [
+                  1793059200377,
+                  1793145598358
+                ],
+                "uncovered_examples": [
+                  {
+                    "native_trade_id": 55588178,
+                    "timestamp": 1793059371420
+                  },
+                  {
+                    "native_trade_id": 55588179,
+                    "timestamp": 1793059373130
+                  },
+                  {
+                    "native_trade_id": 55588180,
+                    "timestamp": 1793059378386
+                  },
+                  {
+                    "native_trade_id": 55588181,
+                    "timestamp": 1793059378388
+                  },
+                  {
+                    "native_trade_id": 55588182,
+                    "timestamp": 1793059378791
+                  },
+                  {
+                    "native_trade_id": 55588183,
+                    "timestamp": 1793059378791
+                  },
+                  {
+                    "native_trade_id": 55588184,
+                    "timestamp": 1793059378794
+                  },
+                  {
+                    "native_trade_id": 55588185,
+                    "timestamp": 1793059378794
+                  },
+                  {
+                    "native_trade_id": 55588186,
+                    "timestamp": 1793059378808
+                  },
+                  {
+                    "native_trade_id": 55588187,
+                    "timestamp": 1793059378808
+                  }
+                ],
+                "uncovered_native_rows": 787
+              },
+              "end_exclusive_utc": "2026-10-27T00:29:35.873Z",
+              "end_ms": 1793060975873,
+              "exact_native_duplicates": 0,
+              "issues": [],
+              "market": [
+                "binance",
+                "usd-m",
+                "LTCUSDC"
+              ],
+              "native_id_bounds": [
+                55588178,
+                55588964
+              ],
+              "native_id_gaps": [],
+              "observed_ms": [
+                1793059371420,
+                1793060975872
+              ],
+              "overlap_native_ids": 0,
+              "publishable": true,
+              "removed_rows": 0,
+              "removed_volume": "0",
+              "repair_id": "2bfa0e6810202b6090fb22f180b1041ff3547bf0c1b97d207d4ebe27b2bb4422",
+              "rows": 787,
+              "segment": "main",
+              "source_proof": {
+                "allowed_gap_pairs": [],
+                "checked_fields": [
+                  "open",
+                  "high",
+                  "low",
+                  "close",
+                  "volume",
+                  "quote_volume",
+                  "count",
+                  "taker_buy_volume",
+                  "taker_buy_quote_volume"
+                ],
+                "contract": "binance_usdm_native_evidence_v1",
+                "coverage": "reconciled_to_official_1m",
+                "end_ms": 1793060975873,
+                "kline_archives": [
+                  {
+                    "sha256": "7b6853d73f3d929601442044ed92bb28373b10a65530f8eaeef67c58d9759d97",
+                    "url": "https://data.binance.vision/data/futures/um/daily/klines/LTCUSDC/1m/LTCUSDC-1m-2026-10-27.zip"
+                  }
+                ],
+                "market": [
+                  "binance",
+                  "usd-m",
+                  "LTCUSDC"
+                ],
+                "minute_sha256": "38492633e94cce7e760aedf62b5421eadadfb746c72eb6110b69400c3901dcad",
+                "minutes_verified": 1440,
+                "mixed_minute_sha256": "abeeb2d1922c92470f1677bdf3dd2fcab818e94de30a36aaff890c42305720de",
+                "mixed_minutes_verified": 28,
+                "mixed_status": "matched",
+                "native_archives": [
+                  {
+                    "csv_sha256": "6c30ae30ab4662822ce18b6e5151f9a622778d6a9f98ea23fa5a651f273557a6",
+                    "mtime_ns": 1797237357079243300,
+                    "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2026-10-27.zip",
+                    "sha256": "727d44a18cd3c3967b0310f5a99925b0f196fc5eea6cae43ef58519110553182",
+                    "size": 446843,
+                    "url": "https://data.binance.vision/data/futures/um/daily/trades/LTCUSDC/LTCUSDC-trades-2026-10-27.zip"
+                  }
+                ],
+                "native_rows": 43157,
+                "proof_sha256": "a855ba64dba72c0dffd9abcaba4254573835c518b5e9edaee003f54f778bee06",
+                "segment": "main",
+                "sources": [
+                  {
+                    "sha256": "6c30ae30ab4662822ce18b6e5151f9a622778d6a9f98ea23fa5a651f273557a6",
+                    "unit": "ms"
+                  }
+                ],
+                "start_ms": 1793059371420
+              },
+              "source_rows": 43157,
+              "sources": [
+                {
+                  "mtime_ns": 1797237382361080200,
+                  "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2026-10-27\\LTCUSDC-trades-2026-10-27.csv",
+                  "sha256": "6c30ae30ab4662822ce18b6e5151f9a622778d6a9f98ea23fa5a651f273557a6",
+                  "size": 2097848,
+                  "source_type": "binance_usdm_trades",
+                  "unit": "ms"
+                }
+              ],
+              "start_ms": 1793059371420,
+              "start_utc": "2026-10-27T00:02:51.420Z",
+              "unverified_coverage": "Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.",
+              "volume": "1795.620"
+            }
+          ],
+          "unverified_coverage": "Outside explicit repair bounds, aggregate ID continuity does not prove native completeness."
+        },
+        "parts": [
+          {
+            "month": "2024-04",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-04--23b0a2f7e64c4139a6eae4389409ee8a.parquet",
+            "sha256": "3c2bc51286eb68171f33c2c2b6eb876a45fce86ad523f2c4939357022ae62978",
+            "first": 1712818867748,
+            "last": 1714521587605,
+            "rows": 273103
+          },
+          {
+            "month": "2024-05",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-05--eee7fa4cdcca4cb6a2c62b30ecc0c196.parquet",
+            "sha256": "bcc08ac17c576b2d069edcdbd04d058030a9d4f812478e5b48765312c55b9a59",
+            "first": 1714521604884,
+            "last": 1717199995347,
+            "rows": 299367
+          },
+          {
+            "month": "2024-06",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-06--37f75d9407154d81b48bc7bc24d72f3e.parquet",
+            "sha256": "3798dfe11bcd23501cb2d16248dbf87228fe2408a11e7d73004484abfaec4c47",
+            "first": 1717200005438,
+            "last": 1719791970362,
+            "rows": 289867
+          },
+          {
+            "month": "2024-07",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-07--670843c11a974bd7ab592c2eeb8cb3be.parquet",
+            "sha256": "25b2d90c614c355b139e651aecb33d1b36c54b1628895f3f6de26af459ad136e",
+            "first": 1719792004048,
+            "last": 1722470333052,
+            "rows": 272287
+          },
+          {
+            "month": "2024-08",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-08--767d6c63a1cb4f6bbe719abf05e67911.parquet",
+            "sha256": "e9843df79675a2c1be57b269744d5e9ebc3f88e537ce9aa6301316b935154b78",
+            "first": 1722470404398,
+            "last": 1725148714005,
+            "rows": 325334
+          },
+          {
+            "month": "2024-09",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-09--147003e0e6ef46b1b35fb4cca3a5f962.parquet",
+            "sha256": "42c1016eab78ef63cbd578c90e2beee885d99d41bd7e79366873a3e4ec037300",
+            "first": 1725148803693,
+            "last": 1727740718205,
+            "rows": 208553
+          },
+          {
+            "month": "2024-10",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-10--02cd67662b454afb971c35b3a1ffa815.parquet",
+            "sha256": "c895dc9cd84c689b7fb3a5b090163503400f7ee415509cd541b23bb50a36580b",
+            "first": 1727740803913,
+            "last": 1730419129122,
+            "rows": 236781
+          },
+          {
+            "month": "2024-11",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-11--d80e4666cdb64f77a4964ba26ec56e80.parquet",
+            "sha256": "98cff24bf90840efebec3d89d25a38cfa6920cd8e021b41e294247e7e1acc58b",
+            "first": 1730419204485,
+            "last": 1733011191009,
+            "rows": 896781
+          },
+          {
+            "month": "2024-12",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2024-12--7a4bab7fe58240ff917ac6772df88690.parquet",
+            "sha256": "79d190b7ecef8c84d84fdf3640b9043dc33611ff533bef0362d8bf5a746ce11e",
+            "first": 1733011212515,
+            "last": 1735689588260,
+            "rows": 1274302
+          },
+          {
+            "month": "2025-01",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-01--5a968a62778c48eeb2689289548faef8.parquet",
+            "sha256": "d3222241c7d41246cd4c1681e7164342bf2c9771b13c5737360612c047585451",
+            "first": 1735689605247,
+            "last": 1738367999481,
+            "rows": 1122327
+          },
+          {
+            "month": "2025-02",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-02--10588889264846539fa73d22ee3b83c6.parquet",
+            "sha256": "84b38265642d87eda2a6c7754c10b2ae29c531edbd86d7ede5099788321dda30",
+            "first": 1738368005376,
+            "last": 1740787198552,
+            "rows": 1616049
+          },
+          {
+            "month": "2025-03",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-03--59910e6fd9684f3ca718b29adf28bb0d.parquet",
+            "sha256": "ae3b628475626563b5d84e36cf3b09575227eafac70378e1295c93797481b494",
+            "first": 1740787204418,
+            "last": 1743465599010,
+            "rows": 1094767
+          },
+          {
+            "month": "2025-04",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-04--ce095b112e7b416aa3e8fe6c77ba6467.parquet",
+            "sha256": "d5ad57ea85aa4dfaaed43a084990d6d1131ddc42563f4f6b20cf500fdcc4e386",
+            "first": 1743465605143,
+            "last": 1746057592226,
+            "rows": 837612
+          },
+          {
+            "month": "2025-05",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-05--5f3f7dc7899e44b28211746b8bd90e43.parquet",
+            "sha256": "645aa5573089f12c5b00127fa1e939e064dcbcc12d7b868f216b388ae7ddcc61",
+            "first": 1746057606161,
+            "last": 1748735989509,
+            "rows": 1166859
+          },
+          {
+            "month": "2025-06",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-06--44acbd9d90e54732a0d4847f517ade9c.parquet",
+            "sha256": "a4590ecd5a2c94059b52f13583480e470a51b7df037b36c5ffcbd7505a5a5da2",
+            "first": 1748736005539,
+            "last": 1751327996569,
+            "rows": 613244
+          },
+          {
+            "month": "2025-07",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-07--68c9a548a37a4c5b91f7626dd8bee5e7.parquet",
+            "sha256": "6a86fccc41906c2c198c7b77bb84511b7101b997787900e55833794519c10b04",
+            "first": 1751328004754,
+            "last": 1754006390852,
+            "rows": 1346255
+          },
+          {
+            "month": "2025-08",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-08--5019e4868c99408596d873f90a52382f.parquet",
+            "sha256": "e1530221d3b9e6cdc9e8bca47b017cc9eaee9baabc0f05d9efd9e3ab8790fba2",
+            "first": 1754006401808,
+            "last": 1756684789475,
+            "rows": 1625155
+          },
+          {
+            "month": "2025-09",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-09--efa53650eeb0432da0f32c6120f0598a.parquet",
+            "sha256": "1873cbcdaddc3e7e26d52239f23e843a4ab9c0c4b615b0f367dac4037c075370",
+            "first": 1756684801498,
+            "last": 1759276786495,
+            "rows": 818279
+          },
+          {
+            "month": "2025-10",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-10--51bdf9fc7e604407b9dad62a44b382f6.parquet",
+            "sha256": "c0f314af658cce40df2e2a367e668387f186262d289d0f253f4eaead57710adc",
+            "first": 1759276802952,
+            "last": 1761955197857,
+            "rows": 2204832
+          },
+          {
+            "month": "2025-11",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-11--0e445126663a4566a99c7584b54a7a31.parquet",
+            "sha256": "d0744070a2d3393d665fbe63100eae246a8539de6d3e707970ef356f87202ed2",
+            "first": 1761955200057,
+            "last": 1764547195227,
+            "rows": 2223291
+          },
+          {
+            "month": "2025-12",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2025-12--326a08edf89f4f39ae009d995363fa1d.parquet",
+            "sha256": "8bd1b2442a04aaa82720b9e5c7129d3ad23f9b55c64d8e0b63f4cb1939532592",
+            "first": 1764547200051,
+            "last": 1767225591152,
+            "rows": 847017
+          },
+          {
+            "month": "2026-01",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-01--814d4a6a8b9945b29af171e26089e5b7.parquet",
+            "sha256": "0a7da8266e7a50a024cba2896a7b8f15e6f2420134f73e7a3a248ffb97fc2665",
+            "first": 1767225601755,
+            "last": 1769903999460,
+            "rows": 1006102
+          },
+          {
+            "month": "2026-02",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-02--b0ededfc6a374fb29d0363f5c2472b23.parquet",
+            "sha256": "5244093a929c968ebf0c3990194dc21a90e95a351b5b2e65bc3a0318b14b8fce",
+            "first": 1769904000050,
+            "last": 1772323198977,
+            "rows": 908635
+          },
+          {
+            "month": "2026-03",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-03--611ca29d4e6b4a6f939e6f7b727e54d9.parquet",
+            "sha256": "dadc6d30523ba3db25997456ab7a40fa811ccacc3c8a708e1ad0d82dd1662ff3",
+            "first": 1772323201637,
+            "last": 1775001581969,
+            "rows": 532771
+          },
+          {
+            "month": "2026-04",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-04--eeafad0486c54806a3ee80786df21348.parquet",
+            "sha256": "389015c226665fe2945ed3fb9381b1f314ed3e358379621d8523ddd002cd29b2",
+            "first": 1775001600118,
+            "last": 1777593595913,
+            "rows": 327267
+          },
+          {
+            "month": "2026-05",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-05--9ccb9b2d36ad43e09be5fb254dfe7e1b.parquet",
+            "sha256": "7e618f38a2eae65f07070f3e88f7fcd0074924123110ab35b1a1bd17a16d5fbd",
+            "first": 1777593600490,
+            "last": 1780271997672,
+            "rows": 458643
+          },
+          {
+            "month": "2026-06",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-06--0c968d442d834201a9a530eb42ec95ba.parquet",
+            "sha256": "e4f95022779e48dbb9e2d97f40da2e5715f05c82f11785991cca81a42b837ca5",
+            "first": 1780272005709,
+            "last": 1782863993222,
+            "rows": 581569
+          },
+          {
+            "month": "2026-07",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-07--2479b11798724b50985b7eabae4718f9.parquet",
+            "sha256": "99ffacbde51ee10c7a4ecfdb6bb44fe4c9f85d91fa499d3c2a005359a287acb5",
+            "first": 1782864000595,
+            "last": 1785542365074,
+            "rows": 308973
+          },
+          {
+            "month": "2026-08",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-08--07a4e5f8b7944281a9a05bcdc05cf730.parquet",
+            "sha256": "651957ee224e6ce84a441ba6cd268b2d9882db6b6e35b8b917925b8be6279476",
+            "first": 1785542400069,
+            "last": 1788220768805,
+            "rows": 392850
+          },
+          {
+            "month": "2026-09",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-09--d0c21752c41b43a7a8c5dca11229caee.parquet",
+            "sha256": "f6bc640b4db985026ae441a16c04d432edb632d12f4bf1a05a6bd6dddca5f239",
+            "first": 1788220841481,
+            "last": 1790812794791,
+            "rows": 898192
+          },
+          {
+            "month": "2026-10",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-10--d015cb8c1cb243b484beddbba98c4205.parquet",
+            "sha256": "bba5d3be705bb20f0bc712bce1b264118f57e0a22bcbeb4fc64fe4dfacd73139",
+            "first": 1790812802049,
+            "last": 1793491196081,
+            "rows": 717142
+          },
+          {
+            "month": "2026-11",
+            "path": "assets/LTCUSDC/binance-usd-m/main/2026-11--cdce3a7d4ff04e81b304d668974cdb29.parquet",
+            "sha256": "6c34f0e8bc1dbe54485e6082c7c2e36e6db31b9a09654a5c9154417ff2548549",
+            "first": 1793491203085,
+            "last": 1796083189283,
+            "rows": 689817
+          }
+        ],
+        "snapshot_cache": {
+          "rows": 26132073,
+          "cache_key": "035c132ad95579ec04dee1737a18890641bc92e8fa2fe7da68494f3b0a4c1ca5",
+          "sha256": "a5ee02abdcb01e0fef4290324a9aec68e02b3b7f8b6dd542fc8ee1bc1a697af4",
+          "event_contract": {
+            "contract": "research_events_v1",
+            "agg_trade_id": "Compatibility replay ordinal alias of event_id, NOT an exchange aggregate ID",
+            "source_agg_trade_id": "Original Binance aggregate ID; null on native trades",
+            "native_trade_id": "Original Binance native trade ID; null on aggregate events",
+            "ordering": "timestamp then native range first ID; dense event_id scoped to pinned snapshot",
+            "repairs": [
+              {
+                "boundary_native_trades": {
+                  "after": [
+                    1756506148907,
+                    26921024
+                  ],
+                  "before": [
+                    1756476473248,
+                    26888120
+                  ]
+                },
+                "conflicts": 0,
+                "contract": "native_repair_v1",
+                "detection": {
+                  "expanded_for_aggregate_boundaries": false,
+                  "legacy_binary64_comparisons": 121999,
+                  "mode": "automatic",
+                  "policy": "One replacement envelope over source-backed omissions, closed over whole aggregates and same-ms events",
+                  "replacement_window_ms": [
+                    1756476473323,
+                    1756506143379
+                  ],
+                  "seed_window_ms": [
+                    1756476473323,
+                    1756506143379
+                  ],
+                  "source_conflicts": 0,
+                  "source_window_ms": [
+                    1756425601616,
+                    1756511997762
+                  ],
+                  "uncovered_examples": [
+                    {
+                      "native_trade_id": 26888121,
+                      "timestamp": 1756476473323
+                    },
+                    {
+                      "native_trade_id": 26921023,
+                      "timestamp": 1756506143378
+                    }
+                  ],
+                  "uncovered_native_rows": 2
+                },
+                "end_exclusive_utc": "2025-08-29T22:22:23.379Z",
+                "end_ms": 1756506143379,
+                "exact_native_duplicates": 0,
+                "issues": [],
+                "market": [
+                  "binance",
+                  "usd-m",
+                  "LTCUSDC"
+                ],
+                "native_id_bounds": [
+                  26888121,
+                  26921023
+                ],
+                "native_id_gaps": [],
+                "observed_ms": [
+                  1756476473323,
+                  1756506143378
+                ],
+                "overlap_native_ids": 32901,
+                "publishable": true,
+                "removed_rows": 13769,
+                "removed_volume": "82718.848999999999926999692811957487492691143415868282318115234375",
+                "repair_id": "d278a963b5f5fdb56cd006b29198eefd7637c5f033b9602be35ea2f75138ea89",
+                "rows": 32903,
+                "segment": "main",
+                "source_proof": {
+                  "allowed_gap_pairs": [],
+                  "checked_fields": [
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                    "quote_volume",
+                    "count",
+                    "taker_buy_volume",
+                    "taker_buy_quote_volume"
+                  ],
+                  "contract": "binance_usdm_native_evidence_v1",
+                  "coverage": "reconciled_to_official_1m",
+                  "end_ms": 1756506143379,
+                  "kline_archives": [
+                    {
+                      "sha256": "e23716824f240272151fea996002b3710db4b5c82a007817527e1eee5353db6c",
+                      "url": "https://data.binance.vision/data/futures/um/daily/klines/LTCUSDC/1m/LTCUSDC-1m-2025-08-29.zip"
+                    }
+                  ],
+                  "market": [
+                    "binance",
+                    "usd-m",
+                    "LTCUSDC"
+                  ],
+                  "minute_sha256": "77d4e7439952c051b7253d4565bf4f7222ea60b05fd7983d23c6958ebb6ae628",
+                  "minutes_verified": 1440,
+                  "mixed_minute_sha256": "61966289d97e7842995b66b36843cfb5ca23b8b76d2595891e5150ebaadc517a",
+                  "mixed_minutes_verified": 496,
+                  "mixed_status": "matched",
+                  "native_archives": [
+                    {
+                      "csv_sha256": "cd0da6a62734953019f6971960b4a5a0005ee88d3e5e0c4cf8fa12e45661ff14",
+                      "mtime_ns": 1797237372799556300,
+                      "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2025-08-29.zip",
+                      "sha256": "16f5fe126557b666c95cafd2601706a2a14a3c2791c82f446a394e26e77eaca8",
+                      "size": 986475,
+                      "url": "https://data.binance.vision/data/futures/um/daily/trades/LTCUSDC/LTCUSDC-trades-2025-08-29.zip"
+                    }
+                  ],
+                  "native_rows": 88887,
+                  "proof_sha256": "de1a145b41fa6e190b764c35bb3b00daa9d83809620c6c60f4bc3f33c0f53b22",
+                  "segment": "main",
+                  "sources": [
+                    {
+                      "sha256": "cd0da6a62734953019f6971960b4a5a0005ee88d3e5e0c4cf8fa12e45661ff14",
+                      "unit": "ms"
+                    }
+                  ],
+                  "start_ms": 1756476473323
+                },
+                "source_rows": 88887,
+                "sources": [
+                  {
+                    "mtime_ns": 1797237387466531000,
+                    "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2025-08-29\\LTCUSDC-trades-2025-08-29.csv",
+                    "sha256": "cd0da6a62734953019f6971960b4a5a0005ee88d3e5e0c4cf8fa12e45661ff14",
+                    "size": 4443683,
+                    "source_type": "binance_usdm_trades",
+                    "unit": "ms"
+                  }
+                ],
+                "start_ms": 1756476473323,
+                "start_utc": "2025-08-29T14:07:53.323Z",
+                "unverified_coverage": "Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.",
+                "volume": "82721.333"
+              },
+              {
+                "boundary_native_trades": {
+                  "after": [
+                    1793061012345,
+                    55588965
+                  ],
+                  "before": [
+                    1793059367196,
+                    55588177
+                  ]
+                },
+                "conflicts": 0,
+                "contract": "native_repair_v1",
+                "detection": {
+                  "expanded_for_aggregate_boundaries": false,
+                  "legacy_binary64_comparisons": 57052,
+                  "mode": "automatic",
+                  "policy": "One replacement envelope over source-backed omissions, closed over whole aggregates and same-ms events",
+                  "replacement_window_ms": [
+                    1793059371420,
+                    1793060975873
+                  ],
+                  "seed_window_ms": [
+                    1793059371420,
+                    1793060975873
+                  ],
+                  "source_conflicts": 0,
+                  "source_window_ms": [
+                    1793059200377,
+                    1793145598358
+                  ],
+                  "uncovered_examples": [
+                    {
+                      "native_trade_id": 55588178,
+                      "timestamp": 1793059371420
+                    },
+                    {
+                      "native_trade_id": 55588179,
+                      "timestamp": 1793059373130
+                    },
+                    {
+                      "native_trade_id": 55588180,
+                      "timestamp": 1793059378386
+                    },
+                    {
+                      "native_trade_id": 55588181,
+                      "timestamp": 1793059378388
+                    },
+                    {
+                      "native_trade_id": 55588182,
+                      "timestamp": 1793059378791
+                    },
+                    {
+                      "native_trade_id": 55588183,
+                      "timestamp": 1793059378791
+                    },
+                    {
+                      "native_trade_id": 55588184,
+                      "timestamp": 1793059378794
+                    },
+                    {
+                      "native_trade_id": 55588185,
+                      "timestamp": 1793059378794
+                    },
+                    {
+                      "native_trade_id": 55588186,
+                      "timestamp": 1793059378808
+                    },
+                    {
+                      "native_trade_id": 55588187,
+                      "timestamp": 1793059378808
+                    }
+                  ],
+                  "uncovered_native_rows": 787
+                },
+                "end_exclusive_utc": "2026-10-27T00:29:35.873Z",
+                "end_ms": 1793060975873,
+                "exact_native_duplicates": 0,
+                "issues": [],
+                "market": [
+                  "binance",
+                  "usd-m",
+                  "LTCUSDC"
+                ],
+                "native_id_bounds": [
+                  55588178,
+                  55588964
+                ],
+                "native_id_gaps": [],
+                "observed_ms": [
+                  1793059371420,
+                  1793060975872
+                ],
+                "overlap_native_ids": 0,
+                "publishable": true,
+                "removed_rows": 0,
+                "removed_volume": "0",
+                "repair_id": "2bfa0e6810202b6090fb22f180b1041ff3547bf0c1b97d207d4ebe27b2bb4422",
+                "rows": 787,
+                "segment": "main",
+                "source_proof": {
+                  "allowed_gap_pairs": [],
+                  "checked_fields": [
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                    "quote_volume",
+                    "count",
+                    "taker_buy_volume",
+                    "taker_buy_quote_volume"
+                  ],
+                  "contract": "binance_usdm_native_evidence_v1",
+                  "coverage": "reconciled_to_official_1m",
+                  "end_ms": 1793060975873,
+                  "kline_archives": [
+                    {
+                      "sha256": "7b6853d73f3d929601442044ed92bb28373b10a65530f8eaeef67c58d9759d97",
+                      "url": "https://data.binance.vision/data/futures/um/daily/klines/LTCUSDC/1m/LTCUSDC-1m-2026-10-27.zip"
+                    }
+                  ],
+                  "market": [
+                    "binance",
+                    "usd-m",
+                    "LTCUSDC"
+                  ],
+                  "minute_sha256": "38492633e94cce7e760aedf62b5421eadadfb746c72eb6110b69400c3901dcad",
+                  "minutes_verified": 1440,
+                  "mixed_minute_sha256": "abeeb2d1922c92470f1677bdf3dd2fcab818e94de30a36aaff890c42305720de",
+                  "mixed_minutes_verified": 28,
+                  "mixed_status": "matched",
+                  "native_archives": [
+                    {
+                      "csv_sha256": "6c30ae30ab4662822ce18b6e5151f9a622778d6a9f98ea23fa5a651f273557a6",
+                      "mtime_ns": 1797237357079243300,
+                      "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2026-10-27.zip",
+                      "sha256": "727d44a18cd3c3967b0310f5a99925b0f196fc5eea6cae43ef58519110553182",
+                      "size": 446843,
+                      "url": "https://data.binance.vision/data/futures/um/daily/trades/LTCUSDC/LTCUSDC-trades-2026-10-27.zip"
+                    }
+                  ],
+                  "native_rows": 43157,
+                  "proof_sha256": "a855ba64dba72c0dffd9abcaba4254573835c518b5e9edaee003f54f778bee06",
+                  "segment": "main",
+                  "sources": [
+                    {
+                      "sha256": "6c30ae30ab4662822ce18b6e5151f9a622778d6a9f98ea23fa5a651f273557a6",
+                      "unit": "ms"
+                    }
+                  ],
+                  "start_ms": 1793059371420
+                },
+                "source_rows": 43157,
+                "sources": [
+                  {
+                    "mtime_ns": 1797237382361080200,
+                    "path": "C:\\Users\\adjop\\Downloads\\LTCUSDC-trades-2026-10-27\\LTCUSDC-trades-2026-10-27.csv",
+                    "sha256": "6c30ae30ab4662822ce18b6e5151f9a622778d6a9f98ea23fa5a651f273557a6",
+                    "size": 2097848,
+                    "source_type": "binance_usdm_trades",
+                    "unit": "ms"
+                  }
+                ],
+                "start_ms": 1793059371420,
+                "start_utc": "2026-10-27T00:02:51.420Z",
+                "unverified_coverage": "Outside explicit repair UTC bounds remains aggregate-source coverage; aggregate ID continuity does not prove native completeness.",
+                "volume": "1795.620"
+              }
+            ],
+            "unverified_coverage": "Outside explicit repair bounds, aggregate ID continuity does not prove native completeness."
+          }
+        }
+      }
+    },
+    "research_results": {
+      "trade_count": 120,
+      "win_rate": 0.625,
+      "profit_factor_r": 1.7300042881956295,
+      "total_r": 27.8023907174187,
+      "expectancy_r": 0.23168658931182248,
+      "max_drawdown_r": 2.4095215943233903,
+      "longest_loss_streak": 3,
+      "gross_pnl_before_fees_slippage": 33.26089272906152,
+      "total_fees": 5.458502011642819,
+      "stability_positive_rolling_fraction": 1.0,
+      "stability_worst_rolling_r": 0.4667892125200264,
+      "yearly_net_r": {
+        "2024": 0.4667892125200267,
+        "2025": 19.563064874530212,
+        "2026": 7.77253663036846
+      }
+    },
+    "research_execution": {
+      "fee_bps": 4.0
+    }
+  },
+  "futures_capabilities": {
+    "mr_volume_profile_ltcusdc_checkpoint_005": "market"
+  },
+  "live_policy": {
+    "entry": "Outside-inclusive NY open, favored fixed boundary on side of open relative to POC, first touch; market following setup print. Executable quote rechecks minimum distance and geometry.",
+    "tp": "100% reduce-only LIMIT at frozen POC, tick-rounded away from entry",
+    "stop": "Symmetric distance to POC, RR1, finalized from reconciled fill VWAP; native STOP_MARKET CONTRACT_PRICE guarded replacement after partial fills",
+    "deadline": "Next NY09:30, no extension on restart",
+    "quota": "One filled position per NY session; no reentry after admitted candidate",
+    "retry": "On after failed research-equivalent distance/geometry filter,60min cooldown restarted per rejection, inside-to-favored-boundary rearm. Execution-stage stale/quote rejection consumes admitted candidate.",
+    "freshness_ms": 10000,
+    "freshness_basis": "Existing shared runtime freshness; applied before first order submission",
+    "sizing": "1.2% own strategy equity; actual collateral, venue limits and configured leverage <=5 cap quantity",
+    "account": "External expected UID, independent journal, optional coordinated collateral pool with peer journals. Verify unique LTCUSDC ownership before arming.",
+    "bootstrap": "Full valid previous NY profile, first session print within60sec, continuous chronological source. No ATR/EMA warm-up.",
+    "costs": "4bps/sisi configured assumption; journal charges actual reconciled commissions/funding"
+  },
+  "activation": {
+    "activated": false,
+    "account_uid": "external_required",
+    "account_group": "external",
+    "credentials": "external",
+    "rollout": "Requires published exact commit, conformance, approved broker preflight and explicit activation"
+  }
+}

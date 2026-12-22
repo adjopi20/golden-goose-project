@@ -53,11 +53,6 @@ bukan pasangan entri progres per prompt.
 
 - Owner meminta agent berhenti mengeksekusi impor dan hanya memberi command. Background job pwsh-4bda13e1a7ae4eb2 dihentikan sebelum bulan 2021-02.
 
-### 2026-12-19 WIB - Codex - Model Dev - BNBUSDC CHECKPOINT-002 freeze - selesai
-
-- Owner selected Riset >=2% AND >=2ATR for BNBUSDC and requested frozen config/contract for future live use. Created only distance_atr_study/checkpoint_002_bnbusdc.json plus maintained handoff references; reference/control runs, GUI and strategy code.
-- Native GUI runner has no >=2 ATR band; contract explicitly records unsupported replay and forbids substituting >=1. Live sizing is unspecified, package/activation pending, control adjusted p0.11994 and untested OOS retained. No market run, GUI. [Bukti dan verifikasi lengkap](../archive/context-2026-12-20/docs/log/SESSION_LOG.md).
-
 ### 2026-12-20 WIB - Codex - Model Dev/UI - Volume Profile ITER-002 and source consolidation - selesai lokal
 
 - Owner approved code/GUI and folder cleanup. Maintained strategy.py now owns repeated first_touch/wait candidates, inside-VA rearm,60min cooldown restarted only on filter rejection, and1x/2x/4x NY-session filled-entry quotas.4x stops after two consecutive fee-net losses, reset on nonnegative outcome/session boundary. Exit has no cooldown. Adds inclusive.
@@ -80,3 +75,9 @@ bukan pasangan entri progres per prompt.
 - Kontrak sesi dan referensi skill mengikuti workflow bersama; source, dataset, job dan production tidak disentuh.
 - Terverifikasi: 12 salinan byte asli cocok; tautan aktif valid; invariant metode dipertahankan. Lihat diff dokumentasi untuk perubahan.
 - Pemilik menyetujui satu commit dokumentasi terkait di main. Sertakan aturan GUI dan konteks yang sudah ada; source strategi/engine serta pekerjaan lain tetap di luar paket commit ini.
+
+### 2026-12-21 WIB - Codex - Live Model - BNBUSDC/LTCUSDC publication - selesai lokal
+
+- Owner authorized publication of BNB003/LTC005, shared100USDC physical collateral, independent100USDC journals at1.2%, v19 generic coordinator. Frozen contracts and exact research source pins included; raw run evidence remains local.
+- Separate Compose services, native market collector symbols and Docker conformance gate prepared. Existing registry hashes corrected to match committed package bytes. Unrelated research/GUI and INJ changes excluded.
+- Exact publication candidate conformance: 338 passed, 1 skipped; Compose config validated; exact published image build, external account settings, broker preflight, feed warm-up and separately approved arming pending.

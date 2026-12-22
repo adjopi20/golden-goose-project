@@ -47,6 +47,8 @@ def test_exclusive_stages_and_live_registry():
         'burst_hypeusdt_16h_f_p1_initiative_add', 'burst_injusdt_24h_f_p15_initiative', 'burst_uniusdc_12h_f_p10_initiative',
         'quiet_breakout_stable', 'quiet_breakout_tail_dependent', 'quiet_breakout_ethusdc_stable',
         'quiet_breakout_uniusdc_stable',
+        'mr_volume_profile_bnbusdc_checkpoint_003',
+        'mr_volume_profile_ltcusdc_checkpoint_005',
     }
     assert load_model('btc_mvrv_fixed') is load_model('btc_mvrv_p5_p95')
     assert models['quiet_breakout_stable'] == models['quiet_breakout_tail_dependent'] == PATHS['quiet_breakout']

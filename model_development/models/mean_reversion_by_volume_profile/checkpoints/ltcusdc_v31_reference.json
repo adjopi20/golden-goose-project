@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "instrument": "LTCUSDC",
+  "selection": "Existing 2026-11-02 selected v31 baseline_intersection reference",
+  "rules": {
+    "version": "frozen_sizing_v31",
+    "profile_bins": 50,
+    "value_area_fraction": 0.7,
+    "distance_min_pct": 1.0,
+    "location": "outside_va_strict",
+    "reward_risk": 1.0,
+    "fee_bps_per_side": 4.0,
+    "normal_risk_fraction": 0.005,
+    "max_notional_equity": 5.0,
+    "atr_days": 30,
+    "atr_quantile": 0.6666666666666666,
+    "calibration_months": 8,
+    "calibration_min_valid_days": 60,
+    "calibration_step_months": 2,
+    "calibration_anchor": "January/March/May/July/September/November, midnight NY",
+    "missing_atr": "normal sizing; preserve entries",
+    "atr_smoother": "SMA",
+    "max_internal_gap_seconds": 300,
+    "max_boundary_gap_seconds": 60,
+    "entry": "v21 open-to-POC bias, first selected-edge touch from either direction",
+    "exit": "observed TP/SL trigger print or last print before next 09:30 NY",
+    "training_selection": "none: opening location always outside VA",
+    "provenance": "Local archives; exchange/product provenance unverified"
+  },
+  "result": {
+    "symbol": "LTCUSDC",
+    "scenario": "baseline_intersection",
+    "parent": "intersection",
+    "condition": "none",
+    "multiplier": 1.0,
+    "first_session": "2024-04-11",
+    "last_session": "2026-09-30",
+    "valid_sessions": 731,
+    "trades": 116,
+    "boost_condition_trades": 0,
+    "actual_increased_trades": 0,
+    "capped_trades": 0,
+    "atr_ready_trades": 87,
+    "atr_unavailable_trades": 29,
+    "gross_wr_pct": 61.206896551724135,
+    "net_wr_pct": 61.206896551724135,
+    "mean_gross_r": 0.2493870158742928,
+    "mean_net_r": 0.2042061353798817,
+    "median_net_r": 0.9310923375178785,
+    "total_net_r": 23.68791170406628,
+    "weighted_total_net_r": 23.68791170406628,
+    "risk_weighted_mean_net_r": 0.2042061353798817,
+    "net_account_return_pct": 12.437957911484032,
+    "max_closed_dd_pct": 1.2078593338379795,
+    "return_over_closed_dd": 10.29752187447387,
+    "profit_factor_net_r": 1.6112775260386856,
+    "mean_net_position_pct": 0.4109934138399198,
+    "mean_target_pct": 2.1625903090836704,
+    "mean_fee_r": 0.0451808804944112,
+    "tp": 62,
+    "sl": 33,
+    "time_exits": 21
+  },
+  "evidence": {
+    "config_snapshot.json": {
+      "path": "model_development/models/mean_reversion_by_volume_profile/runs/frozen_sizing_v31_full/config_snapshot.json",
+      "sha256": "2e893586388476ac296ca897062ba6b916cba7ef18a819f8251f2af097e6a311"
+    },
+    "summary.csv": {
+      "path": "model_development/models/mean_reversion_by_volume_profile/runs/frozen_sizing_v31_full/summary.csv",
+      "sha256": "8d008823be215dd0f043299dc647afa80e0aab0ba0b964e938c34df65b9579aa"
+    },
+    "REPORT.md": {
+      "path": "model_development/models/mean_reversion_by_volume_profile/runs/frozen_sizing_v31_full/REPORT.md",
+      "sha256": "2292a09807c03a0d3482085308cf109f10806e58b7a2a3aa86e30039c7cbc1f9"
+    },
+    "audit.json": {
+      "path": "model_development/models/mean_reversion_by_volume_profile/runs/frozen_sizing_v31_full/audit.json",
+      "sha256": "777b95d42dc3b0253845df25928fbd4ebe643afdd458e8be85697fdb7788c7e5"
+    },
+    "config_snapshot.original_v31.json": {
+      "path": "model_development/models/mean_reversion_by_volume_profile/runs/frozen_sizing_v31_full/config_snapshot.original_v31.json",
+      "sha256": "5d9b3023513bcd2ab268318667a0a431ab06f1815220f379c21d0d9c43dbd4f4"
+    }
+  },
+  "related_sizing_study": "model_development/models/mean_reversion_by_volume_profile/runs/kelly_mc_v32_5000",
+  "source": "frozen_sizing_v31/backtest.py",
+  "note": "Selected baseline has no ATR-high boost. Legacy paper_v33 has separate rules and accounting.",
+  "historical_source_identity": {
+    "recorded_corrected_v31_sha256": "d0566ac94f4c5273975ec5c6ad5cd37679d72370dcf9edc07b0f4abc246b4e8b",
+    "recorded_original_v31_sha256": "86a1d8f5accb3b2d53d7cc0dfccfcda94d3d2ac5786cad808b9eed1cd76c26bf",
+    "availability": "Exact matching historical source not found in the inspected local files/Git file history. Current v31 source is preserved separately and has a different hash. Saved configuration, results, original config snapshot and audits remain available."
+  }
+}

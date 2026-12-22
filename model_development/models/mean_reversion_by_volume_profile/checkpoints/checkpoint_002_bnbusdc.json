@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "checkpoint": "CHECKPOINT-002",
+  "strategy": "mean_reversion_by_volume_profile",
+  "instrument": "BNBUSDC",
+  "status": "frozen_research_selection",
+  "market": {
+    "venue": "binance",
+    "product": "usd-m",
+    "segment": "main",
+    "quote": "USDC"
+  },
+  "selection": {
+    "selected_by": "owner",
+    "date": "2026-12-19",
+    "label": "Riset >=2% + >=2 ATR",
+    "parent_experiment": "distance_atr_study/bnbusdc_reference_01",
+    "stage": "development_selection",
+    "final_oos": "not_run",
+    "phase2_market_backtest": "not_run",
+    "intended_next_stage": "live_preparation"
+  },
+  "configuration": {
+    "setup": {
+      "profile_window": "previous_ny_24h",
+      "profile_timezone": "America/New_York",
+      "profile_start_local": "previous day 09:30",
+      "profile_end_local_exclusive": "current day 09:30",
+      "profile_bins": 50,
+      "value_area_fraction": 0.7,
+      "profile_levels": "frozen at current NY09:30",
+      "candle_timeframe": "aggtrades",
+      "open_location": "both",
+      "outside_route": "wait",
+      "boundary_selection": "first",
+      "setup_pattern": "first_touch",
+      "candle_open_rule": "any",
+      "candle_close_rule": "any",
+      "pullback_rule": "half_touch",
+      "entry_timing": "on_setup",
+      "order_flow_signal": "off",
+      "poc_before_entry": "allow",
+      "direction": "Long on first VAL contact; short on first VAH contact; native first-contact tie-break pinned in score_setup"
+    },
+    "order_flow": {
+      "enabled": false,
+      "signal": "off"
+    },
+    "entry_filters": {
+      "operator": "and",
+      "min_target_distance_pct": 2.0,
+      "min_tp_distance_atr": 2.0,
+      "upper_target_distance_pct": null,
+      "upper_tp_distance_atr": null,
+      "distance_pct_formula": "100 * abs(POC-entry) / entry",
+      "tp_distance_atr_formula": "abs(POC-entry) / ATR14_1H",
+      "thresholds": "Exact inclusive >= comparisons, as in selected stored cohort; no added tolerance",
+      "max_fee_r": null,
+      "max_fee_tp": null,
+      "ema_endpoint_filter": false,
+      "sl_atr_filter": false,
+      "additional_open_location_filter": false,
+      "missing_or_nonpositive_atr": "reject candidate",
+      "candidate_rejection": "Do not search for a replacement entry in the same NY session"
+    },
+    "risk_management": {
+      "reward_risk": 1.0,
+      "target": "frozen POC",
+      "stop_formula": "entry - side * abs(POC-entry)",
+      "side_values": {
+        "long": 1,
+        "short": -1
+      },
+      "max_trades_per_ny_session": 1,
+      "holding_period": "entry until next NY09:30 at latest",
+      "historical_exit": "First observed post-entry TP/SL crossing print, at its actual price; otherwise last print strictly before next NY09:30",
+      "historical_entry": "on_setup, actual first contact print; no next-print delay",
+      "boost_condition": "none",
+      "risk_multiplier": 1.0
+    },
+    "position_sizing": {
+      "observation_risk_quote": 1.0,
+      "observation_compounding": false,
+      "live_risk_fraction": null,
+      "live_initial_equity": null,
+      "live_leverage_cap": null,
+      "sizing_note": "Fixed-risk research results do not specify a live allocation"
+    },
+    "dataset_and_period": {
+      "source": {
+        "path": "C:\\Users\\adjop\\Projects\\golden-goose-project\\tmp\\cache\\observe\\monthly_snapshots\\dca05d09bf4f8ac9e03b7ba320388d24966f1c8d0767056de3a498eb9bec327a\\BNBUSDC-aggTrades-snapshot.parquet",
+        "sha256": "327d9136cf170deaa4d9c17d1e003c10fb2b5f582023d452cc40807760e91116",
+        "identity": [
+          {
+            "path": "C:\\Users\\adjop\\Projects\\golden-goose-project\\tmp\\cache\\observe\\monthly_snapshots\\dca05d09bf4f8ac9e03b7ba320388d24966f1c8d0767056de3a498eb9bec327a\\BNBUSDC-aggTrades-snapshot.parquet",
+            "bytes": 2002690605,
+            "mtime_ns": 1797689777215859100,
+            "rows": 99860670,
+            "first_ms": 1706711396027,
+            "last_ms": 1796049000169
+          }
+        ]
+      },
+      "first_ny_session": "2024-02-02",
+      "last_ny_session_inclusive": "2026-11-29",
+      "fees_bps_per_side": 5.0,
+      "cost_coverage": "fees only; funding, spread, latency, impact, liquidation and intratrade drawdown unmodeled",
+      "source_quality": {
+        "max_internal_gap_seconds": 300,
+        "max_boundary_gap_seconds": 60,
+        "invalid_profile_or_session": "reject according to pinned raw_pass/Archive validation"
+      },
+      "id_contract": "Legacy agg_trade_id aliases follow pinned snapshot replay identity; source-native identity/provenance must be preserved"
+    }
+  },
+  "atr_contract": {
+    "indicator": "Wilder ATR",
+    "period": 14,
+    "timeframe": "UTC 1H",
+    "price": "research-event print OHLC",
+    "true_range": "max(H-L, abs(H-previous close), abs(L-previous close)); first undefined",
+    "seed": "SMA of first 14 valid TR values; first output after 15 consecutive price candles",
+    "recurrence": "ATR_t = ATR_previous * 13/14 + TR_t/14",
+    "availability": "Last fully closed hourly candle with feature_as_of_ms <= candidate entry_ms; age strictly less than one hour",
+    "history_origin_ms": 1706796000000,
+    "continuity": "Continuous hourly calculation from fixed historical origin; missing hours reset the seed; no daily reset"
+  },
+  "results": {
+    "trades": 72,
+    "wins_net": 43,
+    "losses_net": 29,
+    "breakeven": 0,
+    "win_rate_net": 0.5972222222222222,
+    "gross_profit_r": 30.18843432444828,
+    "gross_loss_r": -16.761698436301973,
+    "gross_pnl_r": 13.426735888146307,
+    "fees_r": 2.3053632852359254,
+    "net_profit_r": 11.121372602910384,
+    "profit_factor_net": 1.631647582416455,
+    "expectancy_net_r": 0.15446350837375533,
+    "max_closed_drawdown_r": 3.6543101214628497,
+    "longest_net_loss_streak": 3,
+    "net_over_drawdown": 3.0433576333850967,
+    "yearly_net_r": {
+      "2024": 2.7855563780629353,
+      "2025": 4.794275924205239,
+      "2026": 3.5415403006422093
+    },
+    "by_direction": {
+      "long": {
+        "trades": 43,
+        "net_r": 1.1022087209482372
+      },
+      "short": {
+        "trades": 29,
+        "net_r": 10.019163881962147
+      }
+    }
+  },
+  "evidence": {
+    "reference": {
+      "directory": "model_development/models/mean_reversion_by_volume_profile/distance_atr_study/runs/bnbusdc_reference_01",
+      "receipt_sha256": "b5de2941efeedb423d52a14436ef039b054e0dda8f8baa3a91e31b4f964141d7",
+      "checksums": {
+        "candidates.parquet": "cc9b3726496ded5ba3f105dfba1a672576f10eccc30a740e5f8fba6f8104b041",
+        "heatmap.png": "85c4b48fe04ed06f4e299e6641b82f2918f1b58ec53a8a6a2ef7ff4aa09a5abd",
+        "sessions.jsonl": "fbdf754a4a337b5ab42db66949b1e4773627e565a888924f048ebfddfb22de4b",
+        "sessions.parquet": "2c1ffaedceccc894460230088ff641029a9812e8e17c5824f6e7a6438c128f03",
+        "summary.csv": "86240833b31b3846e880bab4c7f7bf9af933289de0822f4c3bcd8c1691075003"
+      }
+    },
+    "level_control": {
+      "directory": "model_development/models/mean_reversion_by_volume_profile/distance_atr_study/runs/bnbusdc_control_01",
+      "receipt_sha256": "34a4de76c48add5129db576843c32f4e157ae9629d9976204088df82fb63a29e",
+      "checksums": {
+        "candidate_controls.parquet": "4bcd6afbfbf6918a43ecd3754e30fdf85785f42b85079dd0fa7744a0b5f807da",
+        "comparison.csv": "d9f4c4f2fa716e0fc25601f2f75aa5371d75dd998ad65cedda6bb8258e14a5df",
+        "null_totals.csv": "6494dcdff3b44baeded382c563a86cfbb333f416f7612957475990c7874fc1ca"
+      }
+    },
+    "cohort_selector": {
+      "artifact": "candidates.parquet",
+      "predicate": "distance_pct >= 2.0 AND tp_distance_atr >= 2.0",
+      "selected_rows": 72
+    },
+    "control_summary": {
+      "draws": 2000,
+      "seed": 1729,
+      "control_mean_net_r": 7.5752757349892015,
+      "p_mc_one_sided": 0.0599700149925037,
+      "p_mc_holm_3": 0.1199400299850075,
+      "interpretation": "Inspected-history conditional target-randomization reference; net advantage not significant at 5%; no OOS claim"
+    }
+  },
+  "implementation": {
+    "base_git_commit": "50607853d61ce5b63171dcf65d3bb59bb91e75fb",
+    "exact_published_source_commit": null,
+    "source_state": "Pinned local strategy changes; base commit alone does not reproduce this study",
+    "dependencies": {
+      "model_development/models/mean_reversion_by_volume_profile/frozen_sizing_v31/backtest.py": "d28f5b65d83b19ea48046601003acd6b9998b2fe2063f1d2d31343038fed577f",
+      "indicator/research/atr.py": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024",
+      "indicator/research/moving_average.py": "0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691",
+      "indicator/research/_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca",
+      "utils/closed_candle_context.py": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d",
+      "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+      "model_development/models/mean_reversion_by_volume_profile/distance_atr_study/study.py": "93722fe373e6c29da659317bc4d0831b6bf28f3bb23dfc6672d9381bc2c4f9f8",
+      "model_development/models/mean_reversion_by_volume_profile/distance_atr_study/controls.py": "796ce87d5e86c1f84ab1ac9c3be7449a54eba2721e5ac1b35a7aa8b222d805eb",
+      "model_development/research_storage.py": "d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0"
+    },
+    "native_gui_runner_replay_supported": false,
+    "replay_note": "Native TP_ATR_BANDS has no >=2 option. Freeze is the explicit numeric study gate; never substitute >=1, remove ATR, or pass an invented GUI enum.",
+    "live_package_prepared": false,
+    "live_activated": false,
+    "live_binding": "Future live adapter must bind this contract hash and demonstrate setup/closed-hour ATR/gate/exit parity with the selected cohort; research print fills are not guaranteed live fills."
+  }
+}

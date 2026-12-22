@@ -17,7 +17,7 @@ lagi sebelum perubahan/publikasi berikutnya.
 
 | Domain aktif | Status terakhir dan konteks lanjutan |
 | --- | --- |
-| Volume Profile | BNB CHECKPOINT-003 menggantikan002; paket live lokal disiapkan. Account/peer, bootstrap parity, venue conformance, publikasi/aktivasi pending. INJ001 dan bukti LTC dipertahankan. Baca BRIEF model dan live README. |
+| Volume Profile | BNB003 + LTC005 frozen; v19 CoordinatedAccount, 100USDC shared physical collateral and independent100USDC journals/1.2% risk. Separate Compose template/feed config; exact image build, account/peer verification, warm-up, preflight and arming pending. Read live deployment README. |
 | Rolling VP | Observe/Backtest shared runner, ITER-018; market Backtest belum dijalankan pada catatan terakhir. Baca BRIEF model. |
 | Research GUI/results | Tiga GUI memakai judul/tab/urutan bersama. Summary, parameter effects, period stability tersedia melalui runner existing. Baca kontrak UI dan README Model Development. |
 | Dataset | SQLite katalog + partisi bulanan Parquet. BTC repair tercatat committed; audit ETH/INJ/LTC mencatat coverage belum lengkap. Baca README dataset dan insiden aset sebelum memakai interval terkait. |

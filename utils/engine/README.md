@@ -63,6 +63,14 @@ shared, but account consumer checkpoints/state remain independent. Existing DB
 schema/owner/release guards remain intact. Shared storage code does not mean shared
 account state. Model-specific decisions remain in one strategy script.
 
+Named shared-collateral accounts can use `CoordinatedAccount` from
+`utils/engine/execution/coordinated_account.py` (v19). The coordinator reuses the
+existing admission lock, peer reconciliation, margin reservation and own-ledger
+equity calculation. Use a named account group with co-located peer journals and
+unique native account UID. The generic binding supports fresh groups; historical
+UIDs must be migrated from the legacy registry before adding unrelated groups.
+The existing v18 coordinator remains available to pinned packages.
+
 New model contracts explicitly pin the engine release manifest hash; the manifest
 pins engine sources, its non-engine calculation dependencies and the environment.
 verify_release checks them before use. This pass does not invent six new model
