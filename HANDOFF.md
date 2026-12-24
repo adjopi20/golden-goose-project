@@ -1,56 +1,46 @@
-# Shared AI context - Golden Goose
+# Shared AI context — Golden Goose
 
-## 0. Mulai atau lanjutkan sesi
+## Mulai atau lanjutkan
 
-Pintu masuk semua AI adalah [AGENTS.md](AGENTS.md). Pilih kontrak sesuai tugas,
-lalu baca hanya konteks terkait. Cocokkan [log aktif](docs/log/SESSION_LOG.md),
-Git/diff dan status job nyata sebelum melanjutkan atau mengulang pekerjaan.
+Baca [AGENTS](AGENTS.md), pilih satu kontrak sesi di `docs/sessions/`, lalu
+muat bagian terkait dari BRIEF/runbook dan [log aktif](docs/log/SESSION_LOG.md).
+Baca dokumen berdasarkan heading/path/simbol; arsip hanya saat bukti dibutuhkan.
+Checkout kanonik `C:/Users/adjop/Projects/golden-goose-project`, main.
+Source, .venv dan data memakai checkout ini. Verifikasi Git saat implementasi
+atau publikasi dan pertahankan perubahan lokal lintas sesi.
 
-## Checkout dan sumber konteks
+## Status domain
 
-Checkout fisik laptop `C:/Users/adjop/Projects/golden-goose-project`, main.
-Gunakan .venv proyek. Storage/datasets, cache dan hasil run berada pada checkout
-ini dan di luar Git. Workspace OneDrive ChatGPT hanya laporan/bukti/arsip.
-Main GitHub terverifikasi 0f8303146bde7db5d6ce6d91dfb5a8276062901b sebelum
-perbaikan cold start Daily Mean Reversion 2026-12-22. Source/doc lokal sesi lain
-masih belum dipublikasikan. Periksa Git lagi sebelum perubahan/publikasi berikutnya.
+- Volume Profile. BNB003/LTC005 menggunakan v19 CoordinatedAccount, jurnal
+  independen100USDC/1.2%, saldo fisik bersama102USDC diterima pemilik. Pemilik
+  melaporkan sudah deploy. Bukti server terbaru dan status arming/warm-up
+  perlu diselaraskan. Source publikasi terakhir e2ce50980d85b6b83b354c4d38b8e33fb1d261bf.
+  [BRIEF](model_development/models/mean_reversion_by_volume_profile/BRIEF.md),
+  [runbook Daily MR](live_trading/deploy/DAILY_MEAN_REVERSION.md).
+  INJ004 tetap persiapan lokal dan memerlukan UID berbeda dari Burst INJ.
+- Rolling VP. Observe/Backtest shared runner, ITER-018; hasil market Backtest
+  perlu diperiksa ketika dilanjutkan. Baca BRIEF model.
+- Research GUI/results. Tiga GUI memakai renderer/tab/urutan bersama.
+  Summary, parameter effects dan period stability dari runner existing.
+- Dataset. Katalog SQLite + partisi bulanan Parquet; audit dan gap per aset
+  ada pada log/runbook. Baca bukti interval sebelum mengklaim coverage lengkap.
+- Konteks. Rolling documentation dikerjakan agen saat menutup unit kerja.
+  Log mempertahankan lima pekerjaan selesai terbaru dan semua pekerjaan terbuka.
+  Histori dipindahkan ke `docs/archive/`; source pin, receipt dan run tetap utuh.
 
-| Domain aktif | Status terakhir dan konteks lanjutan |
-| --- | --- |
-| Volume Profile | BNB003/LTC005 v19 CoordinatedAccount, saldo fisik 102USDC diterima pemilik, jurnal independen100USDC/1.2% risk masing-masing. Server melaporkan UID/peer dan image 0f83031 terverifikasi; masih CROSSED, feed BNB/LTC dan warm-up kosong. Perbaikan cold start BNB dan overlay disarmed siap; build/feed/warm-up, preflight dan arming terpisah pending. Baca [runbook Daily MR](live_trading/deploy/DAILY_MEAN_REVERSION.md). |
-| Rolling VP | Observe/Backtest shared runner, ITER-018; market Backtest belum dijalankan pada catatan terakhir. Baca BRIEF model. |
-| Research GUI/results | Tiga GUI memakai judul/tab/urutan bersama. Summary, parameter effects, period stability tersedia melalui runner existing. Baca kontrak UI dan README Model Development. |
-| Dataset | SQLite katalog + partisi bulanan Parquet. BTC repair tercatat committed; audit ETH/INJ/LTC mencatat coverage belum lengkap. Baca README dataset dan insiden aset sebelum memakai interval terkait. |
-| Konteks AI | Rolling documentation aktif. Arsip sebelum restrukturisasi di docs/archive/context-2026-12-20. Baca histori hanya untuk bukti terkait. |
+## Produksi dan pekerjaan terbuka
 
-[Indeks model](model_development/models/README.md) menunjuk aturan/BRIEF tiap
-family. [Protokol](docs/research_protocol/README.md) memegang metode riset;
-[Model Development README](model_development/README.md) memegang CLI/GUI.
-
-## Produksi - hasil pemeriksaan terakhir
-
-Catatan terverifikasi 2026-12-17 13:58 WIB menyatakan tujuh Futures worker dan
-notifier memakai published d051a7ab1476fcfdf2f112a83deccb6ecfd1464a, engine v18,
-armed normal, journal dipertahankan. External close Burst HYPE terselesaikan.
-Dua alert performa Burst UNI masih aktif. Lifecycle order baru setelah rollout
-belum terobservasi pada pemeriksaan itu. Status ini perlu inspeksi host untuk
-menjawab kondisi sekarang. MVRV signal-only, private stream dan infrastruktur
-lain mempertahankan image existing.
-
-Detail image/receipt dan rollback ada pada log historis serta
+Verifikasi host terakhir yang tercatat untuk fleet existing adalah2026-12-17
+13:58WIB, source d051a7ab1476fcfdf2f112a83deccb6ecfd1464a, engine v18.
+Tujuh Futures worker dan notifier dilaporkan armed; external close Burst HYPE
+terselesaikan, dua alert Burst UNI masih tercatat. Kondisi sekarang perlu
+inspeksi host. Laporan deployment Daily MR dari pemilik belum mencakup receipt
+terbaru di laptop. [Deployment](live_trading/deploy/README.md),
 [incident lessons](docs/operations/LIVE_EXECUTION_LESSONS.md).
-[Runbook](live_trading/deploy/README.md) memegang prosedur deployment.
-Aturan profil Codex production terakhir diverifikasi 2026-12-01 dari a335733;
-lihat [host boundary](docs/operations/PRODUCTION_HOST_BOUNDARY.md).
 
-## Pekerjaan terbuka
-
-- Koordinasikan source/doc lokal lintas sesi sebelum publikasi; jangan commit
-  keseluruhan working tree. Log terbaru mencatat keterbatasan suite legacy.
-- BNB003 memerlukan bootstrap/near-threshold parity, venue/testnet conformance
-  dan account settings sebelum arming. Live README/BRIEF memegang detail.
-- Gap dataset dan market studies memerlukan permintaan terpisah. Catatan lama
-  yang belum memiliki bukti penutupan tetap perlu diperiksa saat tugas dilanjutkan.
-
-Raw data, snapshot, receipt dan release pin tetap memakai identitas aslinya.
-Catatan historis berada di [arsip dokumentasi](docs/archive/README.md).
+Production mengikuti [host boundary](docs/operations/PRODUCTION_HOST_BOUNDARY.md).
+Aturan profil host terakhir diverifikasi2026-12-01 dari a335733.
+Koordinasikan perubahan source/doc lintas sesi sebelum publikasi dengan allowlist.
+Pekerjaan lama yang terbuka memerlukan bukti penutupan sebelum diarsipkan.
+[Indeks model](model_development/models/README.md) dan
+[protokol](docs/research_protocol/README.md) memegang detail domain.

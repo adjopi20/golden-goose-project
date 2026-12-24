@@ -53,33 +53,41 @@ bukan pasangan entri progres per prompt.
 
 - Owner meminta agent berhenti mengeksekusi impor dan hanya memberi command. Background job pwsh-4bda13e1a7ae4eb2 dihentikan sebelum bulan 2021-02.
 
-### 2026-12-20 WIB - Codex - Model Dev/UI - Volume Profile ITER-002 and source consolidation - selesai lokal
+### 2026-12-20 WIB - Codex - Live Model - INJUSDT CHECKPOINT-004 - selesai lokal
 
-- Owner approved code/GUI and folder cleanup. Maintained strategy.py now owns repeated first_touch/wait candidates, inside-VA rearm,60min cooldown restarted only on filter rejection, and1x/2x/4x NY-session filled-entry quotas.4x stops after two consecutive fee-net losses, reset on nonnegative outcome/session boundary. Exit has no cooldown. Adds inclusive.
-- Limitation: exact LTC original/corrected source hashes86a1d8f/d0566ac were already absent from inspected local/Git file history. Its saved configuration, original config snapshot, summary, report and audits remain preserved and indexed; exact. [Bukti dan verifikasi lengkap](../archive/context-2026-12-20/docs/log/SESSION_LOG.md).
+- Owner selected INJUSDT_0025 from125059 Backtest, superseding001. Frozen505trades/net44.333656R/return51.24015%/closedDD11.4274%/loss streak6 with1000USDT/1%/5bps. Source snapshot, committed ledger, analysis and exact dependency pins verified and archived. Previous checkpoint bytes retained; active index points to004.
+- Local v18 package mr_volume_profile_injusdt_checkpoint_004:100USDT/1% own-equity risk, fee5bps, max5 leverage; inside/favored/first_touch/next distinct aggregate print, RR1.2, one candidate/session, retry and optional filters Off. Market/full reduce-only POC limit/native fixed SL/next NY deadline. External UID/peer account settings; burst group and known Burst UID rejected to protect symbol ownership. BNB package and shared engine unchanged.
+- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
 
-### 2026-12-20 WIB - Codex - Live Model - BNBUSDC CHECKPOINT-003 and offline live package - selesai lokal
+### 2026-12-21 WIB - Codex - Live Model - LTCUSDC CHECKPOINT-005 - selesai lokal
 
-- Owner selected071414 jobBNBUSDC_0003:RR1.2/retry On/one filled trade per NY session, min2% AND TP/ATR14_1H>=2. Frozen checkpoint003 with complete source snapshot SHA/size/mtime, committed batch/ledger, analysis and dependency pins.94trades/net15.246557R/WR57.4468%/PF(R)1.598312; research1000USDC/1%/4bps.002 superseded in active index; original contract.
-- Known limits: broad historical package suite has8 failures from legacy v3 source pins and old Burst policy/reference expectations. New v18 registry verifies. Operational freshness adopts existing10sec runtime; live ATR seed origin follows bootstrap. [Bukti dan verifikasi lengkap](../archive/context-2026-12-20/docs/log/SESSION_LOG.md).
+- Owner selected LTCUSDC_0002 from gui_20261221_140652, superseding LTC v31. Frozen Observe 120 trades/net27.8024R/PF1.7300/WR62.50%/DD2.4095R/loss streak3; fee4bps. Full configuration, receipt, committed batch ledger, snapshot and dependency hashes pinned. v31 remains historical in index.
+- Local v18 package mr_volume_profile_ltcusdc_checkpoint_005:100USDC/1.2% own-equity risk/4bps/max5 leverage. Outside-inclusive/favored/first_touch/on_setup, min1%, RR1, retry60min after failed filter with inside-VA rearm,1x. Native reduce-only POC LIMIT, mirrored SL, next-NY deadline; external account settings. BNB/INJ unchanged.
+- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
 
-### 2026-12-20 WIB - Codex - UI - Shared controls across three strategy GUIs - selesai lokal
+### 2026-12-21 WIB - Codex - System/Live Model - Generic coordinated account - selesai lokal
 
-- Burst, rolling VP and fixed VP use the same sizing renderer before variant controls; quote risk always Position sizing, Backtest equity/risk/leverage same order. Shared title map drives widgets/history/preview; Max Holding Period replaces old names, common fee filter appears first, daily quota moves to Risk management. Date titles match; UTC/NY/DST basis is.
-- Changes remain local with pre-existing unpublished VP source/catalogue/GUI/runner and package relocation work preserved. Publishing a whole current GUI would also include those earlier source changes; stage/integrate with their owning session before. [Bukti dan verifikasi lengkap](../archive/context-2026-12-20/docs/log/SESSION_LOG.md).
+- Owner chose USDC-only BNB003 and LTC005 for shared physical100USDC; independent100USDC geometric journals and 1.2% risk each. External Binance sub-account to be chosen later. INJ004 preparation remains available.
+- Added general CoordinatedAccount to the additive v19 engine release; reused existing admission/margin/accounting lifecycle, explicit named group and co-located journals, fresh group UID binding and legacy UID ownership checks. BNB003/LTC005 package pins updated. Historical engine and research pins retained.
+- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
 
-### 2026-12-20 - Codex - System - Rolling context workflow - selesai lokal
+### 2026-12-22 WIB - Codex - Data - AAVEUSDC November import dan audit - selesai lokal
 
-- Disetujui pemilik: satu pintu masuk AGENTS, muat konteks sesuai tugas, log rolling.
-- Aturan/status aktif diringkas; salinan byte asli dokumen lokal di docs/archive/context-2026-12-20. Metode aktif dan open handoff dipertahankan.
-- Kontrak sesi dan referensi skill mengikuti workflow bersama; source, dataset, job dan production tidak disentuh.
-- Terverifikasi: 12 salinan byte asli cocok; tautan aktif valid; invariant metode dipertahankan. Lihat diff dokumentasi untuk perubahan.
-- Pemilik menyetujui satu commit dokumentasi terkait di main. Sertakan aturan GUI dan konteks yang sudah ada; source strategi/engine serta pekerjaan lain tetap di luar paket commit ini.
+- Impor AAVEUSDC aggTrades November 2026 dari CSV pengguna ke partisi aktif; receipt 876 COMMITTED, 1.392.118 baris, tanpa duplikat/kandidat gap saat impor. CSV cocok byte-for-byte dengan ZIP lokal.
+- Audit 18 partisi/19.965.662 baris: hash katalog, jumlah baris, batas bulan, nilai, urutan waktu dan ID valid; tidak ditemukan duplikat atau pembalikan urutan.
+- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
 
-### 2026-12-22 WIB - Codex - Live Model - Daily Mean Reversion rollout preparation - menunggu rollout
+### 2026-12-22 WIB - Codex - Live Model - Daily Mean Reversion rollout preparation - menunggu bukti penutupan
 
 - Published exact commit 0f8303146bde7db5d6ce6d91dfb5a8276062901b to main; remote verified. Scope: BNB003/LTC005, v19 generic coordinator, selected checkpoint/source pins, isolated Compose deployment, collector symbols, conformance tests and relevant docs. INJ and unrelated research/GUI changes retained locally.
 - Candidate exported from HEAD plus exact 40-file allowlist; 338 passed, 1 skipped, Compose syntax validated, registry/checkpoint and staged source pins verified. Raw run artifacts, account identity and credentials remain external.
 - Server report: prior exact image conformance337 passed/1 skipped, UID/peer and canonical journals valid, wallet/available102 USDC accepted by owner. Journal equity100 each/1.2%/4bps/5x max. Both symbols CROSSED, no BNB/LTC collector events or journal warm-up; 20 existing containers preserved.
 - Cold-start BNB repeated rejected profile scans (100k prints ~146ms per check); persist one unready-session marker as LTC. Add disarmed Compose overlay and concrete [server runbook](../../live_trading/deploy/DAILY_MEAN_REVERSION.md). Engine v19 and checkpoint/model config pins retained. Exact candidate 364 passed/1 skipped including collector extension/restart, disarmed persistent profile/ATR, missing ATR gate and physical102 USDC; Compose command-only override and registry PASS.
-- Next: build revised exact image, configure ISOLATED, roll collector only, warm up two disarmed workers, repeat broker/peer checks and bootstrap/venue parity, report readiness and await separate arming. No production action in laptop session.
+- Revised exact commit e2ce50980d85b6b83b354c4d38b8e33fb1d261bf published to main and remote verified. Next: build exact image, configure ISOLATED, roll collector only, warm up two disarmed workers, repeat broker/peer checks and bootstrap/venue parity, report readiness and await separate arming. No production action in laptop session.
+  Update pemilik: deployment server sudah dilakukan. Receipt/image, margin, readiness dan arming terakhir menunggu sinkronisasi dari sesi Biznet.
+
+### 2026-12-24 WIB - Codex - System - Context review - selesai lokal
+
+- Audit menemukan4 pekerjaan selesai dan11 terbuka; kini5 selesai setelah review. Pekerjaan terbuka dipertahankan sampai ada bukti closure.
+- HANDOFF/BRIEF dipadatkan dan laporan deployment pemilik dicatat; sumber asli ketiga dokumen disimpan dengan checksum di [arsip review](../archive/context-review-20261224_100259/manifest.json). Rolling maintenance merupakan tanggung jawab agen pada penutupan unit kerja; tidak ditemukan job pembersihan periodik pada tooling yang diperiksa.
+- Pemilik menyetujui commit/push dokumentasi konteks agar tersedia bagi sesi Biznet. Arsip memakai atribut Git yang mempertahankan byte asli; bukti deployment terbaru tetap menunggu sinkronisasi.
