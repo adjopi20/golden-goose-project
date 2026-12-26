@@ -150,6 +150,7 @@ def _profile_signals(path, minutes, start, end, *, burst=False, cache_dir=None, 
     features = []
     first_signal_hour = start - hour if burst else start
     first_profile_hour = first_signal_hour - lookback * hour
+    first_full_source_hour = (reader.groups[0][2] + hour - 1) // hour * hour
     history = deque(maxlen=lookback)
     last_eligibility = None
 
@@ -179,7 +180,8 @@ def _profile_signals(path, minutes, start, end, *, burst=False, cache_dir=None, 
                 if reader.ends[group] >= closing:
                     break
                 group += 1
-            current = tuple(np.concatenate(values) for values in zip(*parts)) if parts else None
+            current = (tuple(np.concatenate(values) for values in zip(*parts))
+                       if parts and opening >= first_full_source_hour else None)
             if first_signal_hour <= opening and current is not None and len(history) == lookback and all(
                 previous is not None for previous in history
             ):
@@ -1322,11 +1324,18 @@ def prepare_backtest(request):
     warmup_hours = 30 * 24 if mode == "profile_aggression" else lookback_hours + bar_ms // hour_ms
     vwap_start = vwap_history_start(start_ms, slope_filter, price_position)
     warmup_hours = max(warmup_hours, (start_ms - vwap_start) // hour_ms)
+    if slope_filter == "ema200":
+        warmup_hours = max(warmup_hours, 201)
     warmup_ms = start_ms - warmup_hours * hour_ms
     minutes, cache = candle_cache([request.input], request.cache_dir, id_policy=request.id_policy)
-    if cache["source_start_ms"] > warmup_ms or cache["source_end_ms"] < end_ms - 60_000:
-        raise ValueError(f"Source must cover the UTC test window and {warmup_hours} hours of warm-up")
+    source_first_day = pd.Timestamp(cache["source_start_ms"], unit="ms", tz="UTC").normalize()
+    source_last_day = pd.Timestamp(cache["source_end_ms"], unit="ms", tz="UTC").normalize()
+    if not source_first_day <= start <= end - pd.Timedelta(days=1) <= source_last_day:
+        raise ValueError(f"UTC test dates must be within source coverage: "
+                         f"{source_first_day.date()} through {source_last_day.date()}; "
+                         "missing initial warm-up delays readiness instead of blocking the run")
     replay_end = min(end_ms, cache["source_end_ms"] + 1)
+    first_full_source_hour = (cache["source_start_ms"] + hour_ms - 1) // hour_ms * hour_ms
     timed_scale_out = None
     if mode == "profile_aggression":
         timed_scale_out = (24 * hour_ms, 48 * hour_ms, 0.5)
@@ -1401,14 +1410,16 @@ def prepare_backtest(request):
             )
     else:
         observed_hours = np.unique(
-            minutes.loc[minutes.timestamp_ms.between(warmup_ms, end_ms - 1), "timestamp_ms"]
+            minutes.loc[minutes.timestamp_ms.between(max(warmup_ms, first_full_source_hour),
+                                                      end_ms - 1), "timestamp_ms"]
             // hour_ms
         )
         blocks = np.split(observed_hours, np.flatnonzero(np.diff(observed_hours) != 1) + 1)
-        candles = pd.concat([
-            aggregate_candles(minutes, "1h", int(block[0]) * hour_ms, int(block[-1] + 1) * hour_ms)
-            for block in blocks if len(block)
-        ]).reindex(pd.date_range(
+        frames = [aggregate_candles(minutes, "1h", int(block[0]) * hour_ms, int(block[-1] + 1) * hour_ms)
+                  for block in blocks if len(block)]
+        candles = (pd.concat(frames) if frames else
+                   pd.DataFrame(columns=["open", "high", "low", "close", "volume"],
+                                index=pd.DatetimeIndex([], tz="UTC"))).reindex(pd.date_range(
             pd.Timestamp(warmup_ms, unit="ms", tz="UTC"), end, freq="h", inclusive="left"
         ))
         result = detect_breakout_entries(candles, lookback_hours=lookback_hours)
@@ -1682,7 +1693,7 @@ def prepare_backtest(request):
                       tp1_fraction=0.1 if partial_exit == PARTIAL_L else None),
         start_day=start.date(),
         end_day=(end - pd.Timedelta(days=1)).date(),
-        replay_window=(start_ms, replay_end),
+        replay_window=(max(start_ms, cache["source_start_ms"]), replay_end),
         timing_validator=validate_timing,
         timed_scale_out=timed_scale_out,
         risk_manager=risk_manager,
@@ -1692,6 +1703,11 @@ def prepare_backtest(request):
         max_daily_loss_streak=max_losses,
         metadata=dict(model_id="burst_breakout", timezone="UTC", mode=mode,
                       warmup_hours=warmup_hours, lookback_hours=lookback_hours,
+                      warmup=dict(policy="use available history; wait per combination; no synthetic candles",
+                                  required_start_ms=warmup_ms, source_start_ms=cache["source_start_ms"],
+                                  history_shortfall_ms=max(0, cache["source_start_ms"] - warmup_ms),
+                                  first_complete_bar_open_ms=((cache["source_start_ms"] + bar_ms - 1) // bar_ms * bar_ms),
+                                  first_entry_candidate_ms=min((s["entry_eligible_timestamp_ms"] for s in signals), default=None)),
                       candidate_count=len(signals), one_entry_per_utc_day=daily_limit,
                       max_open_positions=1, **details),
     )

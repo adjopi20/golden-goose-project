@@ -86,9 +86,35 @@ def pilot_info(source):
 
 def burst_warmup_hours(start_ms, cases):
     hour = 3_600_000
-    return max(max(case["lookback_hours"] + 1, (start_ms - vwap_history_start(
-        start_ms, case.get("slope_filter", "off"), case.get("price_position_filter", "off"))) // hour)
-        for case in cases)
+    return max(max(case["lookback_hours"] + 1,
+                   201 if case.get("slope_filter") == "ema200" else 0,
+                   (start_ms - vwap_history_start(
+                       start_ms, case.get("slope_filter", "off"), case.get("price_position_filter", "off"))) // hour)
+               for case in cases)
+
+
+def burst_warmup_notice(settings, cases, info):
+    """Shared GUI notice from each supported model's history requirement."""
+    strategy = settings.get("strategy", "burst_breakout")
+    start = int(pd.Timestamp(settings["first"], tz="UTC").timestamp() * 1000)
+    if strategy == ROLLING_PROFILE:
+        required = rolling_profile_warmup_start(cases, start)
+    elif strategy == VOLUME_PROFILE:
+        required = volume_profile_history(settings, cases, info)["required_start_ms"]
+    elif strategy == "burst_breakout":
+        required = start - burst_warmup_hours(start, cases) * 3_600_000
+    else:
+        return None
+    hours = (start - required + 3_599_999) // 3_600_000
+    if info["first"] <= required:
+        return None
+    available = pd.Timestamp(info["first"], unit="ms", tz="UTC")
+    return (f"Warm-up otomatis: kebutuhan riwayat terpanjang {hours} jam; "
+            f"data tersedia mulai {available:%Y-%m-%d %H:%M:%S} UTC. "
+            "Riwayat sebelum tanggal mulai dipakai jika tersedia. Setiap kombinasi menunggu "
+            "profil dan indikatornya siap; bagian awal periode dapat tanpa trade. "
+            "Tidak ada candle atau data historis yang dibuat-buat.")
+
 
 
 def volume_profile_history(settings, cases, info):
@@ -111,7 +137,7 @@ def volume_profile_history(settings, cases, info):
         train = backtest.block_start(first) - pd.DateOffset(months=backtest.RULES["calibration_months"])
         atr_start = backtest.ny_midnight(train) // backtest.DAY * backtest.DAY - backtest.RULES["atr_days"] * backtest.DAY
         start = min(start, atr_start)
-    return dict(version=1, source_start_ms=info["first"], atr_required=atr_required,
+    return dict(version=1, source_start_ms=info["first"], required_start_ms=start, atr_required=atr_required,
                 window=[max(info["first"], start), min(info["last"] + 1, backtest.bounds(last)[-1])])
 
 
@@ -124,14 +150,15 @@ def pilot_window(settings, cases, info):
     if settings.get("strategy") == VOLUME_PROFILE:
         return volume_profile_history(settings, cases, info)["window"]
     if settings.get("strategy") == ROLLING_PROFILE:
-        return [rolling_profile_warmup_start(cases, start), end]
+        return [max(info["first"], rolling_profile_warmup_start(cases, start)),
+                min(info["last"] + 1, end)]
     lower = start - burst_warmup_hours(start, cases) * hour
     for case in cases:
         if case.get("slope_filter") == "ema200":
             lower = info["first"]
         if case.get("position_exit") == "hourly-atr":
             lower = min(lower, max(info["first"], start - 30 * 24 * hour))
-    return [lower, end]
+    return [max(info["first"], lower), min(info["last"] + 1, end)]
 
 
 def dataset_path(dataset, *, root=None):
@@ -227,17 +254,10 @@ def validate_launch(settings, cases, info):
         if settings["id_policy"] != "error":
             raise ValueError("Rolling Volume Profile memerlukan ID kontinu tanpa segmentasi.")
         longest = max(cases, key=lambda case: case["lookback_bars"] * (900_000 if case.get("calculation_timeframe", "1h") == "15m" else 3_600_000))
-        warmup = rolling_profile_warmup_start(cases, start_ms)
-        if info["first"] > warmup or info["last"] < end_ms:
-            atr_note = ""
-            if any(case.get("atr_filter", "off") != "off" for case in cases):
-                atr_note = " Filter ATR aktif memerlukan 29 candle harian lengkap sebelum awal hari observasi."
-            if any(case.get(key, "off") != "off" for case in cases for key in ("tp_atr_band", "sl_atr_band")):
-                atr_note += " Filter jarak TP/SL terhadap ATR 1H memerlukan 24 jam warm-up sebelum jam mulai."
-            if any(case.get("ema_slope_filter", False) for case in cases):
-                atr_note += " Filter slope EMA 200 memerlukan 201 candle lengkap pada interval setup sebelum mulai."
-            raise ValueError(f"Dataset harus mencakup warm-up {longest['lookback_bars']} bar {longest.get('calculation_timeframe', '1h').upper()} sebelum mulai "
-                             "dan seluruh periode UTC sampai akhir eksklusif."+atr_note)
+        left, right = [pd.Timestamp(info[name], unit="ms", tz="UTC").date()
+                       for name in ("first", "last")]
+        if not left <= first <= last <= right:
+            raise ValueError("Tanggal UTC harus berada dalam cakupan dataset; kurang warm-up menunda entry.")
         model = load_model(ROLLING_MODEL, longest)
         for case in cases:
             type(model.config)(**case)
@@ -262,11 +282,12 @@ def validate_launch(settings, cases, info):
             case.get("mode") != "profile_burst" or case.get("profile_timeframe", "1h") != "1h" for case in cases
         )):
             raise ValueError("Pilot PostgreSQL mendukung Burst Breakout 1H dengan ID kontinu.")
-        warmup_hours = burst_warmup_hours(start_ms, cases)
-        if settings.get("pilot") and any(case.get("position_exit") == "hourly-atr" for case in cases):
-            warmup_hours = max(warmup_hours, 15)
-        if info["first"] > start_ms - warmup_hours * 3_600_000 or info["last"] < end_ms - 60_000:
-            raise ValueError(f"Periode dan warm-up {warmup_hours} jam harus tercakup di dataset.")
+        left, right = [pd.Timestamp(info[name], unit="ms", tz="UTC").date()
+                       for name in ("first", "last")]
+        if not left <= first <= last <= right:
+            raise ValueError(
+                f"Tanggal di tab Dataset dan periode harus berada dalam cakupan {left} sampai {right} UTC. "
+                "Kekurangan warm-up di awal tidak memblokir Run; kombinasi menunggu sampai siap.")
     needs_aggressor = any(
         case.get("flow_entry_confirmation") or case.get("entry_timing") == "flow"
         or case.get("position_sizing") in INITIATIVE_SIZING_MODES

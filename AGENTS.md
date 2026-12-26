@@ -95,6 +95,7 @@ memerlukan kandidat frozen dan periode belum diinspeksi atau data baru.
 Jaga kausalitas candle selesai, readiness, warm-up, urutan print, validasi data,
 ID/provenance, biaya, gross/net, censoring posisi terbuka dan akun independen.
 Jangan force-close hanya karena data berakhir. Detail di protokol sesuai fase.
+Runner, adapter dan GUI mengikuti [kontrak warm-up bersama](docs/sessions/system.md#research-warm-up-dan-readiness).
 
 Research copy selalu dipertahankan. Salinan operasional submodel berada di
 paper_trading ATAU live_trading. Promosi memindahkan paket operasional utuh;

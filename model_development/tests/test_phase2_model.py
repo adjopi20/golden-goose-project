@@ -63,7 +63,7 @@ class ModelBacktest(unittest.TestCase):
             self.assertEqual(len(actual),len(expected))
             self.assertEqual(result['metrics'],original['metrics'])
             self.assertGreater(actual[1]['quantity'],actual[0]['quantity'])
-            self.assertEqual({p.name for p in args.output_dir.iterdir()},{'run.json','trades.parquet','equity_curve.png'})
+            self.assertEqual({p.name for p in args.output_dir.iterdir()},{'run.json','trades.parquet','equity_curve.png','analysis','analysis.json'})
             with self.assertRaises(FileExistsError): run_model(args)
 
     def test_missing_timing_fails_and_json_only_attempt_cannot_be_reused(self):
@@ -151,7 +151,7 @@ class ModelBacktest(unittest.TestCase):
             self.assertEqual(result['replay_window_ms'],[1000,10001])
             rows=pq.read_table(base/'run/trades.parquet').to_pylist()
             self.assertEqual(len({r['trade_id'] for r in rows}),4)
-            self.assertEqual({p.name for p in (base/'run').iterdir()},{'run.json','trades.parquet','equity_curve.png'})
+            self.assertEqual({p.name for p in (base/'run').iterdir()},{'run.json','trades.parquet','equity_curve.png','analysis','analysis.json'})
 
     def test_hype_oos_freezes_saved_threshold_beyond_original_fold_end(self):
         from model_development.models.trend_following_preny_profile_15m.strategy import frozen_direction_oos

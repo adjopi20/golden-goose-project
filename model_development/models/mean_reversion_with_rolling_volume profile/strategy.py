@@ -197,11 +197,19 @@ class RollingVolumeProfile:
             raise ValueError("Declare start and exclusive end at UTC interval boundaries")
         left, right = (int(bound.timestamp() * 1000) for bound in bounds)
         warmup_start = self.config.warmup_start_ms(left)
-        if not source_start_ms <= warmup_start < left < right <= source_end_ms:
-            raise ValueError("Source must cover the full profile warm-up and observation window")
+        if (left >= right or not source_start_ms//DAY <= left//DAY
+                <= (right-1)//DAY <= source_end_ms//DAY):
+            raise ValueError("UTC observation dates must be within source coverage")
+        required_start = warmup_start
+        interval = timeframe_ms(self.config.calculation_timeframe)
+        first_complete = (source_start_ms + interval - 1)//interval*interval
+        warmup_start = max(warmup_start, first_complete)
         window = dict(effective_start_utc=bounds[0].isoformat(),
                       effective_end_exclusive_utc=bounds[1].isoformat(),
                       warmup_start_ms=warmup_start, start_ms=left, end_ms=right,
+                      required_warmup_start_ms=required_start,
+                      history_shortfall_ms=max(0, source_start_ms-required_start),
+                      first_complete_bar_open_ms=first_complete,
                       source_start_ms=int(source_start_ms), source_end_ms=int(source_end_ms))
         self.config = replace(self.config, observation_window=window)
         return window
@@ -289,7 +297,8 @@ class RollingVolumeProfile:
         distance_bars = hours[hours.timestamp_ms >= profile_start]
         if self.config.uses_hourly_atr_gate:
             # Seed the same 1H series for every profile, independent of sweep warm-up.
-            distance_bars = aggregate_candles(minutes, "1h", start_ms//HOUR*HOUR-DAY,
+            first_hour = (window["source_start_ms"] + HOUR - 1)//HOUR*HOUR
+            distance_bars = aggregate_candles(minutes, "1h", max(start_ms//HOUR*HOUR-DAY, first_hour),
                                               as_of_ms//HOUR*HOUR, allow_empty=True)
             distance_bars["end_ms"] = distance_bars.index.as_unit("ms").asi8 + HOUR
         self.distance_atr = {}
@@ -419,7 +428,9 @@ class RollingVolumeProfile:
         self.atr_by_day = {}
         if self.config.atr_filter == "off":
             return
-        first = start_ms//DAY*DAY-29*DAY
+        source_start = (self.config.observation_window or {}).get(
+            "source_start_ms", int(minutes.timestamp_ms.min()) if len(minutes) else as_of_ms)
+        first = max(start_ms//DAY*DAY-29*DAY, (source_start+DAY-1)//DAY*DAY)
         end = as_of_ms//DAY*DAY
         bars = aggregate_candles(minutes, "1d", first, end, allow_empty=True)
         for observed in self._observed_runs(bars):

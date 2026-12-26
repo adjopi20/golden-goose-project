@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("GG_DATASET_ROOT", str(tmp_path / "datasets"))
+    if hasattr(run, "JOBS"):
+        monkeypatch.setattr(run, "JOBS", tmp_path / "jobs")
     storage = tmp_path / "storage"
     storage.mkdir()
     model = tmp_path / plan.ROLLING_PROFILE / "strategy.py"
@@ -205,14 +208,16 @@ def test_gui_ema_slope_sweep_reaches_observe_and_requires_warmup(environment):
     button = input_by_label(app.button, "Run")
     assert not button.proto.disabled, [e.value for e in app.info]
     button.click().run()
-    request = next(run.JOBS.glob("*/job.json"))
+    request = next(((run.ROLLING_MODEL.parent / "runs" / ".jobs")
+                    if hasattr(run, "job_directory") else run.JOBS).glob("*/job.json"))
     grid = json.loads(request.with_name("grid.json").read_text())
     assert {(c["ema_slope_filter"], c["max_fee_r"]) for c in grid} == {
         (False, None), (False, .20), (True, None), (True, .20)}
     info = run.dataset_info(dataset.name)
     boundary = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp() * 1000)
-    with pytest.raises(ValueError, match="EMA 200 memerlukan 201 candle"):
-        run.validate_launch(settings(dataset), grid, dict(info, first=boundary - 200 * 3600000))
+    short_info = dict(info, first=boundary-200*3600000)
+    run.validate_launch(settings(dataset), grid, short_info)
+    assert run.burst_warmup_notice(settings(dataset), grid, short_info)
     run.worker(request.parent.name)
     receipt = read_batch(run.job_output(run.read_json(request)) / "run.json", verify=True)
     assert receipt["status"] == "complete"
@@ -238,8 +243,8 @@ def test_catalogue_alternatives_and_longest_warmup(environment):
     assert all(c["entry_mode"] != "extreme" or c["stop_mode"] != "profile" for c in cases)
     info=run.dataset_info(dataset.name)
     run.validate_launch(settings(dataset),cases,info)
-    with pytest.raises(ValueError, match="200 bar 1H"):
-        run.validate_launch(settings(dataset),cases,dict(info,first=int(pd.Timestamp("2025-01-20",tz="UTC").timestamp()*1000)-200*3600000+1))
+    run.validate_launch(settings(dataset), cases,
+                        dict(info, first=int(pd.Timestamp("2025-01-20", tz="UTC").timestamp()*1000)-200*3600000+1))
     run.validate_launch(dict(settings(dataset),mode="Backtest",initial_equity=1000.,
                              risk_pct=1.,leverage=5.),cases,info)
     geometric, geometric_blocked, _ = plan.rolling_profile_cases(choices, observe=False)
@@ -674,3 +679,85 @@ def test_gui_status_failure_keeps_primary_traceback(environment,monkeypatch,caps
     assert 'primary runner failure' in capsys.readouterr().err
     assert 'secondary GUI status failure' in caplog.text
     assert run.read_json(run.JOBS/run_id/'job.json')['status']!='complete'
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+@pytest.mark.parametrize("cold", [False, True, "short"])
+def test_available_history_cli_gui_parity(environment, mode, cold):
+    import importlib
+    _, dataset, _ = environment
+    start = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp()*1000)
+    if cold:
+        raw = pq.read_table(dataset).to_pandas()
+        raw = raw.loc[raw.timestamp >= start+2]
+        if cold == "short":
+            raw = raw.loc[raw.timestamp < start+3600000]
+        raw.to_parquet(dataset, index=False, row_group_size=97)
+    chosen = dict(settings(dataset), mode=mode, initial_equity=1000., risk_pct=1., leverage=5.)
+    choices = defaults()
+    choices.update(entry_mode=["extreme"], stop_mode=["reward_risk"],
+                   tp_atr_band=["off"], max_fee_r=[None], max_fee_tp=[None])
+    cases, _, _ = plan.rolling_profile_cases(choices, observe=mode=="Observe")
+    base = dict(cases[0])
+    cases = [dict(base, lookback_bars=n, recent_bars=2) for n in (4, 12)]
+    cases += [dict(base, lookback_bars=12, recent_bars=2, ema_slope_filter=True)]
+    info = run.dataset_info(dataset.name)
+    run.validate_launch(chosen, cases, info)
+    assert bool(run.burst_warmup_notice(chosen, cases, info)) == bool(cold)
+    if cold:
+        assert run.pilot_window(chosen, cases, info)[0] == info["first"]
+    ident = run.launch_run(chosen, cases)
+    run.worker(ident)
+    request = run.read_json((run.job_directory(dict(settings=chosen,id=ident))
+                             if hasattr(run, "job_directory") else run.JOBS/ident)/"job.json")
+    assert request["status"] == "complete", request.get("error")
+    gui = run.job_output(request)
+    receipt = read_batch(gui/"run.json", verify=True)
+    cli = dataset.parent.parent/"cli-output"
+    grid = cli.parent/"cli-grid.json"
+    grid.write_text(json.dumps(run.make_grid(chosen, cases)))
+    module, arguments = run.runner_args(chosen, info, grid, cli)
+    importlib.import_module(module).main(arguments)
+    direct = read_batch(cli/"run.json", verify=True)
+    assert direct["status"] == "complete"
+    left = pq.read_table(gui/"trades.parquet").to_pandas()
+    right = pq.read_table(cli/"trades.parquet").to_pandas()
+    # Invocation identities differ; compare complete economic/timing rows.
+    ignored = {"run_id", "portfolio_id", "job_id", "submodel_account"}
+    columns = [c for c in left.columns if c not in ignored]
+    pd.testing.assert_frame_equal(left[columns].reset_index(drop=True),
+                                  right[columns].reset_index(drop=True))
+    windows = [j["window"] if "window" in j else j["metadata"]["window"]
+               for j in receipt["jobs"]]
+    assert all(w["start_ms"] == start for w in windows)
+    if cold:
+        assert all(w["history_shortfall_ms"] > 0 for w in windows)
+        assert all(w["first_complete_bar_open_ms"] == start+3600000 for w in windows)
+        # EMA has no seed in this short source and remains an honest zero-trade case.
+        assert receipt["jobs"][-1].get("counts", {}).get("closed_trades", 0) == 0
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_cold_start_gui_shows_readiness_instead_of_blocking(environment, monkeypatch, mode):
+    from model_development import research_gui
+    _, dataset, _ = environment
+    start = int(pd.Timestamp("2025-01-20", tz="UTC").timestamp()*1000)
+    raw = pq.read_table(dataset).to_pandas()
+    raw.loc[raw.timestamp >= start+2].to_parquet(dataset, index=False)
+    monkeypatch.setattr(research_gui, "run_status", lambda: (None, False))
+    info = run.dataset_info(dataset.name)
+    chosen = dict(settings(dataset), mode=mode, initial_equity=1000., risk_pct=1., leverage=5.)
+    cases, _, _ = plan.rolling_profile_cases(defaults(), observe=mode=="Observe")
+    code = """
+import streamlit as st
+from model_development.research_gui import finish_sweep
+finish_sweep(st.session_state['chosen'], st.session_state['info'], {}, {},
+             lambda *a, **k: (st.session_state['cases'], 0, {}), 'cold-shared')
+"""
+    app = AppTest.from_string(code)
+    for k,v in dict(chosen=chosen,info=info,cases=cases).items(): app.session_state[k]=v
+    app.session_state['cold-shared-preview'] = True
+    app.run()
+    assert not app.exception
+    assert not app.button(key='cold-shared-run').proto.disabled
+    assert any('Warm-up otomatis' in x.value for x in app.info)

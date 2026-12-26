@@ -55,7 +55,9 @@ class MonthlySDTests(unittest.TestCase):
             self.assertEqual(metadata['configuration']['observation_window']['effective_start_utc'],'2025-02-01T00:00:00+00:00')
             self.assertEqual(metadata['configuration']['observation_window']['effective_end_exclusive_utc'],'2025-03-01T00:00:00+00:00')
             self.assertEqual(metadata['entry_fee_bps'],4.)
-            self.assertEqual(sorted(p.name for p in out.iterdir()),['run.json','trades.parquet'])
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                ['analysis','analysis.json','run.json','trades.parquet'])
+            self.assertEqual(json.loads((out/'analysis.json').read_text())['status'], 'complete')
             self.assertEqual(pq.read_table(out/'trades.parquet').num_rows,0)
 
     def snapshot(self, close=70, boundary=86400000):

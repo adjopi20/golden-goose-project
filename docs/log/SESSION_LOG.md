@@ -53,12 +53,6 @@ bukan pasangan entri progres per prompt.
 
 - Owner meminta agent berhenti mengeksekusi impor dan hanya memberi command. Background job pwsh-4bda13e1a7ae4eb2 dihentikan sebelum bulan 2021-02.
 
-### 2026-12-20 WIB - Codex - Live Model - INJUSDT CHECKPOINT-004 - selesai lokal
-
-- Owner selected INJUSDT_0025 from125059 Backtest, superseding001. Frozen505trades/net44.333656R/return51.24015%/closedDD11.4274%/loss streak6 with1000USDT/1%/5bps. Source snapshot, committed ledger, analysis and exact dependency pins verified and archived. Previous checkpoint bytes retained; active index points to004.
-- Local v18 package mr_volume_profile_injusdt_checkpoint_004:100USDT/1% own-equity risk, fee5bps, max5 leverage; inside/favored/first_touch/next distinct aggregate print, RR1.2, one candidate/session, retry and optional filters Off. Market/full reduce-only POC limit/native fixed SL/next NY deadline. External UID/peer account settings; burst group and known Burst UID rejected to protect symbol ownership. BNB package and shared engine unchanged.
-- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
-
 ### 2026-12-21 WIB - Codex - Live Model - LTCUSDC CHECKPOINT-005 - selesai lokal
 
 - Owner selected LTCUSDC_0002 from gui_20261221_140652, superseding LTC v31. Frozen Observe 120 trades/net27.8024R/PF1.7300/WR62.50%/DD2.4095R/loss streak3; fee4bps. Full configuration, receipt, committed batch ledger, snapshot and dependency hashes pinned. v31 remains historical in index.
@@ -91,3 +85,11 @@ bukan pasangan entri progres per prompt.
 - Audit menemukan4 pekerjaan selesai dan11 terbuka; kini5 selesai setelah review. Pekerjaan terbuka dipertahankan sampai ada bukti closure.
 - HANDOFF/BRIEF dipadatkan dan laporan deployment pemilik dicatat; sumber asli ketiga dokumen disimpan dengan checksum di [arsip review](../archive/context-review-20261224_100259/manifest.json). Rolling maintenance merupakan tanggung jawab agen pada penutupan unit kerja; tidak ditemukan job pembersihan periodik pada tooling yang diperiksa.
 - Pemilik menyetujui commit/push dokumentasi konteks agar tersedia bagi sesi Biznet. Arsip memakai atribut Git yang mempertahankan byte asli; bukti deployment terbaru tetap menunggu sinkronisasi.
+
+### 2026-12-26 - Codex - System/Model Dev - Shared research warm-up - selesai
+
+- Audit empat family GUI dan adapter CLI Pre-NY. Runner memakai histori tersedia; Rolling VP kini menunggu tiap konfigurasi, mengecualikan candle awal parsial dari profil/EMA/ATR dan mempertahankan tanggal laporan serta batas integritas.
+- Kandidat source-only dari d8b0b66 diuji terpisah dari perubahan lokal sesi lain. Aturan entry/exit/sizing, fallback ATR fixed VP dan eligibility kalender VWAP tetap mengikuti model; cache memuat source/konfigurasi/window baru.
+- Verifikasi kandidat mencakup 289 kasus berbeda melalui beberapa eksekusi: 281 pass pada suite luas, 11 pass setelah koreksi tiga fixture/ekspektasi lama dan penambahan dua kasus sangat pendek. Tambahan 18 tes histori/gap lulus. CLI/worker GUI dan AppTest mencakup Observe/Backtest, nol trade, campuran readiness, source parsial, future-invariance dan seed.
+- Satu tes detail GUI read_ledger menghasilkan None; kegagalan yang sama direproduksi pada HEAD d8b0b66 tanpa patch. Ini batas existing di luar warm-up dan bukan klaim full suite bersih. Tes output VWAP/Phase2 diselaraskan dengan analysis otomatis existing.
+- Publikasi hanya allowlist warm-up, fixture dan kontrak; source lokal lain dipertahankan. Tidak ada worker studi pengguna saat pemeriksaan; dua Streamlit tidak direstart. Tidak ada perubahan dataset/run historis atau deployment.

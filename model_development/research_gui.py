@@ -27,6 +27,7 @@ from model_development.research_plan import (
     ROLLING_CATALOGUE, ROLLING_PROFILE, rolling_profile_cases,
 )
 from model_development.research_run import (
+    burst_warmup_notice,
     JOBS, SWEEP_STRATEGIES, VP_RUNS, VOLUME_PROFILE, VWAP, RunBusy, dataset_info, dataset_path,
     is_v31_replay, job_output, launch_run, list_datasets, make_grid, read_json, recent_jobs, run_status,
     PILOT_SOURCE, pilot_info, runner_args, validate_launch,
@@ -1496,6 +1497,10 @@ def finish_sweep(settings, info, choices, required, expand, cutoff, preview=swee
 
     if reason:
         st.info(reason)
+    else:
+        notice = burst_warmup_notice(settings, ready, info)
+        if notice:
+            st.info(notice)
     _, busy = run_status()
     if busy:
         st.info("Satu batch GUI sedang aktif.")

@@ -11,7 +11,7 @@ documentation di AGENTS; perbarui konteks pada penutupan unit kerja terkait.
 
 ## Baca sebelum mulai (urut — jangan baca semuanya)
 
-Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan-sesi), lalu baca bagian yang relevan di bawah.
+Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#mulai-atau-lanjutkan), lalu baca bagian yang relevan di bawah.
 
 1. `model_development/models/<model>/BRIEF.md` dan
    `docs/catalogue/<strategy>.json`, bila tersedia.
@@ -22,6 +22,11 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan
    dikerjakan.
 
 ## Batasan (protokol mengikat)
+
+- Model/indikator mendeklarasikan kebutuhan histori; adapter/runner menunda entry
+  sampai siap. Kekurangan prehistory sendiri tidak menggagalkan run. Ikuti
+  [kontrak warm-up bersama](system.md#research-warm-up-dan-readiness) pada
+  semua model baru dan perubahan adapter, dengan regresi CLI/GUI.
 
 - OBSERVE fixed-risk fee-only → SELECTION (rolling 8/2 bulan) → FINAL OOS
   terpisah. Setiap pilihan berbasis outcome = selection.

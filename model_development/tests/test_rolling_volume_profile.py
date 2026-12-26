@@ -1078,3 +1078,16 @@ def test_reward_stop_diagnostics_use_fill_and_skip_prefill_extreme(tmp_path):
     assert episode["stop_touch_ms"] == 2
     assert episode["poc_touch_ms"] == 3
     assert episode["entry_price"] == 94.
+
+
+def test_partial_source_day_does_not_seed_daily_atr():
+    from dataclasses import replace
+    minutes = daily_minutes(np.full(31, 2.))
+    complete = extreme_model(atr_filter="p15_p85")
+    complete._prepare_atr_filter(minutes, start_ms=29*DAY, as_of_ms=31*DAY)
+    partial = extreme_model(atr_filter="p15_p85")
+    partial.config = replace(partial.config, observation_window={"source_start_ms": 1})
+    partial._prepare_atr_filter(minutes, start_ms=29*DAY, as_of_ms=31*DAY)
+    assert 29*DAY in complete.atr_by_day
+    assert 29*DAY not in partial.atr_by_day
+    assert 30*DAY in partial.atr_by_day
