@@ -258,6 +258,8 @@ def catalog(paths):
                     "strategy": strategy,
                     "run": run.get("run_id"),
                     "job": job.get("job_id"),
+                    "ledger_job": account.get("job_id") or job.get("job_id"),
+                    "ledger_configuration": account.get("configuration_id") or job.get("configuration_id") or run.get("configuration_id"),
                     "portfolio": account.get("portfolio_id"),
                     "instrument": job.get("instrument") or receipt.get("instrument"),
                     "pnl_unit": job.get("pnl_unit") or receipt.get("pnl_unit"),
@@ -281,28 +283,47 @@ def catalog(paths):
 def detail(row):
     run = read_receipt(Path(row["path"]))
     for job, receipt, account in entries(run):
-        if (job.get("job_id"), account.get("portfolio_id")) == (row["job"], row["portfolio"]):
+        selected = row.get("portfolio") or row.get("ledger_configuration") or row.get("job")
+        account_id = (account.get("portfolio_id") or account.get("configuration_id")
+                      or job.get("configuration_id") or job.get("job_id"))
+        if (job.get("job_id"), account_id) == (row["job"], selected):
             return run, job, receipt, account
     raise ValueError("Identitas job berubah. Muat ulang histori.")
 
 
+def _ledger_filters(row, columns):
+    """Batch job labels and account ledger IDs belong to different namespaces."""
+    ledger_job = row.get("ledger_job", row.get("job"))
+    identities = (("portfolio_id", row.get("portfolio")),
+                  ("configuration_id", row.get("ledger_configuration") or row.get("portfolio") or row.get("job")),
+                  ("job_id", ledger_job))
+    identity = next(((name, value) for name, value in identities
+                     if name in columns and value is not None), None)
+    if identity is None:
+        raise ValueError("Identitas akun tidak tersedia di ledger.")
+    filters = [identity]
+    for name, value in (("instrument", row.get("instrument")), ("job_id", ledger_job),
+                        ("configuration_id", row.get("ledger_configuration")),
+                        ("submodel_id", row.get("submodel"))):
+        if name in columns and value is not None and name != identity[0]:
+            filters.append((name, value))
+    return [(name, "=", value) for name, value in filters]
+
+
 def read_ledger(row, *, master=None, all_accounts=False):
     """Read only one account, by saved identities, from the master ledger."""
+    import pandas as pd
     receipt = Path(row["path"])
     if master is not None:
+        if all_accounts:
+            return master.copy()
         if receipt.name == "audit.json":
             symbol, scenario = row["portfolio"].split("::", 1)
             mask = master.symbol.eq(symbol) & master.scenario.eq(scenario)
-        elif "portfolio_id" in master:
-            mask = master.portfolio_id.eq(row["portfolio"])
-        elif "configuration_id" in master:
-            mask = master.configuration_id.eq(row["portfolio"])
         else:
-            raise ValueError("Identitas akun tidak tersedia di ledger.")
-        if "instrument" in master:
-            mask &= master.instrument.eq(row["instrument"])
-        if "job_id" in master and row.get("job") is not None:
-            mask &= master.job_id.eq(row["job"])
+            mask = pd.Series(True, index=master.index)
+            for name, _, value in _ledger_filters(row, master.columns):
+                mask &= master[name].eq(value)
         return master.loc[mask].copy()
     if receipt.name == "audit.json" and row["portfolio"]:
         symbol, scenario = row["portfolio"].split("::", 1)
@@ -314,27 +335,21 @@ def read_ledger(row, *, master=None, all_accounts=False):
                                       "equity_after": "equity_after_exit"}).assign(
                                           record_type="closed_trade", direction=ledger.side.map({1: "long", -1: "short"}))
     path = receipt.with_name("trades.parquet")
-    if not row["portfolio"]:
-        return None
     if not path.is_file():
         import pandas as pd
         parts = [ledger for record, ledger in checkpoint_records(receipt.parent)
                  if any(job.get("job_id") == row["job"] for job in record["jobs"])]
         if not parts:
             return None
-        return pd.concat([pq.read_table(part, filters=[("portfolio_id", "=", row["portfolio"])]).to_pandas()
+        return pd.concat([pq.read_table(part, filters=None if all_accounts else
+                              _ledger_filters(row, pq.read_schema(part).names)).to_pandas()
                           for part in parts], ignore_index=True)
     schema = pq.read_schema(path)
-    if "portfolio_id" in schema.names:
-        filters = [("portfolio_id", "=", row["portfolio"])]
-    elif row["strategy"] in {"mean_reversion_by_vwap", "mean_reversion_with_rolling_volume profile"} and row["phase"] == "observation":
-        filters = [("configuration_id", "=", row["portfolio"]), ("instrument", "=", row["instrument"])]
-    else:
-        return None
-    return pq.read_table(path, filters=None if all_accounts else filters).to_pandas()
+    filters = None if all_accounts else _ledger_filters(row, schema.names)
+    return pq.read_table(path, filters=filters).to_pandas()
 
 # Analysis outputs are derived artifacts. The original receipt and ledger stay immutable.
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 3
 
 
 def _json_key(value):
@@ -737,11 +752,14 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
                 config.setdefault("end_date",pd.to_datetime(run["end_ms"],unit="ms",utc=True).isoformat())
             row = dict(index=len(summary),strategy=strategy,
                 phase=run.get("phase","observation" if "observe" in run.get("protocol","") else None),
-                path=str(path),run=run.get("run_id"),run_status="complete",job_status="complete",
+                path=str(path),run=run.get("run_id"),created=run.get("created_at"),
+                run_status="complete",job_status="complete",
                 instrument=job.get("instrument",metadata.get("instrument")),
                 pnl_unit=job.get("pnl_unit",metadata.get("pnl_unit")),
                 start=config.get("start_date",run.get("start_date")),
                 end=config.get("end_date",run.get("end_date")),job=job.get("job_id",job.get("configuration_id",run.get("configuration_id"))),
+                ledger_job=account.get("job_id") or job.get("job_id"),
+                ledger_configuration=account.get("configuration_id") or job.get("configuration_id") or run.get("configuration_id"),
                 portfolio=account.get("portfolio_id"),submodel=account.get("submodel_id"),
                 configuration=_json_key({k:v for k,v in config.items() if k not in ("start_date","end_date")}),
                 execution=_json_key(job.get("execution",run.get("config",{}))))
@@ -749,6 +767,16 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
             summary.append(row)
         if not summary:
             raise ValueError("No completed accounts in receipt")
+        def merge_metrics(row, calculated):
+            for name in ("trade_count", "trades", "total_r", "net_pnl_after_fees_slippage",
+                         "gross_pnl_before_fees_slippage", "total_fees"):
+                if row.get(name) is not None and not math.isclose(float(row[name]), calculated[name], rel_tol=1e-8, abs_tol=1e-8):
+                    raise ValueError(f"Summary and account ledger totals disagree: batch_job={row['job']!r}, "
+                                     f"ledger_job={row['ledger_job']!r}, portfolio={row['portfolio']!r}, "
+                                     f"metric={name}, summary={row[name]!r}, ledger={calculated[name]!r}")
+            for name, value in calculated.items():
+                row.setdefault(name, value)
+
         daily = {}
         period_rows=[]
         period_data={}
@@ -768,11 +796,15 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
                 group_columns = ([identity] if identity else []) + (["instrument"] if "instrument" in frame else [])
                 groups = {tuple(k) if isinstance(k,tuple) else (k,):v
                           for k,v in frame.groupby(group_columns,dropna=False,sort=False)} if group_columns else {():frame}
+                def account_trades(row):
+                    filters = dict((name, value) for name, _, value in _ledger_filters(row, frame.columns))
+                    selected = (groups.get(tuple(filters[name] for name in group_columns), frame.iloc[:0])
+                                if all(name in filters for name in group_columns) else frame)
+                    return read_ledger(row, master=selected)
+
                 expanded=[]
                 for row in summary:
-                    groupkey = ([row["portfolio"]] if identity=="portfolio_id" else [row["portfolio"] or row["job"]] if identity else [])
-                    if "instrument" in frame:groupkey.append(row["instrument"])
-                    trades=groups.get(tuple(groupkey),frame.iloc[:0])
+                    trades=account_trades(row)
                     variants=trades.submodel_id.dropna().unique() if "submodel_id" in trades and row["submodel"] is None else []
                     if len(variants)>1:
                         for submodel in variants:
@@ -781,21 +813,14 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
                 summary=expanded
                 for index,row in enumerate(summary):
                     row["index"]=index
-                    groupkey = ([row["portfolio"]] if identity=="portfolio_id" else [row["portfolio"] or row["job"]] if identity else [])
-                    if "instrument" in frame:groupkey.append(row["instrument"])
-                    trades = groups.get(tuple(groupkey),frame.iloc[:0])
-                    if row["submodel"] is not None and "submodel_id" in trades:
-                        trades=trades.loc[trades.submodel_id.astype(str).eq(row["submodel"])]
-                    if "job_id" in trades and row["job"] is not None:
-                        trades = trades.loc[trades.job_id.eq(row["job"])]
+                    trades = account_trades(row)
                     if not {"net_R","net_pnl","gross_pnl","fees"}<=set(frame):
                         continue
                     records = trades.rename(columns={"net_R":"r","net_pnl":"pnl","gross_pnl":"gross_pnl_before_costs"}).to_dict("records")
                     from model_development.phase_2.lifecycle_output import observation_metrics
                     calculated = observation_metrics(records)
-                    # Preserve existing account semantics, fill missing summaries only.
-                    for name,value in calculated.items():
-                        row.setdefault(name,value)
+                    # Reconcile the selected account before preserving its phase-specific metrics.
+                    merge_metrics(row, calculated)
                     stability,periods=period_stability(trades,row["start"],row["end"],
                         months=int(run.get("train_months",8)),step=int(run.get("train_step_months",2)))
                     row.update(stability)
@@ -817,8 +842,7 @@ def analyze_run(path, *, iterations=1000, block_days=7, seed=1729):
         if ledger.is_file() and "frame" in locals() and frame.empty:
             from model_development.phase_2.lifecycle_output import observation_metrics
             for row in summary:
-                for name,value in observation_metrics([]).items():
-                    row.setdefault(name,value)
+                merge_metrics(row, observation_metrics([]))
                 row.setdefault("max_drawdown_r",0.)
         effects=parameter_effects(summary,daily,days,period_data=period_data,iterations=iterations,block_days=block_days,seed=seed)
         # Fail closed if any source changed while reading.
@@ -869,6 +893,11 @@ def compact_summary(path):
         raise ValueError("Summary checksum mismatch")
     result=pq.read_table(summary).to_pylist()
     for row in result:
+        # Raw Observe identifies its account by configuration_id. Match the
+        # legacy receipt adapter so GUI detail can still select its ledger.
+        row.setdefault("created", None)
+        if row.get("portfolio") is None:
+            row["portfolio"] = row.get("ledger_configuration") or row.get("job")
         row.update({"config:"+k:v for k,v in saved_variations(
             json.loads(row["configuration"]),{},row["strategy"]).items()})
     return result

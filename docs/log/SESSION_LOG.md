@@ -53,12 +53,6 @@ bukan pasangan entri progres per prompt.
 
 - Owner meminta agent berhenti mengeksekusi impor dan hanya memberi command. Background job pwsh-4bda13e1a7ae4eb2 dihentikan sebelum bulan 2021-02.
 
-### 2026-12-21 WIB - Codex - Live Model - LTCUSDC CHECKPOINT-005 - selesai lokal
-
-- Owner selected LTCUSDC_0002 from gui_20261221_140652, superseding LTC v31. Frozen Observe 120 trades/net27.8024R/PF1.7300/WR62.50%/DD2.4095R/loss streak3; fee4bps. Full configuration, receipt, committed batch ledger, snapshot and dependency hashes pinned. v31 remains historical in index.
-- Local v18 package mr_volume_profile_ltcusdc_checkpoint_005:100USDC/1.2% own-equity risk/4bps/max5 leverage. Outside-inclusive/favored/first_touch/on_setup, min1%, RR1, retry60min after failed filter with inside-VA rearm,1x. Native reduce-only POC LIMIT, mirrored SL, next-NY deadline; external account settings. BNB/INJ unchanged.
-- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
-
 ### 2026-12-21 WIB - Codex - System/Live Model - Generic coordinated account - selesai lokal
 
 - Owner chose USDC-only BNB003 and LTC005 for shared physical100USDC; independent100USDC geometric journals and 1.2% risk each. External Binance sub-account to be chosen later. INJ004 preparation remains available.
@@ -93,3 +87,11 @@ bukan pasangan entri progres per prompt.
 - Verifikasi kandidat mencakup 289 kasus berbeda melalui beberapa eksekusi: 281 pass pada suite luas, 11 pass setelah koreksi tiga fixture/ekspektasi lama dan penambahan dua kasus sangat pendek. Tambahan 18 tes histori/gap lulus. CLI/worker GUI dan AppTest mencakup Observe/Backtest, nol trade, campuran readiness, source parsial, future-invariance dan seed.
 - Satu tes detail GUI read_ledger menghasilkan None; kegagalan yang sama direproduksi pada HEAD d8b0b66 tanpa patch. Ini batas existing di luar warm-up dan bukan klaim full suite bersih. Tes output VWAP/Phase2 diselaraskan dengan analysis otomatis existing.
 - Publikasi hanya allowlist warm-up, fixture dan kontrak; source lokal lain dipertahankan. Tidak ada worker studi pengguna saat pemeriksaan; dua Streamlit tidak direstart. Tidak ada perubahan dataset/run historis atau deployment.
+
+### 2026-12-26 - Codex - UI/System - Summary to ledger identity - selesai
+
+- Pisahkan job histori/batch dari ledger_job/ledger_configuration; samakan filter file/master dan pertahankan instrument/submodel. Raw Observe dan ringkasan legacy tanpa portfolio memakai identitas konfigurasi; detail menerima identitas legacy yang sama. Konfigurasi eksplisit memisahkan portfolio bernama sama.
+- Verifikasi dan integrasikan perbaikan lokal shared analyzer v3 yang satu konteks: rekonsiliasi akun dan isolasi identitas; tanpa menebak suffix atau mengubah receipt/ledger. Deklarasi Off pada fixture dibuat mandiri dari katalog lokal yang belum dipublikasikan.
+- Kandidat exact fb9b327 plus allowlist: 106 tes lulus, termasuk delapan family x dua fase x lima layout, legacy/null portfolio, cache, mismatch, zero dan AppTest panel detail yang sebelumnya gagal. Kegagalan detail pada catatan warm-up kini terselesaikan.
+- Pemeriksaan read-only run ETHUSDC finalized20261225 membuka satu akun dari72 dengan214 baris ledger. Hash/size/mtime run.json, trades.parquet dan analysis.json tetap sama; tidak mengulang simulasi atau mengubah data hasil existing.
+- Publikasi hanya source, tes, kontrak identitas dan catatan terkait. Perubahan lokal sesi lain dipertahankan; tidak ada restart service atau deployment.

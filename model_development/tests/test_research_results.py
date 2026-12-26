@@ -198,6 +198,9 @@ def test_parameter_analysis_activation_interaction_cache_and_no_replay(tmp_path,
     from model_development.research_results import analyze_run
     from model_development.phase_2.lifecycle_output import observation_metrics
     from model_development import research_storage
+    # This synthetic parameter is independent of unpublished catalogue changes.
+    import model_development.research_results as analysis
+    monkeypatch.setattr(analysis, "_off_levels", lambda strategy: {"max_fee_r": "null", "test_flag": "false"})
     folder=tmp_path/"mean_reversion_by_volume_profile"/"runs"/"synthetic"
     folder.mkdir(parents=True)
     jobs=[];ledger=[]
@@ -378,3 +381,18 @@ def test_single_observe_receipt_calendar_and_configuration(tmp_path):
     assert row["trade_count"]==1 and row["total_r"]==2.
     assert json.loads(row["configuration"])==dict(max_fee_r=.2)
     assert row["stability_complete_months"]==12
+    from model_development.research_results import compact_summary
+    display=compact_summary(path)[0]
+    assert display["portfolio"]=="raw" and "created" in display
+
+
+def test_raw_summary_detail_keeps_legacy_null_portfolio(tmp_path):
+    import pytest
+    from model_development import research_results as results
+    from unittest.mock import patch
+    run = dict(jobs=[dict(job_id="raw", metadata=dict(accounts=[dict(portfolio_id="raw")]))])
+    row = dict(path=str(tmp_path/"run.json"), job="raw", portfolio=None)
+    with patch.object(results, "read_receipt", return_value=run):
+        assert results.detail(row)[1]["job_id"] == "raw"
+        with pytest.raises(ValueError, match="Identitas job berubah"):
+            results.detail(dict(row, job="other"))

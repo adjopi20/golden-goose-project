@@ -549,3 +549,17 @@ Source discontinuity evidence may include kind=forward_id_gap or backward_id_tra
 VWAP home migration, 2026-11-01: artifact schemas/counts remain unchanged. Source
 hashes and source-derived batch IDs change; historical output is not rewritten
 or automatically resumed under another model path. See newest PROTOCOL record.
+
+
+## Identitas ringkasan dan ledger
+
+Job tampilan/batch dan job akun ledger adalah domain berbeda. Ringkasan turunan
+menyimpan job parent untuk histori, ledger_job dan ledger_configuration untuk
+memilih akun, serta portfolio/submodel/instrument bila tersedia. Pembaca file
+Parquet dan master memori memakai filter yang sama sesuai kolom schema.
+Configuration ID raw Observe tetap dikenali ketika portfolio tidak tersedia;
+ringkasan/cache lama tetap dapat dipakai lewat identitas yang dideklarasikan.
+Semua identitas eksplisit yang tersedia harus cocok. Jangan menebak suffix job
+atau memperluas ke semua akun untuk mengatasi identitas hilang/tidak cocok.
+Permintaan semua akun memerlukan opsi eksplisit. Detail GUI hanya membaca
+receipt/ledger existing dan mempertahankan bytes hasil serta bukti sumber.
