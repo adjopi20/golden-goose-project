@@ -1,0 +1,94 @@
+{
+  "schema": "operational_model_package_v1",
+  "model": "burst_breakout",
+  "symbol": "ZECUSDC",
+  "venue": "binance",
+  "product": "linear_quote_margined",
+  "status": "prepared_offline_not_activated",
+  "contract": "BURST-ZECUSDC-CP002-B24-5M10M-RME24-BASELINE-001",
+  "allocation_id": "burst_zecusdc_24h_b_5m10m_rm_e24_baseline",
+  "journal": "burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite",
+  "pnl_unit": "USDC",
+  "quantity_unit": "ZEC",
+  "risk_fraction": 0.01,
+  "notional_equity_cap": 5,
+  "fee_bps_per_side": 4,
+  "initial_equity": null,
+  "allocation_policy": "Require explicit external allocation; independent geometric journal; no allocation approved by packaging",
+  "engine_release": {
+    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
+    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
+  },
+  "strategy_sha256": "ef63b3f0aae1023b666795a92b9b33de60de601f72cfd59c73e4de79d6562608",
+  "dependencies": {
+    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
+    "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+    "utils/model_registry.py": "bb0ce739c0d9268890f9b81575006c2a1c4a571100a0e89847535e518bdca750"
+  },
+  "model_files": {
+    "model_config.json": "5e5d0dff0e3cf6d46a66b8f78d64e9dcccd611170638378d2b2530df052f0d0e"
+  },
+  "model_config": {
+    "mode": "profile_burst",
+    "profile_timeframe": "1h",
+    "daily_entry_profile": "1x",
+    "direction": "both",
+    "stop_anchor": "poc",
+    "setup_variant": "b",
+    "lookback_hours": 24,
+    "flow_entry_confirmation": true,
+    "flow_timeframes": "5m_10m",
+    "flow_interpretation": "static",
+    "entry_gate": false,
+    "slope_filter": "off",
+    "price_position_filter": "off",
+    "max_risk_distance_percentile": null,
+    "max_fee_r": null,
+    "entry_filter": null,
+    "trailing": "initial_stop_until_2r_double_r",
+    "partial_exit": "tp10_at_1r",
+    "risk_exit_hours": 24,
+    "position_sizing": null
+  },
+  "execution_risk_management": "rm-e",
+  "checkpoint": {
+    "id": "CHECKPOINT-002",
+    "path": "model_development/models/burst_breakout/checkpoints/checkpoint_002_zecusdc_m1.json",
+    "sha256": "e60d49e0373d57abe2ff3c10f082d1e272fff50efbaa5899f46ffba21b8696a5"
+  },
+  "source_run": "model_development/models/burst_breakout/runs/zecusdc_top5_geometric_20261228_002952_7400106",
+  "source_job": "ZECUSDC_aad915e3479316d7",
+  "research_source": {
+    "path": "model_development/models/burst_breakout/archive/pinned_sources/7b65541c8b39e8536c61fd99e8a4d1c27a6ddd37f87d5c88546d41cd21921144/strategy.py",
+    "sha256": "7b65541c8b39e8536c61fd99e8a4d1c27a6ddd37f87d5c88546d41cd21921144"
+  },
+  "tags": [
+    "Fixed Fractional Risk - 1% Equity",
+    "No Initiative Boost",
+    "Single Entry - No Capital Addition",
+    "RM-E - 10% at 1R - Initial Stop Until 2R - Full Exit 24H"
+  ],
+  "futures_capabilities": {
+    "burst_zecusdc_24h_b_5m10m_rm_e24_baseline": "market"
+  },
+  "activation": {
+    "allowed": false,
+    "requirements": [
+      "explicit arming authorization",
+      "external allocation and Binance UID",
+      "broker preflight and symbol ownership",
+      "venue quantity/tick/notional checks",
+      "fresh 25H profile and causal flow warmup",
+      "worker/collector/notifier deployment approval"
+    ]
+  },
+  "execution_notes": {
+    "deadline": "First reconciled actual entry fill + 24H, rebound before/after lifecycle cycles and restart; time_exit_24h reason",
+    "stop": "Exchange-native close-position stop; guarded replacement inherited from pinned v19; initial POC until 2R, then +1R/2R/4R locks at 2R/4R/8R",
+    "partial": "10% original quantity reduce-only limit at +1R; remainder full market close at 24H or protective stop",
+    "timing_difference": "Backtest uses next observed print; live uses fresh confirmation and executable quotes with native fills, tick/lot/min-notional and latency constraints",
+    "accounting": "Actual fills, realized fees and funding in independent journal; no forced close on process restart or feed failure",
+    "runtime_binding": "Offline registry and create_model factory only; no worker/collector/Compose activation by packaging"
+  }
+}

@@ -241,3 +241,39 @@ Journal: mr_volume_profile_ltcusdc_checkpoint_005.sqlite. External account JSON
 provides expected_account_uid and optional account_group/peer_journals in the
 BNB format above. Account/peer ownership, feed bootstrap, venue conformance and
 exact-commit deployment pending. Local preparation only.
+
+## Prepared ZECUSDC Burst M1 baseline - CHECKPOINT-002
+
+Package: `live_trading/live_model/burst_breakout/zecusdc/`. Registry ID
+`burst_zecusdc_24h_b_5m10m_rm_e24_baseline`. Frozen B24H, Static5m/10m,
+POC SL, no Next Gate/filter/initiative boost/ADD, both directions, one entry
+per UTC day and one open position. Independent USDC geometric journal.
+Risk1% of externally supplied allocation equity; notional cap5x, planning
+fee4bps/side. No allocation or account UID is assumed by preparation.
+
+RM-E24:10% original quantity at1R; initial POC stop stays at1R; move stop
+to+1R/+2R/+4R at2R/4R/8R. Remaining position exits24H after the first
+reconciled actual entry fill. Package-local executor binds/rebinds that
+deadline before/after lifecycle cycles and restart, including delayed fill
+reconciliation; shared v19 engine files and existing48H packages unchanged.
+Native stop/reduce-only TP, real fill/fee/funding accounting and lost-ACK
+recovery reuse the pinned engine. Live quotes, ticks/lots/min-notional and
+latency can differ from the selected research next-print replay.
+
+Offline check: `python -m live_trading.live_model.burst_breakout.zecusdc.strategy --describe`.
+This opens no database/network. `create_model` requires external positive
+allocation, expected account UID and the canonical journal filename
+`burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite`; acquire one writer only.
+Fresh allocation starts independently; no copying research equity/orders.
+All peers on the same account must be declared for collateral coordination.
+Any same-symbol owner must use a different verified account.
+
+Status **prepared only**: arming is rejected; no worker/collector/notifier or
+Compose activation. Before a separately authorized rollout: wire isolated
+worker/feed/health, supply allocation/UID externally, verify symbol ownership
+and account mode, real venue quantity/tick/notional/partial constraints,
+completed-hour warmup/causal flow, protected-stop lifecycle and exact published
+image conformance. Start with at least25 complete1H bars and continuous fresh
+minute/aggression history; repaired/stale confirmations do not enter.
+The Docker conformance source list includes the offline ZEC tests; no image
+has been built or deployed by this preparation.

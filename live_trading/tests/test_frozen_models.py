@@ -25,6 +25,7 @@ PATHS = {
     'burst_hype': 'live_trading/live_model/burst_breakout/hypeusdt',
     'burst_inj': 'live_trading/live_model/burst_breakout/injusdt',
     'burst_uni': 'live_trading/live_model/burst_breakout/uniusdc',
+    'burst_zec': 'live_trading/live_model/burst_breakout/zecusdc',
     'quiet_breakout': 'live_trading/live_model/quiet_breakout/hypeusdt',
     'quiet_breakout_ethusdc': 'live_trading/live_model/quiet_breakout/ethusdc',
     'quiet_breakout_uniusdc': 'live_trading/live_model/quiet_breakout/uniusdc',
@@ -49,6 +50,7 @@ def test_exclusive_stages_and_live_registry():
         'quiet_breakout_uniusdc_stable',
         'mr_volume_profile_bnbusdc_checkpoint_003',
         'mr_volume_profile_ltcusdc_checkpoint_005',
+        'burst_zecusdc_24h_b_5m10m_rm_e24_baseline',
     }
     assert load_model('btc_mvrv_fixed') is load_model('btc_mvrv_p5_p95')
     assert models['quiet_breakout_stable'] == models['quiet_breakout_tail_dependent'] == PATHS['quiet_breakout']

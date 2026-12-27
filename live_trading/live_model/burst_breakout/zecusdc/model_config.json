@@ -1,0 +1,22 @@
+{
+  "mode": "profile_burst",
+  "profile_timeframe": "1h",
+  "daily_entry_profile": "1x",
+  "direction": "both",
+  "stop_anchor": "poc",
+  "setup_variant": "b",
+  "lookback_hours": 24,
+  "flow_entry_confirmation": true,
+  "flow_timeframes": "5m_10m",
+  "flow_interpretation": "static",
+  "entry_gate": false,
+  "slope_filter": "off",
+  "price_position_filter": "off",
+  "max_risk_distance_percentile": null,
+  "max_fee_r": null,
+  "entry_filter": null,
+  "trailing": "initial_stop_until_2r_double_r",
+  "partial_exit": "tp10_at_1r",
+  "risk_exit_hours": 24,
+  "position_sizing": null
+}

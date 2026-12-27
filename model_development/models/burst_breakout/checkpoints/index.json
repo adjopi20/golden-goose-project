@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "legacy_checkpoint_ids": [
+    "breakout_kontol_cp001_a",
+    "breakout_kontol_cp001_b"
+  ],
+  "checkpoints": [
+    {
+      "id": "CHECKPOINT-002",
+      "file": "checkpoint_002_zecusdc_m1.json",
+      "sha256": "e60d49e0373d57abe2ff3c10f082d1e272fff50efbaa5899f46ffba21b8696a5",
+      "instrument": "ZECUSDC",
+      "status": "frozen_for_live_preparation"
+    }
+  ]
+}

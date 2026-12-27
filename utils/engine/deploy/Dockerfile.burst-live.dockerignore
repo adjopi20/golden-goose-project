@@ -69,3 +69,23 @@
 !tests/test_btc_mvrv_signal_monitor.py
 !tests/test_binance_private_shadow.py
 !tests/test_ops_alerts.py
+
+# Prepared ZECUSDC M1; registry only, no worker activation.
+!live_trading/live_model/burst_breakout/zecusdc/
+!live_trading/live_model/burst_breakout/zecusdc/strategy.py
+!live_trading/live_model/burst_breakout/zecusdc/contract.json
+!live_trading/live_model/burst_breakout/zecusdc/model_config.json
+!utils/engine/releases/shared_engine_20261221_v19.json
+!tests/test_burst_zec_live.py
+
+# Existing registered MR packages and their conformance test dependencies.
+!live_trading/live_model/mean_reversion_by_volume_profile/
+!live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/
+!live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/strategy.py
+!live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json
+!live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/
+!live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/strategy.py
+!live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json
+!tests/test_bnb_volume_profile_live.py
+!tests/test_ltc_volume_profile_live.py
+!tests/test_coordinated_account.py

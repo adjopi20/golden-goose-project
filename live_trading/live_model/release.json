@@ -13,7 +13,8 @@
     "burst_injusdt_24h_f_p15_initiative": "live_trading/live_model/burst_breakout/injusdt",
     "burst_uniusdc_12h_f_p10_initiative": "live_trading/live_model/burst_breakout/uniusdc",
     "mr_volume_profile_bnbusdc_checkpoint_003": "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc",
-    "mr_volume_profile_ltcusdc_checkpoint_005": "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc"
+    "mr_volume_profile_ltcusdc_checkpoint_005": "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc",
+    "burst_zecusdc_24h_b_5m10m_rm_e24_baseline": "live_trading/live_model/burst_breakout/zecusdc"
   },
   "files": {
     "live_trading/live_model/__init__.py": "a9410b6923336c59bc968c72ff49a320aef80d8ca59ab8af0d791057b82bfc66",
@@ -41,6 +42,9 @@
     "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/strategy.py": "e4eab50bc075f2e190f99b6e10b92c96d7bcf086ef026cdd1f01a272d2a41649",
     "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json": "5ead580455e6a5db90a926272ad16cd03d7cd44b25cd1525d24e39f64c0b4dbd",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/strategy.py": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
-    "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json": "dd368d214e6641f180253ed128038aa6e5e2ddcffb3b3873e84479c3f63d6c6e"
+    "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json": "dd368d214e6641f180253ed128038aa6e5e2ddcffb3b3873e84479c3f63d6c6e",
+    "live_trading/live_model/burst_breakout/zecusdc/strategy.py": "ef63b3f0aae1023b666795a92b9b33de60de601f72cfd59c73e4de79d6562608",
+    "live_trading/live_model/burst_breakout/zecusdc/contract.json": "a4d8e615b11bd46642ffbc419e727cf31532ca29b01bceb50c7a1f2896d6263e",
+    "live_trading/live_model/burst_breakout/zecusdc/model_config.json": "5e5d0dff0e3cf6d46a66b8f78d64e9dcccd611170638378d2b2530df052f0d0e"
   }
 }
