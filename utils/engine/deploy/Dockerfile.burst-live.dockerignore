@@ -98,3 +98,5 @@
 !live_trading/deploy/
 !live_trading/deploy/burst-alerts.json
 !utils/engine/deploy/market_feed/nats.conf
+
+!tests/test_burst_zec_live_mode.py

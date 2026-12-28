@@ -4,7 +4,7 @@
   "symbol": "ZECUSDC",
   "venue": "binance",
   "product": "linear_quote_margined",
-  "status": "prepared_worker_not_activated",
+  "status": "live_capable_disarmed_not_deployed",
   "contract": "BURST-ZECUSDC-CP002-B24-5M10M-RME24-BASELINE-001",
   "allocation_id": "burst_zecusdc_24h_b_5m10m_rm_e24_baseline",
   "journal": "burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite",
@@ -19,7 +19,7 @@
     "path": "utils/engine/releases/shared_engine_20261221_v19.json",
     "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
   },
-  "strategy_sha256": "fd2f709813ee89139ec0b1b63a138ddf13cb1d920017c8581e9bda61c1650325",
+  "strategy_sha256": "98f8100746875f319f8dd5117d99f2e044184e5d30501a1d50e09b20802752c3",
   "dependencies": {
     "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
     "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
@@ -81,7 +81,8 @@
       "venue quantity/tick/notional checks",
       "fresh 25H profile and causal flow warmup",
       "worker/collector/notifier deployment approval"
-    ]
+    ],
+    "authorization_policy": "Default false. Explicit --armed AND external allow_live_execution=true AND native Binance production ACK AND verified UID/group/peers/isolated guards required."
   },
   "execution_notes": {
     "deadline": "First reconciled actual entry fill + 24H, rebound before/after lifecycle cycles and restart; time_exit_24h reason",
@@ -89,7 +90,7 @@
     "partial": "10% original quantity reduce-only limit at +1R; remainder full market close at 24H or protective stop",
     "timing_difference": "Backtest uses next observed print; live uses fresh confirmation and executable quotes with native fills, tick/lot/min-notional and latency constraints",
     "accounting": "Actual fills, realized fees and funding in independent journal; no forced close on process restart or feed failure",
-    "runtime_binding": "Credential-free disarmed --worker over shared JetStream; SIGTERM closes local handles, never positions; no deployment/arming"
+    "runtime_binding": "Disarmed public --worker; explicit GET-only --preflight or opt-in --armed, shared main-account coordination, no forced close on shutdown"
   },
   "infrastructure": {
     "worker_compose": "live_trading/deploy/zecusdc-m1.compose.yaml",
@@ -100,6 +101,15 @@
     "notifier_profile": "zec-m1-prepared-monitor",
     "mode": "prepared_no_credentials_no_private_api",
     "monitoring": "Independent process/fresh-feed watchdogs; existing central Telegram outbox; no invented performance baseline",
-    "future_notifier_config": "live_trading/deploy/zecusdc-m1-alerts.live.json"
+    "future_notifier_config": "live_trading/deploy/zecusdc-m1-alerts.live.json",
+    "live_worker_compose": "live_trading/deploy/zecusdc-m1.live.compose.yaml"
+  },
+  "approved_live_policy": {
+    "account_profile": "main",
+    "initial_allocation_usdc": 100,
+    "margin_mode": "ISOLATED",
+    "auto_add_margin": false,
+    "risk_fraction": 0.01,
+    "accounting": "independent geometric journal; shared collateral uses CoordinatedAccount admission"
   }
 }

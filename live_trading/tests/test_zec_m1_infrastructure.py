@@ -85,3 +85,20 @@ def test_future_lifecycle_monitor_is_prepared_but_not_the_disarmed_default():
     assert "worker_armed" not in target["expected_metadata"]
     assert "performance_contract" not in target
     assert "zecusdc-m1-alerts.live.json" not in (DEPLOY/"zecusdc-m1.alerts.compose.yaml").read_text()
+
+
+def test_live_templates_are_opt_in_and_use_main_collateral_coordination():
+    cfg=yaml.safe_load((DEPLOY/"zecusdc-m1.live.compose.yaml").read_text())
+    preflight=cfg["services"]["zecusdc-m1-preflight"];live=cfg["services"]["zecusdc-m1-live"]
+    assert preflight["profiles"]==["zec-m1-preflight"] and live["profiles"]==["zec-m1-live"]
+    assert preflight["command"][0]=="--preflight" and live["command"][0]=="--armed"
+    assert live["environment"]["BINANCE_REST_BUDGET_DB"]=="/rest-budget/binance.sqlite"
+    assert "ZEC_M1_MAIN_GROUP" in live["environment"]["BINANCE_REST_ACCOUNT"]
+    assert "ports" not in live and live["cap_drop"]==["ALL"] and live["read_only"]
+    mounts={v["target"]:v for v in live["volumes"]}
+    assert mounts["/run/account-secrets"]["read_only"] and not mounts["/data"].get("read_only",False)
+    assert all(not v["bind"]["create_host_path"] for v in mounts.values())
+    from utils.model_registry import verify_model
+    policy=verify_model(zec.__file__)["approved_live_policy"]
+    assert policy["account_profile"]=="main" and policy["initial_allocation_usdc"]==100
+    assert policy["margin_mode"]=="ISOLATED" and policy["auto_add_margin"] is False and policy["risk_fraction"]==.01

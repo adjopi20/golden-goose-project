@@ -1,0 +1,58 @@
+# Source template only. Both profiles require an explicit operator invocation.
+name: golden-goose-zecusdc-m1-live
+x-worker: &worker
+  image: ${ZEC_M1_IMAGE:?set exact verified Git image tag}
+  entrypoint: [python, -m, live_trading.live_model.burst_breakout.zecusdc.strategy]
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 30s
+  read_only: true
+  tmpfs: [/tmp:size=32m]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  group_add: ["${GG_BINANCE_REST_GID:-19901}"]
+  networks: [market, outbound]
+  env_file: ["${ZEC_M1_ARMING_ENV:?set external operator-controlled acknowledgement env}"]
+  environment:
+    BINANCE_REST_BUDGET_DB: /rest-budget/binance.sqlite
+    BINANCE_REST_ACCOUNT: ${ZEC_M1_MAIN_GROUP:?set the existing verified main-account group}
+    BINANCE_REST_SERVICE: zecusdc-m1
+    BINANCE_REST_FUTURES_1M: ${GG_BINANCE_REST_FUTURES_1M:-1920}
+  volumes:
+    - type: bind
+      source: ${ZEC_M1_LIVE_STATE:?set verified main-account shared journal directory}
+      target: /data
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${ZEC_M1_MAIN_ACCOUNT_DIR:?set external main-account settings and signing directory}
+      target: /run/account-secrets
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${GG_BINANCE_REST_BUDGET_DIR:?set existing shared REST directory}
+      target: /rest-budget
+      bind: {create_host_path: false}
+  logging:
+    driver: local
+    options: {max-size: 20m, max-file: "5"}
+services:
+  zecusdc-m1-preflight:
+    <<: *worker
+    profiles: [zec-m1-preflight]
+    restart: "no"
+    command: [--preflight, --database, /data/burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite, --account-settings, /run/account-secrets/zecusdc.json, --account-secrets, /run/account-secrets, --signing-method, "${ZEC_M1_SIGNING_METHOD:?hmac or ed25519}"]
+  zecusdc-m1-live:
+    <<: *worker
+    profiles: [zec-m1-live]
+    command: [--armed, --database, /data/burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite, --account-settings, /run/account-secrets/zecusdc.json, --account-secrets, /run/account-secrets, --signing-method, "${ZEC_M1_SIGNING_METHOD:?hmac or ed25519}", --market-nats-url, nats://nats:4222]
+    healthcheck:
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite, --keys, worker_heartbeat_ms]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+networks:
+  market:
+    external: true
+    name: ${GG_MARKET_NETWORK:-golden-goose-live-market_broker}
+  outbound: {}

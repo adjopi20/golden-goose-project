@@ -1,8 +1,8 @@
 # ZECUSDC M1 - prepared infrastructure
 
-Status: source prepared, disarmed. No collector/worker/notifier service has
-been started, no broker request or Telegram message has been sent by this
-preparation. CHECKPOINT-002 and the selected entry/exit/sizing remain unchanged.
+Status: default disarmed, not deployed to production. Local Docker build and
+synthetic container tests are recorded below. No private Binance request,
+real order or Telegram delivery has been performed by this preparation. CHECKPOINT-002 and the selected entry/exit/sizing remain unchanged.
 
 ## Pipeline and isolation
 
@@ -17,7 +17,8 @@ Worker: `zecusdc-m1.compose.yaml`, profile `zec-m1-prepared`, separate project
 `golden-goose-zecusdc-m1`. Reuse the pinned v19 lifecycle and frozen NativeBurst
 calculations. The preparation worker runs only on the internal market network,
 without exchange credentials, signer, production acknowledgement or trading
-env file. `--armed` is not supported and `execution_config(..., True)` fails.
+env file. This public preparation mode rejects private options. A factory
+arming request without explicit live_authorized=True still fails.
 The external account-settings JSON must contain exactly `allocation_usdc`
 (positive approved amount) and `expected_account_uid` (numeric UID). No amount
 or account has been approved by packaging; do not put settings in Git.
@@ -57,7 +58,7 @@ prepared mode does not produce repeated EXECUTOR_DISARMED warnings.
 not selected by the preparation template. It preserves other targets and adds
 native order/protector/overlap/deadline/reconciliation checks for ZEC. At an
 explicitly authorized activation, select it after the worker/account gates
-have been implemented and verified. No Monte Carlo performance threshold is
+and actual broker preflight have been verified. No Monte Carlo performance threshold is
 invented: model-performance monitoring needs separately frozen calibration.
 
 ## Offline verification and Docker
@@ -84,17 +85,76 @@ Dockerfile asserts CODE_VERSION and copies conformance-passed into the final
 image. Do not bypass this gate or silently alter pinned shared engine files.
 The collector/notifier images must likewise use the approved source revision.
 
-This preparation validates Compose without starting containers. A Docker
-Desktop daemon is not running locally, so image build/container health,
-real JetStream, private account/venue and Telegram delivery remain unverified.
-No service is enabled on this computer or server.
+## Local image and container verification
 
-## Activation remains a separate stage
+Docker Desktop was started by owner request. Initial published source620afad
+was exported and hash-verified before building; actual Docker conformance
+passed367 tests/1 skip. A synthetic internal JetStream smoke passed native
+collector transport, fresh feed, single-writer refusal, graceful SIGTERM,
+restart with persisted consumer/cursor, real broker outage/recovery, read-only
+notifier conditions/outbox and zero orders/fills/funding. The first smoke's
+tmpfs archive export issue was fixed in the harness and the complete rerun
+passed. Only scoped test resources were created and removed; images remain.
 
-Require explicit deployment/arming permission, an approved real allocation,
-verified account UID/symbol ownership and all peer reservations. Prepare a
-fresh live journal/account config and native venue checks (tick/lot/notional,
-10% partial at1R, initial POC/2R trailing, actual-fill+24H exit and restart).
-Run the existing exact-commit deployment receipt gate and preserve all other
-services. The current package deliberately cannot arm; no activation command
-or live credential mount is included here.
+Repeat explicitly with `python tests/smoke_zec_m1_container.py --image IMAGE
+--commit FULL_SHA --output model_development/models/burst_breakout/runs/UNIQUE`.
+It refuses the wrong image revision, uses a private internal Docker network,
+synthetic account12345, no real signing files, no published ports and no
+Telegram delivery. It preserves its result/logs/SQLite proof under runs and
+cleans only the uniquely prefixed resources it created. The live-capable
+source release must be published and rebuilt/tested too; a read-only image
+must never be used to manage an actual live position.
+
+## Approved live policy and opt-in execution
+
+Owner selected **main Futures account, initial virtual allocation100USDC,
+ISOLATED, auto-add margin OFF, risk1% of own running equity**. Accounting stays
+in the canonical ZEC journal. Fills, fees and symbol funding change its own
+100-unit equity; another asset's P&L never changes that basis. Physical main
+account collateral is shared through the existing CoordinatedAccount
+admission/margin-reservation group and REST budget. Do not create a new group
+for the same native main UID.
+
+`zecusdc-m1.live.compose.yaml` provides opt-in profiles `zec-m1-preflight`
+(GET-only, no order calls) and `zec-m1-live` (explicit --armed). Neither is a
+default service. External main directory contains `zecusdc.json`, `api-key`,
+and either `hmac-secret` or `ed25519.pem`/`passphrase`; never commit these.
+ZEC_M1_SIGNING_METHOD selects hmac or ed25519. Runtime never changes account
+mode, leverage, margin mode, transfers or wallets to make a check pass.
+
+External zecusdc.json fields:
+
+- account_profile: main; allocation_usdc:100.
+- expected_account_uid: actual independently verified main UID.
+- account_group: existing main REST/reservation group; it must equal
+  BINANCE_REST_ACCOUNT and use the shared BINANCE_REST_BUDGET_DB.
+- peer_journals: all other main-account symbol owners, mapped to database
+  paths and frozen execution configs. Journal files share the main directory;
+  their accounting remains separate. Same-symbol ownership is rejected.
+- allow_live_execution: false for preparation/read-only preflight. Real
+  execution requires literal true **and** --armed **and** the native production
+  acknowledgement. Missing authorization/ACK/UID/group/ISOLATED blocks startup.
+
+Preflight syncs time, compares UID before opening the journal, validates native
+one-way/single-asset account mode, isolated/auto-add OFF, collateral and venue
+filters, binds the existing group and runs the native entry guard under its
+admission lock. It sends no orders. Preparation-marked/cursor journals cannot
+be promoted. Use a fresh live journal100USDC. Active funded recovery uses its
+existing journal/UID and is never forced flat just because a process stopped.
+`--armed --manage-only` manages old exposure while blocking new entries.
+
+## Remaining production gate
+
+No production access, deployment or activation has occurred. Actual main UID,
+wallet capacity, existing peer inventory and API permissions remain to be
+verified on the authorized next step. Incumbent main workers must recognize
+the ZEC peer too; stop rollout if their legacy registry cannot do so. Run the
+existing exact-commit deployment receipt gate, preserving all other services.
+Switch the central notifier to zecusdc-m1-alerts.live.json when activating.
+Fresh profile/flow warmup still applies; symbol min quantities and margin can
+skip a trade rather than exceed the approved risk/cap.
+
+Do not roll an open funded ZEC position back to the old public-only image.
+For a new first rollout without exposure, stopping the candidate is safe; if
+exposure exists, use the same verified live image in manage-only mode and
+preserve native protection/journal until an authorized recovery decision.

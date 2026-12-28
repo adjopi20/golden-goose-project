@@ -84,11 +84,15 @@ sisa keluar24H dari first actual entry fill. Adapter lokal mengikat deadline
 24H tanpa mengubah engine/shared paket existing yang memakai48H. Native fills,
 rounding/latency dan fee/funding live berbeda dari replay next-print.
 
-Prepared/disarmed; activation ditolak kode. Worker credential-free, profil
-Compose terisolasi, tambahan ZEC pada collector bersama dan overlay notifier
-pusat sudah tersedia sebagai source. Heartbeat proses/feed terpisah; monitor
-lifecycle live disiapkan sebagai template tahap berikutnya. Rujuk
-[live runbook](../../../live_trading/deploy/ZECUSDC_M1.md). Alokasi/UID tetap
-eksternal dan belum ditentukan; belum broker preflight, koneksi JetStream,
-pengiriman Telegram, build image, deployment atau order. Docker daemon lokal
-tidak berjalan. Tes offline dan hash tercatat pada unit ZECUSDC SESSION_LOG.
+Default tetap disarmed. Worker persiapan, private GET-only preflight dan live
+manual kini tersedia dengan guard eksternal/ACK/UID/main-peer coordination.
+Pemilik memilih akun utama,100USDC, isolated/auto-add OFF,1% equity jurnal ZEC
+sendiri. No initiative/ADD. Frozen research/checkpoint dan engine v19 utuh.
+
+Docker Desktop dinyalakan sesuai instruksi; image awal620afad lulus367 tes/1
+skip dan smoke JetStream sintetis lengkap (restart, broker outage/recovery,
+writer lease, notifier read-only, nol order/fill/funding). Rilis live-capable
+berikutnya harus dipublikasikan/build/dites dari exact commit juga. Rujuk
+[live runbook](../../../live_trading/deploy/ZECUSDC_M1.md). Actual main UID,
+peer registry existing, wallet/venue dan API masih belum diaudit; tidak ada
+production deployment, aktivasi, private Binance request atau Telegram delivery.

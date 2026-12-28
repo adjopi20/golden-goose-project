@@ -246,22 +246,21 @@ exact-commit deployment pending. Local preparation only.
 
 Package `live_trading/live_model/burst_breakout/zecusdc`, registry ID
 `burst_zecusdc_24h_b_5m10m_rm_e24_baseline`. B24H/Static5m10m/POC/RM-E24,
-1% external allocation equity; no filters, initiative boost or ADD. Independent
-geometric journal; actual first-fill+24H deadline, native partial/trailing and
-recovery reuse v19. Checkpoint/source evidence remains frozen and unchanged.
+1% of own geometric journal equity, no filters/initiative boost/ADD. Owner
+approved main Futures account, starting100USDC and ISOLATED/auto-add OFF.
+Checkpoint/research evidence and shared v19 engine bytes remain unchanged.
 
-Offline description: `python -m live_trading.live_model.burst_breakout.zecusdc.strategy --describe`.
-The explicit `--worker` preparation mode reads shared JetStream and writes
-only its dedicated nonexecuted journal. It has no exchange credentials,
-private API/preflight or arming switch; execution_config(armed=True) rejects.
-SIGTERM/interruption/error release the writer and handles without closing a
-position. Account-settings and any allocation/UID remain external/unapproved.
+`--describe` is offline; `--worker` is public/disarmed preparation with no
+credentials. Explicit `--preflight` performs read-only private checks. Manual
+`--armed` requires external allow_live_execution=true, Binance acknowledgement,
+verified main UID/REST group/peer coordination and native ISOLATED guards.
+Fresh funded journals never promote preparation state. SIGTERM/failure never
+sends CLOSE; manage-only can retain exit/protection while pausing new entries.
 
-[ZECUSDC M1 infrastructure/runbook](deploy/ZECUSDC_M1.md) defines the isolated
-worker Compose/profile, shared collector symbol, central notifier overlay,
-separate process/feed heartbeats and future lifecycle monitor template.
-Existing Telegram bot/outbox is reused; no separate notifier is started.
-Docker conformance tests include both the lifecycle and worker interfaces.
-No service/container, broker preflight, Telegram delivery or deployment has
-been activated. Local Docker daemon is unavailable; image build remains to
-be verified from the exact published commit at the authorized next stage.
+[Runbook](deploy/ZECUSDC_M1.md) defines opt-in prepared/preflight/live profiles,
+external HMAC/Ed25519 paths, shared main margin reservations, collector and
+central notifier. No production deployment or activation has occurred.
+Local Docker image620afad passed367 conformance tests/1 skip and the complete
+synthetic JetStream/restart/outage/read-only-notifier smoke. The live-capable
+source is separately pinned/published and must pass its final build/smoke too.
+See SESSION_LOG and local model runs for the exact resulting image/evidence.
