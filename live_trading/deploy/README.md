@@ -6,7 +6,7 @@ Historical model-specific templates remain with their declared legacy model.
 Account configuration, persistent volumes and credentials remain operationally
 separate. No image build, service activation, server migration or deployment occurred.
 
-## Burst broker audit and performance alerts
+## Burst broker audit and central performance alerts
 
 The Binance audit service uses GET-only account access. It writes its own
 `binance-broker-audit.sqlite` and records native fills, orders, conditional
@@ -22,7 +22,7 @@ order IDs and identifies fills outside the journal or differences in native
 values. It leaves the trading journals intact. Keep the archive and account
 credentials on the server.
 
-The engine notifier matches eight model contracts to the Monte Carlo baseline
+The central notifier matches the live monitor's ten model contracts to the Monte Carlo baselines
 in `burst-performance.json`. It checks cumulative net loss, maximum
 closed-equity drawdown, and longest losing streak starting at 20 reconciled
 closed trades. Returns use each trade`s net P&L including fills, fees and

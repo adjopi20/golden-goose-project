@@ -1,0 +1,21 @@
+# Use with burst-alerts.compose.yaml in the existing central notifier project.
+# This live overlay includes ZEC M1 and replaces the ZEC-only overlay.
+services:
+  ops-alerts:
+    profiles: [daily-mr-monitor]
+    volumes:
+      - type: bind
+        source: ${ZEC_M1_PREPARED_STATE:?set existing ZEC M1 journal directory}
+        target: /observed-zec
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${VP_STATE:?set existing Daily MR journal directory}
+        target: /observed-vp
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./daily-mr-alerts.live.json
+        target: /app/config/alerts.json
+        read_only: true
+        bind: {create_host_path: false}

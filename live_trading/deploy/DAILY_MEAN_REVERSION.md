@@ -10,6 +10,49 @@ Tahap ini mengizinkan collection dan dua worker disarmed. Entry live masih
 memerlukan persetujuan terpisah. Jalankan langkah ini hanya pada Biznet sebagai
 operator sesuai [host boundary](../../docs/operations/PRODUCTION_HOST_BOUNDARY.md).
 
+## Notifier Telegram untuk BNB dan LTC
+
+Gunakan proyek pusat `golden-goose-engine-alerts` dan service `ops-alerts`
+yang sudah aktif. Overlay [Daily MR](daily-mr.alerts.compose.yaml) memuat
+[konfigurasi live](daily-mr-alerts.live.json) dengan 12 target sebelumnya,
+termasuk ZEC M1, serta BNBUSDC CP003 dan LTCUSDC CP005. Jurnal dibaca melalui
+mount read-only. Pertahankan monitor ID, volume `alert_data`, Telegram env,
+image notifier terverifikasi dan antrean existing.
+
+Profil [Monte Carlo](burst-performance.json) memakai 94 closed trade BNBUSDC_0003
+dan 120 LTCUSDC_0002 dari ledger yang dipin checkpoint. Urutkan menurut waktu
+exit, kalikan net R masing-masing trade dengan risiko live 0,012, lalu gunakan
+`model_development.phase_3.monte_carlo.shuffle_trade_paths` dengan equity 1,
+500 shuffle dan seed 20260927. Untuk setiap horizon simpan mean dan P95 dari
+kerugian net kumulatif, maximum closed-equity drawdown dan loss streak terpanjang.
+Setelah 20 trade tertutup per jurnal, nilai live di atas mean memicu alert dan
+nilai di atas P95 diberi penanda. Setelah horizon sumber, gunakan 94 atau 120
+trade terakhir. Live memakai net P&L setelah fee dan funding dibagi equity
+sebelum entry. Alert performa hanya memberi informasi.
+
+Untuk rollout konfigurasi saja, gunakan direktori release dari commit terverifikasi.
+Pertahankan env proyek notifier yang sedang berjalan, termasuk tag image yang
+sesuai dengan digest existing. Isi `VP_STATE` dan `ZEC_M1_PREPARED_STATE` dengan
+path jurnal dari mount worker masing-masing. Gunakan kedua file berikut sebagai
+pengganti kombinasi dengan overlay khusus ZEC.
+
+```bash
+cd "$REL/live_trading/deploy"
+mon=(docker compose -p golden-goose-engine-alerts --profile daily-mr-monitor
+     -f burst-alerts.compose.yaml -f daily-mr.alerts.compose.yaml)
+"${mon[@]}" config --quiet
+```
+
+Sebelum cutover, cocokkan 12 target existing, image, volume outbox, mount dan
+identitas jurnal. Pastikan kedua jurnal terbaca sebagai UID notifier, heartbeat
+segar, kontrak sesuai dan kedua profil terpetakan. Simpan bukti sebelum/sesudah
+di luar source. Jika gate lulus, recreate hanya notifier dengan
+`"${mon[@]}" up -d --no-deps --no-build --pull never --force-recreate ops-alerts`.
+Verifikasi health, 14 target, antrean dan status delivery, serta ID/image worker
+dan collector. Jika gagal, pulihkan konfigurasi dan image notifier sebelumnya
+dengan outbox yang sama. Gunakan tes lokal `live_trading/tests/test_daily_mr_alerts.py`
+untuk simulasi alert, tanpa menulis ke jurnal produksi.
+
 ## 1. Release dan baseline
 
 Gunakan SHA commit baru yang dipublikasikan oleh sesi laptop sebagai `REV`.
