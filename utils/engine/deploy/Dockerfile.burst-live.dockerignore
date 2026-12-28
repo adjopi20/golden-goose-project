@@ -100,3 +100,6 @@
 !utils/engine/deploy/market_feed/nats.conf
 
 !tests/test_burst_zec_live_mode.py
+
+!live_trading/burst_main.py
+!tests/test_burst_main.py
