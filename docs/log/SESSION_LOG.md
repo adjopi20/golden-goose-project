@@ -90,13 +90,12 @@ bukan pasangan entri progres per prompt.
 - Pemeriksaan read-only run ETHUSDC finalized20261225 membuka satu akun dari72 dengan214 baris ledger. Hash/size/mtime run.json, trades.parquet dan analysis.json tetap sama; tidak mengulang simulasi atau mengubah data hasil existing.
 - Publikasi hanya source, tes, kontrak identitas dan catatan terkait. Perubahan lokal sesi lain dipertahankan; tidak ada restart service atau deployment.
 
-### 2026-12-28 WIB - Codex - Live Model - ZECUSDC M1 main preflight - BLOCKED/nonaktif
+### 2026-12-28 WIB - Codex - Live Model - ZECUSDC M1 aktif, warm-up berjalan
 
-- Pemilik mengizinkan preflight akun utama lalu deploy/arm hanya jika lolos;100USDC, ISOLATED/auto-add OFF,1% own-equity, jurnal ZEC terpisah. Tidak mengizinkan build ulang. Image e7e2446 teruji tetap dipakai sebagai kandidat;378 Docker tests/1 skip dan final synthetic smoke9 checks PASS sudah tersedia.
-- GET-only Binance: identitas cocok dengan akun utama existing, canTrade/one-way/single-asset valid, USDC available cukup100 saat snapshot, kontrak ZECUSDC TRADING/PERPETUAL/USDC, tanpa posisi/order/algo ZEC. Namun margin ZEC aktual CROSSED, bukan ISOLATED.
-- Incumbent HYPE/INJ/UNI memakai d051a7ab dan registry burst hanya3 simbol. Diagnostic dengan input order ZEC sintetis pada verify_orders existing menghasilkan unexpected_open_order: ZEC bisa memblokir admission engine lama. Gate kompatibilitas gagal; tidak dibypass atau dipaksa deploy.
--22 container running dipertahankan dengan ID/image sama; posisi INJ/UNI tidak disentuh. Nol order, nol build, nol restart/deploy, nol perubahan mode margin. Sanitized report server /home/adjopi20/reports/deploy/zec-m1-20261228T150204Z/preflight-result.json dan salinan runs/zecusdc_m1_preflight_*; data/credential/report tidak masuk Git.
-- Berikutnya perlu perubahan terverifikasi agar incumbent mengenali peer ZEC, lalu isolated setup dan preflight ulang. Batas no-rebuild tetap berlaku sampai pemilik mengubah scope; M1 belum deployed/armed. Frozen strategi/checkpoint dan image teruji tidak diubah.
+- Owner approved 1 build coordinator dan aktivasi setelah preflight. Akun utama burst, 100 USDC, risiko 1% equity jurnal ZEC sendiri, ISOLATED auto-add OFF. M1 e7e2446 dari arsip teruji, image sha256:36d06dbd... tanpa rebuild. Coordinator c11f3f8, satu build Biznet 379 passed/1 skip.
+- Launcher burst_main menambah peer ZEC untuk HYPE/INJ/UNI. Preflight awal gagal karena UID jurnal baru belum terikat sebelum admission. Setelah cek identitas peer, bind native hanya jurnal ZEC lalu preflight GET lulus. Konfigurasi jurnal existing cocok, posisi INJ/UNI dan stop native diverifikasi sebelum/sesudah.
+- Rolling restart tiga worker, collector dan notifier existing dengan overlay. 17 container lain ID/image utuh. ZEC armed sehat, feed segar 2,3s, notifier terdaftar tanpa alert, 0 order dan 0 jam penuh saat cek. Perlu 25 jam lengkap untuk setup pertama.
+- Bukti server /home/adjopi20/reports/deploy/zec-m1-20261228T150204Z, termasuk final-verified.json dan catatan pre/post per layanan. Rollout pertama memakai bukti langsung, bukan receipt replacement yang butuh baseline target existing.
 
 ### 2026-12-28 - Codex - System - Efficient live release flow - selesai lokal
 
