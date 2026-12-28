@@ -90,13 +90,13 @@ bukan pasangan entri progres per prompt.
 - Pemeriksaan read-only run ETHUSDC finalized20261225 membuka satu akun dari72 dengan214 baris ledger. Hash/size/mtime run.json, trades.parquet dan analysis.json tetap sama; tidak mengulang simulasi atau mengubah data hasil existing.
 - Publikasi hanya source, tes, kontrak identitas dan catatan terkait. Perubahan lokal sesi lain dipertahankan; tidak ada restart service atau deployment.
 
-### 2026-12-28 WIB - Codex - Live Model - ZECUSDC M1 Docker/live preparation - menunggu final build
+### 2026-12-28 WIB - Codex - Live Model - ZECUSDC M1 main preflight - BLOCKED/nonaktif
 
-- CHECKPOINT-002 M1 baseline tetap B24H/Static5m10m/RM-E24H/POC/both/daily1x/risk1%, tanpa filter/initiative/ADD. Pemilik memilih akun utama, initial100USDC, ISOLATED/auto-add OFF, accounting geometris jurnal ZEC sendiri; margin fisik bersama melalui main-account admission.
-- Docker Desktop dinyalakan; awal620afad exported archive SHA d2d21a74... dipin. Actual image linux/amd64 sha256:6256fbb4... lulus367 conformance/1 skip. Smoke kedua PASS: collector->real local JetStream->worker, dual writer refusal, SIGTERM/restart cursor, broker outage/recovery, read-only notifier/outbox, nol order/fill/funding. Tmpfs cp issue pada harness pertama diperbaiki; seluruh resource tes dihapus.
-- Live-capable source menambah GET-only --preflight dan manual --armed dengan allow_live_execution literal true + native ACK + UID/main group/peer guards; prepared factory tetap menolak arming default. Settings enforce main/100USDC, native isolated guard, fresh journal; shared v19 dan strategi/checkpoint tetap. manage-only dan shutdown tidak auto-close. HMAC/Ed25519 external only, opt-in Compose.
--11 controller/preflight fake +6 infrastructure tes lulus, suite paket/parity56 lulus sebelum tambahan transisi terakhir; live/preflight Compose valid. Source-only candidate dipin sebelum push/build final. Evidence runs/zecusdc_m1_docker_20261228_152355_610240; perubahan sesi lain/data/cache/DB/credential tidak ikut Git.
-- Belum production deployment/arming, actual private Binance request atau Telegram delivery. Main UID/wallet/peer inventories dan kemampuan incumbent mengenali peer ZEC perlu verifikasi pada gate berikutnya. Semua source melalui GitHub sebelum build; live release final harus dibuild/conformance dan smoke, lalu exact deployment receipt sebelum rollout.
+- Pemilik mengizinkan preflight akun utama lalu deploy/arm hanya jika lolos;100USDC, ISOLATED/auto-add OFF,1% own-equity, jurnal ZEC terpisah. Tidak mengizinkan build ulang. Image e7e2446 teruji tetap dipakai sebagai kandidat;378 Docker tests/1 skip dan final synthetic smoke9 checks PASS sudah tersedia.
+- GET-only Binance: identitas cocok dengan akun utama existing, canTrade/one-way/single-asset valid, USDC available cukup100 saat snapshot, kontrak ZECUSDC TRADING/PERPETUAL/USDC, tanpa posisi/order/algo ZEC. Namun margin ZEC aktual CROSSED, bukan ISOLATED.
+- Incumbent HYPE/INJ/UNI memakai d051a7ab dan registry burst hanya3 simbol. Diagnostic dengan input order ZEC sintetis pada verify_orders existing menghasilkan unexpected_open_order: ZEC bisa memblokir admission engine lama. Gate kompatibilitas gagal; tidak dibypass atau dipaksa deploy.
+-22 container running dipertahankan dengan ID/image sama; posisi INJ/UNI tidak disentuh. Nol order, nol build, nol restart/deploy, nol perubahan mode margin. Sanitized report server /home/adjopi20/reports/deploy/zec-m1-20261228T150204Z/preflight-result.json dan salinan runs/zecusdc_m1_preflight_*; data/credential/report tidak masuk Git.
+- Berikutnya perlu perubahan terverifikasi agar incumbent mengenali peer ZEC, lalu isolated setup dan preflight ulang. Batas no-rebuild tetap berlaku sampai pemilik mengubah scope; M1 belum deployed/armed. Frozen strategi/checkpoint dan image teruji tidak diubah.
 
 ### 2026-12-28 - Codex - System - Efficient live release flow - selesai lokal
 
