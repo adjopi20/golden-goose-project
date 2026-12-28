@@ -140,3 +140,11 @@ pada basis equity existing; model dengan ADD disabled tidak mengirim ADD baru,
 sementara riwayat/recovery/accounting/protection ADD lama tetap tersedia.
 Jangan menerapkan pembatasan ETH ke model lain atau mengubah parameter saat
 merapikan dokumentasi. Pin historis immutable, tanpa bypass hash/resume.
+
+## Efisiensi persiapan dan deployment live
+
+Gunakan skill kanonik [.agents/skills/golden-goose-live-model](.agents/skills/golden-goose-live-model/SKILL.md)
+dan [alur deployment efisien](live_trading/deploy/README.md#efficient-release-default).
+Selesaikan scope executable sebelum build; reuse bukti PASS yang inputnya
+identik, tanpa mengulang suite/build untuk perubahan dokumentasi saja. Satu
+catatan unit kerja; verifikasi runtime yang berubah tetap mengikuti runbook.

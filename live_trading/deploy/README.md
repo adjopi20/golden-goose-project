@@ -52,6 +52,52 @@ with the published commit. Keep the notifier
 project separate from the market and trading projects so stopping the
 trading stack leaves the notifier up.
 
+### Efficient release (default)
+
+This is the default for agents and operators; the safety gate below still
+applies. Existing authorization and account choices persist across turns.
+
+1. Set scope once: prepare, build/test, deploy, or arm. Collect only missing
+   account/allocation facts early. Complete the requested worker, CLI,
+   collector/notifier wiring, settings schema and Docker source **before**
+   publishing/building. Do not add optional features during rollout.
+2. Reuse the current package, verified image and receipts. Check machine
+   evidence before repeating a stage; an old narrative status alone does not
+   prove that a build/test is unfinished. PASS may be reused only when the
+   effective runtime, engine pin, dependencies/base image, configuration,
+   relevant test inputs/command and platform match. Unknown evidence requires
+   the affected checks, never an invented PASS.
+3. During development run only affected tests. Run the final image's required
+   conformance gate once, then the relevant container smoke once. A failure or
+   functional change reopens the affected checks. Do not run the full shared
+   suite again on the host, in a copied context and inside the same image
+   without a specific unresolved concern.
+4. Publish one reviewed source-only candidate, export it once, and build one
+   final image with normal Docker layer caching. Keep dependency installation
+   independent of CODE_VERSION; attach revision metadata to the final stage.
+   Do not use --no-cache without a reason. Keep an already verified image's
+   original source commit/digest; never relabel it as a newer commit.
+5. For rollout, perform fresh target preflight/reconciliation, replace only
+   named services, and confirm their runtime/health and preserved services.
+   Actual UID/ownership, positions/orders, native protection and journal state
+   cannot be inferred from historical or synthetic test results.
+6. Reuse the existing machine receipts/logs for preflight/post attempts and
+   keep one short SESSION_LOG unit updated. Change BRIEF/HANDOFF only when
+   their status changes; no new Markdown report per command/test. Report the
+   outcome and actual blocker briefly. Do approved work without asking again;
+   request approval only for an operation not already authorized.
+
+| Change | Checks to select |
+| --- | --- |
+| Same verified image/pins | Identity/config check, fresh broker/state preflight and short post-rollout smoke; no historical suite/build rerun. |
+| Model/config change | Relevant model/parity/risk checks, one final conformance gate and targeted smoke. |
+| Execution/transport/order semantics change | Relevant shared lifecycle regression plus final conformance and corresponding failure/recovery smoke. |
+| Documentation/status only | Link/diff checks; no image rebuild, market replay or service restart. |
+
+Do not skip the required conformance gate for a genuinely new executable
+input. Matching Docker-cached layers/evidence are useful; weakening tests,
+changing engine pins silently or bypassing FAIL/UNVERIFIED is not permitted.
+
 ### Deployment receipt and scope gate
 
 Use `utils/engine/operations/deployment_receipt.py` for one JSON receipt per

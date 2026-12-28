@@ -53,12 +53,6 @@ bukan pasangan entri progres per prompt.
 
 - Owner meminta agent berhenti mengeksekusi impor dan hanya memberi command. Background job pwsh-4bda13e1a7ae4eb2 dihentikan sebelum bulan 2021-02.
 
-### 2026-12-21 WIB - Codex - System/Live Model - Generic coordinated account - selesai lokal
-
-- Owner chose USDC-only BNB003 and LTC005 for shared physical100USDC; independent100USDC geometric journals and 1.2% risk each. External Binance sub-account to be chosen later. INJ004 preparation remains available.
-- Added general CoordinatedAccount to the additive v19 engine release; reused existing admission/margin/accounting lifecycle, explicit named group and co-located journals, fresh group UID binding and legacy UID ownership checks. BNB003/LTC005 package pins updated. Historical engine and research pins retained.
-- Detail verifikasi dan batas tersimpan pada [arsip review](../archive/context-review-20261224_100259/docs/log/SESSION_LOG.md).
-
 ### 2026-12-22 WIB - Codex - Data - AAVEUSDC November import dan audit - selesai lokal
 
 - Impor AAVEUSDC aggTrades November 2026 dari CSV pengguna ke partisi aktif; receipt 876 COMMITTED, 1.392.118 baris, tanpa duplikat/kandidat gap saat impor. CSV cocok byte-for-byte dengan ZIP lokal.
@@ -103,3 +97,10 @@ bukan pasangan entri progres per prompt.
 - Live-capable source menambah GET-only --preflight dan manual --armed dengan allow_live_execution literal true + native ACK + UID/main group/peer guards; prepared factory tetap menolak arming default. Settings enforce main/100USDC, native isolated guard, fresh journal; shared v19 dan strategi/checkpoint tetap. manage-only dan shutdown tidak auto-close. HMAC/Ed25519 external only, opt-in Compose.
 -11 controller/preflight fake +6 infrastructure tes lulus, suite paket/parity56 lulus sebelum tambahan transisi terakhir; live/preflight Compose valid. Source-only candidate dipin sebelum push/build final. Evidence runs/zecusdc_m1_docker_20261228_152355_610240; perubahan sesi lain/data/cache/DB/credential tidak ikut Git.
 - Belum production deployment/arming, actual private Binance request atau Telegram delivery. Main UID/wallet/peer inventories dan kemampuan incumbent mengenali peer ZEC perlu verifikasi pada gate berikutnya. Semua source melalui GitHub sebelum build; live release final harus dibuild/conformance dan smoke, lalu exact deployment receipt sebelum rollout.
+
+### 2026-12-28 - Codex - System - Efficient live release flow - selesai lokal
+
+- Pemilik meminta deployment lebih hemat waktu/token. Alur kanonik runbook kini menentukan scope executable lengkap sebelum build, memilih tes berdasarkan perubahan, reuse bukti dengan input identik dan satu unit log; verifikasi broker/state/proteksi tetap fresh.
+- AGENTS menunjuk skill kanonik dan runbook yang sama; skill tidak menambah checklist paralel. Tidak mengulang suite/build karena chat berlanjut atau dokumentasi berubah.
+- Docker CODE_VERSION/label dipindah ke final stage agar commit baru tidak membatalkan cache dependency/runtime/conformance yang inputnya sama. Gate conformance dan kewajiban revision tetap dipertahankan.
+- Validasi hanya diff/urutan build dan integritas bagian lain; tidak build image baru, tidak replay pasar, tidak deploy/restart/arm. Perubahan sesi lain dipertahankan; publikasi source-only.

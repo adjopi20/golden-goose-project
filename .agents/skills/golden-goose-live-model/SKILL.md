@@ -17,6 +17,11 @@ Start with [AGENTS.md](../../../AGENTS.md), then the relevant [HANDOFF.md](../..
 - Keep the research strategy under `model_development/models/`. Put new live packages in `live_trading/live_model/<model>/<asset>/`, with a lowercase venue symbol. Use `strategy.py` and `contract.json`. If variants share decision flow, use one asset strategy and pinned `<variant>/model_config.json` files. Each submodel has a distinct registry ID. Each traded variant has its own allocation, journal, and external account configuration. A promotion moves the operational package out of paper while preserving research and historical journals. Start the live allocation with fresh state.
 - Keep model decisions in the model policy. Reuse the package family's supported runtime, shared execution lifecycle, and venue adapter. A signal-only model uses its notifier and signal state. Record the effective rules, dependencies, source/configuration hashes, and explicit engine release pin in the contract using the current registry schema. Register the intended package in `live_trading/live_model/release.json`. Preserve historical pins and use an explicit new release when changing pinned engine code.
 
+Before selecting checks, follow the [efficient release flow](../../../live_trading/deploy/README.md#efficient-release-default).
+Freeze the complete executable scope before the first image build. Reuse
+matching evidence and the existing receipt/log workflow; do not create another
+checklist or repeat validation merely because the chat resumed.
+
 ## 3. Verify the authorized stage
 
 - From the source root, use `utils.model_registry.verify_model(path_to_strategy)` to check one package and `live_trading.live_model.verify_release()` to check the whole registry. For registry wiring, use `load_model(submodel_id)` offline. Inspect the relevant tests before running them. Read [execution checks](references/execution-checks.md) for lifecycle tests, venue constraints, and rollout.
