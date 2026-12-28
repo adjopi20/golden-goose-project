@@ -96,6 +96,7 @@ bukan pasangan entri progres per prompt.
 - Launcher burst_main menambah peer ZEC untuk HYPE/INJ/UNI. Preflight awal gagal karena UID jurnal baru belum terikat sebelum admission. Setelah cek identitas peer, bind native hanya jurnal ZEC lalu preflight GET lulus. Konfigurasi jurnal existing cocok, posisi INJ/UNI dan stop native diverifikasi sebelum/sesudah.
 - Rolling restart tiga worker, collector dan notifier existing dengan overlay. 17 container lain ID/image utuh. ZEC armed sehat, feed segar 2,3s, notifier terdaftar tanpa alert, 0 order dan 0 jam penuh saat cek. Perlu 25 jam lengkap untuk setup pertama.
 - Bukti server /home/adjopi20/reports/deploy/zec-m1-20261228T150204Z, termasuk final-verified.json dan catatan pre/post per layanan. Rollout pertama memakai bukti langsung, bukan receipt replacement yang butuh baseline target existing.
+- Notifier pusat profil MC M1 5e8ff9f aktif. 500 shuffle seed 20260927 atas 189 trade CHECKPOINT-002. Alert di atas mean per horizon mulai trade ke-20. Delapan tes lulus. Hanya notifier direcreate, 22 container lain utuh. Bukti notifier-mc-pre/post.json di direktori yang sama. Saat verifikasi 0 trade tertutup, antrean kosong.
 
 ### 2026-12-28 - Codex - System - Efficient live release flow - selesai lokal
 
