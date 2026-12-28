@@ -54,12 +54,14 @@ feed then creates a technical alert after90s; the usual outbox reminders and
 recovery apply. Backfill never fakes a fresh-feed heartbeat. Intentional
 prepared mode does not produce repeated EXECUTOR_DISARMED warnings.
 
-`zecusdc-m1-alerts.live.json` is the **future** lifecycle-monitor configuration,
-not selected by the preparation template. It preserves other targets and adds
-native order/protector/overlap/deadline/reconciliation checks for ZEC. At an
-explicitly authorized activation, select it after the worker/account gates
-and actual broker preflight have been verified. No Monte Carlo performance threshold is
-invented: model-performance monitoring needs separately frozen calibration.
+`zecusdc-m1-alerts.live.json` monitors the live journal and links M1 to
+`burst-performance.json`. The 500 shuffled paths use the 189 closed trades
+from CHECKPOINT-002, job ZECUSDC_aad915e3479316d7, seed 20260927. Starting
+at 20 closed trades, the notifier compares cumulative net loss, maximum
+closed-equity drawdown and longest loss streak with the corresponding shuffle
+means. It shows P95 and flags an excess. After 189 trades it rolls over the
+most recent 189. The central outbox sends performance alerts independently
+of technical alerts. The live journal supplies actual fees and funding.
 
 ## Offline verification and Docker
 

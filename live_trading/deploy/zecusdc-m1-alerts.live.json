@@ -208,7 +208,8 @@
       "heartbeat_key": "worker_heartbeat_ms",
       "max_age_seconds": 90,
       "freshness_key": "last_reconciliation_ms",
-      "freshness_max_age_seconds": 90
+      "freshness_max_age_seconds": 90,
+      "performance_contract": "BURST-ZECUSDC-CP002-B24-5M10M-RME24-BASELINE-001"
     }
   ]
 }

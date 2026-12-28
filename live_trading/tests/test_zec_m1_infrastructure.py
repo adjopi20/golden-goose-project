@@ -76,14 +76,19 @@ def test_notifier_readonly_waits_for_first_feed_then_detects_outage(tmp_path):
     finally:watcher.close();model.store.close();venue.close()
 
 
-def test_future_lifecycle_monitor_is_prepared_but_not_the_disarmed_default():
+def test_live_lifecycle_and_performance_monitor_are_separate_from_preparation():
     original=json.loads((DEPLOY/"burst-alerts.json").read_bytes())
     config=alerts.load_config(DEPLOY/"zecusdc-m1-alerts.live.json")
     assert config["targets"][:-1]==original["targets"]
     target=config["targets"][-1]
     assert target["kind"]=="futures_executor" and target["freshness_key"]=="last_reconciliation_ms"
     assert "worker_armed" not in target["expected_metadata"]
-    assert "performance_contract" not in target
+    assert target["performance_contract"] == zec.Strategy.CONTRACT
+    profiles = json.loads((DEPLOY / "burst-performance.json").read_bytes())["profiles"]
+    profile = profiles[target["performance_contract"]]
+    assert profile["source_job"] == "ZECUSDC_aad915e3479316d7"
+    assert profile["source_closed_trades"] == 189
+    assert all(len(band) == 189 for band in profile["bands"].values())
     assert "zecusdc-m1-alerts.live.json" not in (DEPLOY/"zecusdc-m1.alerts.compose.yaml").read_text()
 
 
@@ -102,3 +107,25 @@ def test_live_templates_are_opt_in_and_use_main_collateral_coordination():
     policy=verify_model(zec.__file__)["approved_live_policy"]
     assert policy["account_profile"]=="main" and policy["initial_allocation_usdc"]==100
     assert policy["margin_mode"]=="ISOLATED" and policy["auto_add_margin"] is False and policy["risk_fraction"]==.01
+
+def test_zec_performance_alerts_begin_at_twenty_closed_trades(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    config = alerts.load_config(DEPLOY / "zecusdc-m1-alerts.live.json")
+    target = dict(config["targets"][-1], path=str(tmp_path / "zec.sqlite"))
+    profile = json.loads((DEPLOY / "burst-performance.json").read_bytes())["profiles"][zec.Strategy.CONTRACT]
+    with closing(sqlite3.connect(target["path"])) as db:
+        db.execute("CREATE TABLE metadata(key TEXT, value TEXT)")
+        db.executemany("INSERT INTO metadata VALUES (?,?)", target["expected_metadata"].items())
+        db.execute("CREATE TABLE audit(id INTEGER PRIMARY KEY, kind TEXT, payload TEXT)")
+        for count in range(1, 21):
+            payload = dict(plan=dict(equity_before_entry=str(101-count)), net_pnl="-1")
+            db.execute("INSERT INTO audit(kind,payload) VALUES ('trade_closed', ?)", (json.dumps(payload),))
+            db.commit()
+            if count == 19:
+                assert engine_alerts.performance_alerts(target, profile) == []
+        issues = engine_alerts.performance_alerts(target, profile)
+        assert {item["code"] for item in issues} == {"NET_LOSS", "DRAWDOWN", "LOSS_STREAK"}
+        assert all(item["severity"] == engine_alerts.PERFORMANCE and "melewati P95" in item["detail"]
+                   for item in issues)
