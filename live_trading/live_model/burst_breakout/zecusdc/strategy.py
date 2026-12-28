@@ -2,11 +2,14 @@
 from decimal import Decimal
 import argparse
 import json
+import signal
+import time
 from pathlib import Path
 
-from live_trading.burst_runtime import NativeBurst, DAY
+from live_trading.burst_runtime import NativeBurst, DAY, run_stream
 from utils.engine.contracts import canonical_json
-from utils.engine.execution.burst_futures import BurstFuturesExecutor, BurstFuturesStore
+from utils.engine.execution.burst_futures import BurstFuturesExecutor, BurstFuturesStore, BurstFuturesOrders
+from utils.engine.adapters.burst_market import BurstMarketInput
 from utils.engine.execution.coordinated_account import CoordinatedAccount
 from utils.engine.execution.futures_preflight import positive
 from utils.model_registry import verify_model
@@ -73,6 +76,12 @@ class Strategy(NativeBurst):
     POSITION_SIZING = None
     EXECUTOR = Executor
 
+    def ingest(self, trade, received_ms, *, allow_entry):
+        super().ingest(trade, received_ms, allow_entry=allow_entry)
+        # Historical/repaired input never fabricates a fresh-feed heartbeat.
+        if -1000 <= received_ms - trade["timestamp_ms"] <= 10_000:
+            self.store.set_meta("zec_feed_heartbeat_ms", trade["timestamp_ms"])
+
     @classmethod
     def model_config(cls):
         return dict(_CONFIG)
@@ -117,11 +126,66 @@ def create_model(database, venue, *, allocation, expected_account_uid, peer_jour
         raise
 
 
+def run_worker(args):
+    """Credential-free preparation worker; the live arming gate remains closed."""
+    account = json.loads(args.account_settings.read_text(encoding="utf-8"))
+    if (not isinstance(account, dict) or not {"allocation_usdc", "expected_account_uid"} <= account.keys()
+            or set(account) - {"allocation_usdc", "expected_account_uid"}):
+        raise ValueError("zec_prepared_settings_require_allocation_and_uid_only")
+    if not args.market_nats_url.startswith("nats://"):
+        raise ValueError("zec_prepared_worker_requires_market_broker")
+    venue = BurstFuturesOrders(execution_enabled=False)
+    model = None
+    previous = None
+    def stop(*_):
+        raise KeyboardInterrupt
+    try:
+        model = create_model(args.database, venue, allocation=account["allocation_usdc"],
+                             expected_account_uid=account["expected_account_uid"])
+        # Never attach a public-only worker to a journal with real exposure/history.
+        if model.store.active() or any(model.store.db.execute("SELECT 1 FROM " + table + " LIMIT 1").fetchone()
+                                       for table in ("orders", "fills", "funding")):
+            raise ValueError("zec_preparation_requires_nonexecuted_journal")
+        model.store.set_meta("worker_heartbeat_ms", int(time.time()*1000))
+        model.store.set_meta("worker_armed", 0)
+        model.store.set_meta("worker_symbol", Strategy.SYMBOL)
+        model.store.set_meta("strategy_contract", Strategy.CONTRACT)
+        previous = signal.signal(signal.SIGTERM, stop)
+        market = BurstMarketInput(args.market_nats_url, model)
+        print(json.dumps(dict(event="prepared_worker_start", symbol=Strategy.SYMBOL,
+                              contract=Strategy.CONTRACT, armed=False)), flush=True)
+        run_stream({Strategy.SYMBOL: model}, venue, market, duration=args.duration)
+    except KeyboardInterrupt:
+        # Shutdown leaves journal/native orders untouched; it never issues CLOSE.
+        return 0
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
+        if model is not None:
+            model.store.close()
+        venue.close()
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--describe", action="store_true", help="Verify and describe the disarmed package without network or database")
-    parser.parse_args(argv)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--describe", action="store_true", help="Verify/describe without network or database")
+    mode.add_argument("--worker", action="store_true", help="Run credential-free disarmed feed preparation")
+    parser.add_argument("--database", type=Path)
+    parser.add_argument("--account-settings", type=Path)
+    parser.add_argument("--market-nats-url")
+    parser.add_argument("--duration", type=int)
+    args = parser.parse_args(argv)
     contract = verify_model(__file__)
+    if args.worker:
+        if not all((args.database, args.account_settings, args.market_nats_url)):
+            parser.error("--worker requires --database, --account-settings and --market-nats-url")
+        if args.duration is not None and args.duration <= 0:
+            parser.error("--duration must be positive")
+        return run_worker(args)
+    if any((args.database, args.account_settings, args.market_nats_url, args.duration is not None)):
+        parser.error("Worker options require --worker")
     print(json.dumps(dict(status=contract["status"], symbol=Strategy.SYMBOL, allocation_id=Strategy.ALLOCATION_ID,
         checkpoint=contract["checkpoint"]["id"], model_config=Strategy.model_config(), risk_fraction=.01,
         arming_allowed=False, engine_release=contract["engine_release"]), indent=2))

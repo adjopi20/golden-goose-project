@@ -1,0 +1,38 @@
+name: golden-goose-zecusdc-m1
+services:
+  zecusdc-m1-prepared:
+    profiles: [zec-m1-prepared]
+    image: ${ZEC_M1_IMAGE:?set exact verified Git image tag}
+    entrypoint: [python, -m, live_trading.live_model.burst_breakout.zecusdc.strategy]
+    command: [--worker, --database, /data/burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite, --account-settings, /run/settings/account.json, --market-nats-url, nats://nats:4222]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    init: true
+    read_only: true
+    tmpfs: [/tmp:size=32m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [market]
+    volumes:
+      - type: bind
+        source: ${ZEC_M1_PREPARED_STATE:?set dedicated nonexecuted preparation journal directory}
+        target: /data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZEC_M1_ACCOUNT_SETTINGS:?set external allocation/UID settings JSON}
+        target: /run/settings/account.json
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite, --keys, worker_heartbeat_ms]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    logging:
+      driver: local
+      options: {max-size: 20m, max-file: "5"}
+networks:
+  market:
+    external: true
+    name: ${GG_MARKET_NETWORK:-golden-goose-live-market_broker}

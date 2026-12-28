@@ -9,7 +9,8 @@
     "INJUSDT",
     "UNIUSDC",
     "BNBUSDC",
-    "LTCUSDC"
+    "LTCUSDC",
+    "ZECUSDC"
   ],
   "nats_url": "nats://nats:4222",
   "max_outbox_bytes": 33554432

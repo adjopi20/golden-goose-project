@@ -12,7 +12,7 @@ field dan opsi runner.
   The 2026-11-30 live policy disables new ADD and retains recovery for prior
   ADD orders. Capital addition is still a selectable research variation. See
   [live status and rollout evidence](../../../HANDOFF.md).
-- **Prepared & disarmed (1):** XAUUSDT (B 24H static-OR 5m/10m, P90 stop, EMA200
+- **Prepared & disarmed (2):** XAUUSDT (B 24H static-OR 5m/10m, P90 stop, EMA200
   1H slope, 7D VWAP, RM-A48, 0.5%/0.75%). Tidak ada di portfolio/feeds/notifier.
 
 ## Checkpoint / iterasi kunci
@@ -84,7 +84,11 @@ sisa keluar24H dari first actual entry fill. Adapter lokal mengikat deadline
 24H tanpa mengubah engine/shared paket existing yang memakai48H. Native fills,
 rounding/latency dan fee/funding live berbeda dari replay next-print.
 
-Prepared/disarmed; activation ditolak kode. Alokasi dan UID wajib eksternal,
-belum ditentukan. Belum dipasang ke worker/collector/notifier/Compose; belum
-broker preflight, Docker build, deployment atau order. Tes offline dan hash
-tercatat dalam unit ZECUSDC pada SESSION_LOG.
+Prepared/disarmed; activation ditolak kode. Worker credential-free, profil
+Compose terisolasi, tambahan ZEC pada collector bersama dan overlay notifier
+pusat sudah tersedia sebagai source. Heartbeat proses/feed terpisah; monitor
+lifecycle live disiapkan sebagai template tahap berikutnya. Rujuk
+[live runbook](../../../live_trading/deploy/ZECUSDC_M1.md). Alokasi/UID tetap
+eksternal dan belum ditentukan; belum broker preflight, koneksi JetStream,
+pengiriman Telegram, build image, deployment atau order. Docker daemon lokal
+tidak berjalan. Tes offline dan hash tercatat pada unit ZECUSDC SESSION_LOG.

@@ -1,0 +1,87 @@
+"""Local deployment-source checks; syntax only, no Docker service or Telegram call."""
+import json
+from pathlib import Path
+import subprocess
+
+import pytest
+import yaml
+
+from live_trading.live_model.burst_breakout.zecusdc import strategy as zec
+from utils.engine.monitoring import alerts,engine_alerts
+from utils.engine.collectors.market_data.run import read_config
+
+ROOT=Path(__file__).resolve().parents[2]
+DEPLOY=ROOT/"live_trading/deploy"
+
+
+def test_collector_keeps_all_existing_subscriptions_and_adds_zec_once():
+    cfg=read_config(ROOT/"utils/engine/deploy/market_feed/burst-binance.json")
+    assert cfg["symbols"]==["ETHUSDC","HYPEUSDT","INJUSDT","UNIUSDC","BNBUSDC","LTCUSDC","ZECUSDC"]
+    assert cfg["venue"]=="binance" and cfg["nats_url"]=="nats://nats:4222"
+    assert not any(k in cfg for k in ["api_key","secret"])
+
+
+def test_worker_is_isolated_and_requires_explicit_preparation_profile():
+    cfg=yaml.safe_load((DEPLOY/"zecusdc-m1.compose.yaml").read_text())
+    worker=cfg["services"]["zecusdc-m1-prepared"]
+    assert len(cfg["services"])==1 and worker["profiles"]==["zec-m1-prepared"]
+    assert worker["networks"]==["market"] and cfg["networks"]["market"]["external"]
+    assert worker["read_only"] and worker["cap_drop"]==["ALL"]
+    assert not any(k in worker for k in ["env_file","ports","privileged"])
+    assert "--armed" not in worker["command"] and worker["command"][0]=="--worker"
+    mounts={v["target"]:v for v in worker["volumes"]}
+    assert mounts["/run/settings/account.json"]["read_only"]
+    assert "PREPARED_STATE" in mounts["/data"]["source"]
+    assert all(not v["bind"]["create_host_path"] for v in mounts.values())
+
+
+def test_one_central_notifier_preserves_every_existing_target():
+    original=json.loads((DEPLOY/"burst-alerts.json").read_bytes())
+    config=alerts.load_config(DEPLOY/"zecusdc-m1-alerts.json")
+    assert config["monitor_id"]==original["monitor_id"]
+    assert config["targets"][:-2]==original["targets"]
+    assert {t["heartbeat_key"] for t in config["targets"][-2:]}=={"worker_heartbeat_ms","zec_feed_heartbeat_ms"}
+    assert all(t["expected_metadata"]["worker_armed"]=="0" and t["start_when_present"] for t in config["targets"][-2:])
+    overlay=yaml.safe_load((DEPLOY/"zecusdc-m1.alerts.compose.yaml").read_text())
+    watcher=overlay["services"]["ops-alerts"]
+    assert watcher["profiles"]==["zec-m1-prepared-monitor"]
+    assert "depends_on" not in watcher and "zecusdc-m1-prepared" not in overlay["services"]
+    assert all(v["read_only"] for v in watcher["volumes"])
+
+
+def test_notifier_readonly_waits_for_first_feed_then_detects_outage(tmp_path):
+    config=alerts.load_config(DEPLOY/"zecusdc-m1-alerts.json")
+    venue=zec.BurstFuturesOrders(execution_enabled=False)
+    model=zec.create_model(tmp_path/zec.Strategy.DATABASE,venue,allocation=100,expected_account_uid=12345)
+    watcher=alerts.AlertStore(tmp_path/"alerts.sqlite",config["monitor_id"])
+    now=1_800_000_000_000
+    try:
+        targets=[dict(t,path=str(model.store.path)) for t in config["targets"][-2:]]
+        for t in targets:engine_alerts.poll_target(watcher,t,now,config)
+        assert not watcher.db.execute("SELECT 1 FROM conditions").fetchall()
+        for k,v in targets[0]["expected_metadata"].items():model.store.set_meta(k,v)
+        model.store.set_meta("worker_heartbeat_ms",now)
+        engine_alerts.poll_target(watcher,targets[0],now,config)
+        engine_alerts.poll_target(watcher,targets[1],now,config)
+        assert not watcher.db.execute("SELECT 1 FROM conditions WHERE active=1").fetchall()
+        model.store.set_meta("zec_feed_heartbeat_ms",now)
+        before=dict(model.store.db.execute("SELECT key,value FROM metadata"))
+        for t in targets:
+            assert engine_alerts.inspect_engine(t,now)==([],True)
+            engine_alerts.poll_target(watcher,t,now,config)
+            engine_alerts.poll_target(watcher,t,now+91_000,config)
+        assert len(watcher.db.execute("SELECT 1 FROM conditions WHERE active=1 AND code='HEARTBEAT_STALE'").fetchall())==2
+        assert dict(model.store.db.execute("SELECT key,value FROM metadata"))==before
+        assert not model.store.db.execute("SELECT 1 FROM orders").fetchall()
+    finally:watcher.close();model.store.close();venue.close()
+
+
+def test_future_lifecycle_monitor_is_prepared_but_not_the_disarmed_default():
+    original=json.loads((DEPLOY/"burst-alerts.json").read_bytes())
+    config=alerts.load_config(DEPLOY/"zecusdc-m1-alerts.live.json")
+    assert config["targets"][:-1]==original["targets"]
+    target=config["targets"][-1]
+    assert target["kind"]=="futures_executor" and target["freshness_key"]=="last_reconciliation_ms"
+    assert "worker_armed" not in target["expected_metadata"]
+    assert "performance_contract" not in target
+    assert "zecusdc-m1-alerts.live.json" not in (DEPLOY/"zecusdc-m1.alerts.compose.yaml").read_text()

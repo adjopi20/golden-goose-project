@@ -89,3 +89,12 @@
 !tests/test_bnb_volume_profile_live.py
 !tests/test_ltc_volume_profile_live.py
 !tests/test_coordinated_account.py
+
+!tests/test_burst_zec_worker.py
+!utils/engine/deploy/Dockerfile.alerts.dockerignore
+!model_development/models/trend_following_preny_profile_15m/legacy/deploy/pilot.alerts.json
+!model_development/models/trend_following_preny_profile_15m/legacy/deploy/pilot.alerts.yaml
+
+!live_trading/deploy/
+!live_trading/deploy/burst-alerts.json
+!utils/engine/deploy/market_feed/nats.conf

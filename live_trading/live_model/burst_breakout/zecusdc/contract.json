@@ -4,7 +4,7 @@
   "symbol": "ZECUSDC",
   "venue": "binance",
   "product": "linear_quote_margined",
-  "status": "prepared_offline_not_activated",
+  "status": "prepared_worker_not_activated",
   "contract": "BURST-ZECUSDC-CP002-B24-5M10M-RME24-BASELINE-001",
   "allocation_id": "burst_zecusdc_24h_b_5m10m_rm_e24_baseline",
   "journal": "burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite",
@@ -19,7 +19,7 @@
     "path": "utils/engine/releases/shared_engine_20261221_v19.json",
     "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
   },
-  "strategy_sha256": "ef63b3f0aae1023b666795a92b9b33de60de601f72cfd59c73e4de79d6562608",
+  "strategy_sha256": "fd2f709813ee89139ec0b1b63a138ddf13cb1d920017c8581e9bda61c1650325",
   "dependencies": {
     "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
     "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
@@ -89,6 +89,17 @@
     "partial": "10% original quantity reduce-only limit at +1R; remainder full market close at 24H or protective stop",
     "timing_difference": "Backtest uses next observed print; live uses fresh confirmation and executable quotes with native fills, tick/lot/min-notional and latency constraints",
     "accounting": "Actual fills, realized fees and funding in independent journal; no forced close on process restart or feed failure",
-    "runtime_binding": "Offline registry and create_model factory only; no worker/collector/Compose activation by packaging"
+    "runtime_binding": "Credential-free disarmed --worker over shared JetStream; SIGTERM closes local handles, never positions; no deployment/arming"
+  },
+  "infrastructure": {
+    "worker_compose": "live_trading/deploy/zecusdc-m1.compose.yaml",
+    "collector_config": "utils/engine/deploy/market_feed/burst-binance.json",
+    "notifier_config": "live_trading/deploy/zecusdc-m1-alerts.json",
+    "notifier_overlay": "live_trading/deploy/zecusdc-m1.alerts.compose.yaml",
+    "worker_profile": "zec-m1-prepared",
+    "notifier_profile": "zec-m1-prepared-monitor",
+    "mode": "prepared_no_credentials_no_private_api",
+    "monitoring": "Independent process/fresh-feed watchdogs; existing central Telegram outbox; no invented performance baseline",
+    "future_notifier_config": "live_trading/deploy/zecusdc-m1-alerts.live.json"
   }
 }

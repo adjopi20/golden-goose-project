@@ -1,0 +1,15 @@
+# Apply only to the existing central notifier project, never the worker project.
+services:
+  ops-alerts:
+    profiles: [zec-m1-prepared-monitor]
+    volumes:
+      - type: bind
+        source: ${ZEC_M1_PREPARED_STATE:?set dedicated nonexecuted preparation journal directory}
+        target: /observed-zec
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZEC_M1_ALERT_CONFIG:?set absolute published zecusdc-m1-alerts.json path}
+        target: /app/config/alerts.json
+        read_only: true
+        bind: {create_host_path: false}
