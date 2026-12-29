@@ -21,11 +21,23 @@
       "file": "checkpoint_005_ltcusdc.json",
       "sha256": "c5387cec6a88879c1fd1aa2b692674b8a5748734421fb9905a58446f15133bb3",
       "status": "active_selection"
+    },
+    {
+      "file": "checkpoint_006_ethusdc.json",
+      "sha256": "720777c32e20c7e68948ffda61cf7275589887952d44f94f785c9f6e132f6ad8",
+      "status": "active_selection"
+    },
+    {
+      "file": "checkpoint_007_solusdc.json",
+      "sha256": "a6a9d51b2c90f2fd90238657e28048e3ac2baa655b5ebc2ef4e51ce3a5a43df2",
+      "status": "active_selection"
     }
   ],
   "historical_sources": "../archive/index.json",
   "active_by_instrument": {
     "BNBUSDC": "checkpoint_003_bnbusdc.json",
-    "LTCUSDC": "checkpoint_005_ltcusdc.json"
+    "LTCUSDC": "checkpoint_005_ltcusdc.json",
+    "ETHUSDC": "checkpoint_006_ethusdc.json",
+    "SOLUSDC": "checkpoint_007_solusdc.json"
   }
 }

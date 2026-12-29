@@ -50,6 +50,8 @@ def test_exclusive_stages_and_live_registry():
         'quiet_breakout_uniusdc_stable',
         'mr_volume_profile_bnbusdc_checkpoint_003',
         'mr_volume_profile_ltcusdc_checkpoint_005',
+        'mr_volume_profile_ethusdc_checkpoint_006',
+        'mr_volume_profile_solusdc_checkpoint_007',
         'burst_zecusdc_24h_b_5m10m_rm_e24_baseline',
     }
     assert load_model('btc_mvrv_fixed') is load_model('btc_mvrv_p5_p95')

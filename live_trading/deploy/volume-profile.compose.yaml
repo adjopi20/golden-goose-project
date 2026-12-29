@@ -87,6 +87,52 @@ services:
       <<: *health
       test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_volume_profile_ltcusdc_checkpoint_005.sqlite, --keys, worker_heartbeat_ms]
 
+  eth-vp-live:
+    <<: *worker
+    profiles: [daily-mr-expanded]
+    entrypoint: [python, -m, live_trading.live_model.mean_reversion_by_volume_profile.ethusdc.strategy]
+    environment:
+      <<: *rest
+      BINANCE_REST_SERVICE: eth-vp-live
+    command:
+      - --database
+      - /data/mr_volume_profile_ethusdc_checkpoint_006.sqlite
+      - --account-settings
+      - /run/account-secrets/ethusdc.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+      - --armed
+    healthcheck:
+      <<: *health
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_volume_profile_ethusdc_checkpoint_006.sqlite, --keys, worker_heartbeat_ms]
+
+  sol-vp-live:
+    <<: *worker
+    profiles: [daily-mr-expanded]
+    entrypoint: [python, -m, live_trading.live_model.mean_reversion_by_volume_profile.solusdc.strategy]
+    environment:
+      <<: *rest
+      BINANCE_REST_SERVICE: sol-vp-live
+    command:
+      - --database
+      - /data/mr_volume_profile_solusdc_checkpoint_007.sqlite
+      - --account-settings
+      - /run/account-secrets/solusdc.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+      - --armed
+    healthcheck:
+      <<: *health
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_volume_profile_solusdc_checkpoint_007.sqlite, --keys, worker_heartbeat_ms]
+
 networks:
   market:
     external: true

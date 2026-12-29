@@ -1,4 +1,5 @@
 from decimal import Decimal
+from contextlib import ExitStack
 import json
 
 import pytest
@@ -7,6 +8,8 @@ from live_trading.burst_runtime import run_stream
 from test_bnb_volume_profile_live import bnb, Venue as BnbVenue, offer as offer_bnb
 from test_burst_live_execution import portfolio
 from test_ltc_volume_profile_live import ltc, Venue as LtcVenue, offer as offer_ltc
+from test_eth_volume_profile_live import eth, Venue as EthVenue, offer as offer_eth
+from test_sol_volume_profile_live import sol, Venue as SolVenue
 from test_futures_execution import NOW
 from utils.engine.adapters.burst_market import BurstMarketInput
 from utils.engine.contracts import make_event
@@ -17,7 +20,7 @@ def peer_config(module):
     return dict(module.Strategy.execution_config(armed=True), expected_account_uid="12345")
 
 
-@pytest.mark.parametrize("module,venue_type", [(bnb, BnbVenue), (ltc, LtcVenue)])
+@pytest.mark.parametrize("module,venue_type", [(bnb, BnbVenue), (ltc, LtcVenue), (eth, EthVenue), (sol, SolVenue)])
 def test_disarmed_market_warmup_resumes_the_canonical_journal(tmp_path, monkeypatch, module, venue_type):
     venue = venue_type()
     venue.armed = False
@@ -80,14 +83,19 @@ def test_disarmed_market_warmup_resumes_the_canonical_journal(tmp_path, monkeypa
         collect(model, [(1, ticks[:500]), (2, ticks[500:1000]), (3, ticks[1000:])])
         state = model.get("mr_state")
         assert state["opening"] == opening and state["val"] < state["poc"] < state["vah"]
-        if module is bnb:
+        if module is not ltc:
             atr = model.get("mr_atr")
             assert atr["value"] > 0 and 0 <= opening-atr["available_ms"] < module.HOUR
         assert model.get("burst_broker_sequence") == 3
         assert model.get("public_cursor") == ticks[-1]
         assert model.store.db.execute("SELECT COUNT(*) FROM mr_prints").fetchone()[0] == len(ticks)
-        offer = offer_bnb if module is bnb else offer_ltc
-        offer((model, venue, wall), identity="disarmed-probe")
+        if module is sol:
+            model.executor.offer(dict(sample_id="disarmed-probe", direction="long", reference_close="1000",
+                poc="1010", atr="15", ny_session=opening, session_end_ms=module.session_bounds(NOW)[2],
+                eligible_timestamp_ms=opening, expires_timestamp_ms=opening+10_000), opening)
+        else:
+            offer = {bnb: offer_bnb, ltc: offer_ltc, eth: offer_eth}[module]
+            offer((model, venue, wall), identity="disarmed-probe")
         assert model.store.db.execute("SELECT state FROM sessions WHERE session='disarmed-probe'").fetchone()[0] == "DISARMED"
         assert model.store.equity("100") == Decimal("100")
         assert not model.store.active() and not venue.posts
@@ -152,6 +160,37 @@ def test_two_models_share_collateral_and_keep_independent_equity(tmp_path, monke
             second.store.close()
     finally:
         first.store.close()
+
+
+def test_four_daily_mr_workers_share_only_collateral(tmp_path, monkeypatch):
+    monkeypatch.setattr(bnb.time, "time", lambda: NOW / 1000)
+    modules = {bnb: BnbVenue, ltc: LtcVenue, eth: EthVenue, sol: SolVenue}
+    roster = {m.SYMBOL: (tmp_path / m.DATABASE, peer_config(m)) for m in modules}
+    with ExitStack() as cleanup:
+        workers = {}
+        for m, venue_type in modules.items():
+            venue = venue_type()
+            venue.wallet = Decimal("103")
+            peers = {symbol: value for symbol, value in roster.items() if symbol != m.SYMBOL}
+            worker = m.create_model(tmp_path / m.DATABASE, venue, expected_account_uid=12345,
+                                    peer_journals=peers, account_group="daily-mean-reversion")
+            cleanup.callback(worker.store.close)
+            worker.executor.shared_account.bind_portfolio_account(NOW)
+            workers[m] = worker
+        for m, worker in workers.items():
+            account = worker.executor.shared_account
+            with account.admission():
+                assert set(account.executors) == set(roster)
+                assert account.balance("USDC", NOW) == (Decimal("100"), Decimal("103"))
+                assert worker.executor.entry_risk_fraction({}) == Decimal("0.012" if m in (bnb, ltc) else "0.01")
+        first = workers[eth]
+        offer_eth((first, first.executor.v, [NOW]))
+        plan = json.loads(first.store.active()["plan"])
+        margin = Decimal(plan["notional"]) / Decimal(plan["entry_leverage"])
+        for m in (bnb, ltc, sol):
+            account = workers[m].executor.shared_account
+            with account.admission():
+                assert account.balance("USDC", NOW) == (Decimal("100"), Decimal("103")-margin)
 
 
 def test_named_group_cannot_reuse_another_groups_uid(tmp_path):

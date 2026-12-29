@@ -363,7 +363,33 @@ stream confirmation. Removing the variable restores REST for all order reads.
 Position, conditional orders, TP limit status, fees, realized P&L and funding
 still reconcile through REST. Use this candidate image for the portfolio
 workers. The running private shadow and MVRV services retain separate images.
-## Daily mean reversion BNBUSDC and LTCUSDC
+## Daily mean reversion USDC
+
+The opt-in `daily-mr-expanded` profile adds ETHUSDC CP006 and SOLUSDC CP007
+to the existing Daily MR account. Keep the account exclusive to this family.
+Each uses a fresh 100 USDC journal, 1% current-equity risk, no ADD, a full
+POC LIMIT and native stop. BNB003 and LTC005 retain their own 1.2% risk.
+Use one-way, single-asset, ISOLATED 5x and auto-add off. The total physical
+collateral is shared, with no transfer or change to existing journal balances.
+
+For expansion, derive each of the four external settings from the pinned
+`Strategy.execution_config(armed=True)` of the other three, with the same
+verified account UID and group as BNB and LTC. Keep separate canonical
+databases. Do not arm either new worker before all four workers have the full
+peer roster and pass the admission check with the same UID and journal pins.
+The ETH account must be distinct from Quiet core.
+
+Use the existing market collector with the eight-symbol config, preserving
+its data volume and source epoch. Apply `volume-profile.disarmed.compose.yaml`
+and the external empty acknowledgement for **only** `eth-vp-live sol-vp-live`
+with the expanded profile. Verify both ledgers and fresh native feeds. Each
+needs a full previous NY session and at least 15 consecutive complete hourly
+bars. Wait for readiness, verify ATR origin and boundary parity, then perform
+the broker checks and peer preflight in the [Daily MR runbook](DAILY_MEAN_REVERSION.md).
+Keep the old two-peer settings and verified image for rollback while both new
+workers remain disarmed and flat. Never reuse a journal from another account.
+
+### Original BNBUSDC and LTCUSDC rollout
 
 Use `volume-profile.compose.yaml` as a separate Compose project. It runs only
 BNB CHECKPOINT-003 and LTC CHECKPOINT-005 with the v19 coordinated account.

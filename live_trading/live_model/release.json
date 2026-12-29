@@ -14,6 +14,8 @@
     "burst_uniusdc_12h_f_p10_initiative": "live_trading/live_model/burst_breakout/uniusdc",
     "mr_volume_profile_bnbusdc_checkpoint_003": "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc",
     "mr_volume_profile_ltcusdc_checkpoint_005": "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc",
+    "mr_volume_profile_ethusdc_checkpoint_006": "live_trading/live_model/mean_reversion_by_volume_profile/ethusdc",
+    "mr_volume_profile_solusdc_checkpoint_007": "live_trading/live_model/mean_reversion_by_volume_profile/solusdc",
     "burst_zecusdc_24h_b_5m10m_rm_e24_baseline": "live_trading/live_model/burst_breakout/zecusdc"
   },
   "files": {
@@ -43,6 +45,10 @@
     "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json": "5ead580455e6a5db90a926272ad16cd03d7cd44b25cd1525d24e39f64c0b4dbd",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/strategy.py": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json": "dd368d214e6641f180253ed128038aa6e5e2ddcffb3b3873e84479c3f63d6c6e",
+    "live_trading/live_model/mean_reversion_by_volume_profile/ethusdc/strategy.py": "e49f19149554a84a03d416fdc99c97f8335ef3095327f93f1c247713f14a6f3e",
+    "live_trading/live_model/mean_reversion_by_volume_profile/ethusdc/contract.json": "f779a4dcaaf9cc22ba300cc47ce1225c6b011f31b2ef879591f9ce3d3e54500f",
+    "live_trading/live_model/mean_reversion_by_volume_profile/solusdc/strategy.py": "8c0919254cd5271a92775fe0840bac93c2b71c286d3f357f5ea50ddb06b1adb9",
+    "live_trading/live_model/mean_reversion_by_volume_profile/solusdc/contract.json": "a994879b69ac5de94ebe62c2e4d1dc35217945de66d6f7792b772fbbfc12d4d9",
     "live_trading/live_model/burst_breakout/zecusdc/strategy.py": "98f8100746875f319f8dd5117d99f2e044184e5d30501a1d50e09b20802752c3",
     "live_trading/live_model/burst_breakout/zecusdc/contract.json": "d005b78bd50f4908bda182be496e6b05cd1187ebd2235a03264fc8c72f3f458e",
     "live_trading/live_model/burst_breakout/zecusdc/model_config.json": "5e5d0dff0e3cf6d46a66b8f78d64e9dcccd611170638378d2b2530df052f0d0e"

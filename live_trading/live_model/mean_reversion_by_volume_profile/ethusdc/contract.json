@@ -1,0 +1,211 @@
+{
+  "schema": "operational_model_package_v1",
+  "model": "mean_reversion_by_volume_profile",
+  "symbol": "ETHUSDC",
+  "venue": "binance",
+  "product": "linear_quote_margined",
+  "status": "prepared_offline_not_activated",
+  "contract": "MR-VP-ETHUSDC-CP006-RR12-RETRY-1X",
+  "allocation_id": "mr_volume_profile_ethusdc_checkpoint_006",
+  "journal": "mr_volume_profile_ethusdc_checkpoint_006.sqlite",
+  "pnl_unit": "USDC",
+  "quantity_unit": "ETH",
+  "initial_equity": 100.0,
+  "risk_fraction": 0.01,
+  "notional_equity_cap": 5,
+  "fee_bps_per_side": 4.0,
+  "max_configured_leverage": 5,
+  "engine_release": {
+    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
+    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
+  },
+  "strategy_sha256": "e49f19149554a84a03d416fdc99c97f8335ef3095327f93f1c247713f14a6f3e",
+  "dependencies": {
+    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+    "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075"
+  },
+  "model_files": {},
+  "model_config": {
+    "profile_window": "previous_ny_24h",
+    "candle_timeframe": "aggtrades",
+    "open_location": "outside_inclusive",
+    "outside_route": "wait",
+    "boundary_selection": "favored",
+    "setup_pattern": "first_touch",
+    "candle_open_rule": "any",
+    "candle_close_rule": "any",
+    "pullback_rule": "half_touch",
+    "entry_timing": "on_setup",
+    "order_flow_signal": "off",
+    "poc_before_entry": "allow",
+    "min_target_distance_pct": 0.5,
+    "filter_location_enabled": false,
+    "filter_operator": "and",
+    "reward_risk": 1.2,
+    "boost_condition": "none",
+    "risk_multiplier": 1.0,
+    "max_fee_r": null,
+    "max_fee_tp": null,
+    "tp_atr_band": "0.5-3",
+    "ema_endpoint_filter": false,
+    "retry_failed_candidate": true,
+    "session_entry_profile": "1x",
+    "start_date": "2024-02-01",
+    "end_date": "2026-11-29",
+    "target_anchor": "POC",
+    "position_exit": "NY open berikutnya",
+    "stop_anchor": "Symmetric"
+  },
+  "checkpoint": {
+    "id": "CHECKPOINT-006",
+    "path": "model_development/models/mean_reversion_by_volume_profile/checkpoints/checkpoint_006_ethusdc.json",
+    "sha256": "720777c32e20c7e68948ffda61cf7275589887952d44f94f785c9f6e132f6ad8",
+    "supersedes": null,
+    "evidence": {
+      "run_directory": "model_development/models/mean_reversion_by_volume_profile/runs/ethusdc_finalized_20261225_095434_a0f5077f",
+      "job": "ETHUSDC_0008",
+      "run_receipt_sha256": "62851d879d5d8d85cc355e19679aeec37d920908e87a3615d082c3804d1e82f4",
+      "ledger_sha256": "21f7e3a39f9074368ae8577b0e81d0d90e1c68257aee278bc6eafab3fa0edcc6",
+      "analysis_receipt_sha256": "ab999c4ffee3401e779ee3eae3d9b63c3242a02a9ff2b96e045b27c6b2be0bf2",
+      "analysis_checksums": {
+        "summary.parquet": "c834bdb0f4866c6ba63648e57129f9816525b6f5d73c3d36129f3e7b0d936e6a",
+        "parameter_effects.parquet": "04d82de2c1efd9c19cd6665c60f0dc07b77d6834d69ba785570d2b61a5c07028",
+        "period_metrics.parquet": "28ccb5811dc25757b729e37a0d432eb7b7a6d87a43cd9ed3973a992c51aaa19b"
+      },
+      "analysis_directory": "model_development/models/mean_reversion_by_volume_profile/runs/ethusdc_finalized_20261225_095434_a0f5077f/analysis/5aff50acc2e8a4ece6b4cfd9e14e1aa5efee221d09f7e4e48218b90dcbff4e64",
+      "committed_checkpoint": {
+        "record": "model_development/models/mean_reversion_by_volume_profile/runs/ethusdc_finalized_20261225_095434_a0f5077f/checkpoints/00000004.json",
+        "receipt_sha256": "9307d19cde766b74557cf97462c7d83d43eae6df581a0213c9d8eaba7afad535",
+        "ledger": "model_development/models/mean_reversion_by_volume_profile/runs/ethusdc_finalized_20261225_095434_a0f5077f/checkpoints/00000004.parquet",
+        "ledger_sha256": "25c7792e9e0773fbe020faa21fbeaea0bea1e4ab42301c47849d80e9b3bca38c",
+        "rows": 393,
+        "selected_rows": 201
+      },
+      "source_snapshot": {
+        "path": "C:\\Users\\adjop\\Projects\\golden-goose-project\\tmp\\cache\\observe\\monthly_snapshots\\4292f0c8425ff2b43f09c590292be6af80e453ab1b72a68da1efb2fbed831ddc\\ETHUSDC-aggTrades-snapshot.parquet",
+        "size": 9298762385,
+        "mtime_ns": 1798129719994977100,
+        "sha256": "e036c1b9e12375e027a6e2e0ff782fe81317b7f9ec16c4112f922e365f8bd380"
+      },
+      "checkpoint_origin": {
+        "run_id": "gui_20261225_083116_211203_a032b8b3",
+        "plan_sha256": "ca3fad0dfc470659d31b6132e92337bb71e665766c0c87e6244ec86744b52678",
+        "failed_receipt_sha256": "365109d76ffa323f887ddff8e1de11ab52ae118aa0f5290732d96d9ada6f2ad7",
+        "dependencies": {
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\models\\mean_reversion_by_volume_profile\\strategy.py": "193fb16aedf39bd90af5d8ce0b9e65f30fbe2080824290ba109ce16cdd8bbd85",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\research_run.py": "708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\research_storage.py": "d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\trend.py": "74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\research\\atr.py": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\research\\moving_average.py": "0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\research\\_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\utils\\closed_candle_context.py": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"
+        },
+        "verified_sources": {
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\models\\mean_reversion_by_volume_profile\\strategy.py": "193fb16aedf39bd90af5d8ce0b9e65f30fbe2080824290ba109ce16cdd8bbd85",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\models\\mean_reversion_by_volume_profile\\archive\\pinned_sources\\708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03\\research_run.py": "708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\research_storage.py": "d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\trend.py": "74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\research\\atr.py": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\research\\moving_average.py": "0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\indicator\\research\\_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca",
+          "C:\\Users\\adjop\\Projects\\golden-goose-project\\utils\\closed_candle_context.py": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"
+        },
+        "checkpoint_sha256": {
+          "00000000.json": "c1fa3fa5522597df9acd3d508d9a8a2b20596d33bbb4d97dee93a528e894c688",
+          "00000001.json": "de9d0c6171449dff5f4ce8dfef71f797c28c0d5291cc4b839bfa73f49630be36",
+          "00000002.json": "9c7f2d13018651b84bd821b9e6bbd1c5d09856222b059fec6365507cc0247b8a",
+          "00000003.json": "7cfca8932a1d650bf5729e1c5fc2411eb7dd8fd04baeb8d0e97738b4a8768873",
+          "00000004.json": "9307d19cde766b74557cf97462c7d83d43eae6df581a0213c9d8eaba7afad535",
+          "00000005.json": "82f01b8da62f39a7d4d833389b2b7427d9fcd3c29b1c525259003b939f6c8aef",
+          "00000006.json": "5b6dea3c8a8d648897d96ef9d4bee20d329f4bd8ae4e68b38694a7a6b88408f4",
+          "00000007.json": "cbd9f2e16ea2d61f38d7e887da2bac79335ddc559de7722efef8a42649594e4a",
+          "00000008.json": "5cf1869eb55d7f9d615463b47e512ebd7464061d90b8b1762aff8282f4c7a517",
+          "00000009.json": "717ae3e2ae71bed909f0fcdef6007f2129e32062079c2058342854734ea8ca66",
+          "00000010.json": "d4497ada6c28258d0ca6db7edaad8bfadd37381d976785a60f9f675d4d734368",
+          "00000011.json": "fc88cd636535ff18627cb9de8e1b45b0a8402ba7c4f5954dacf92e48c11b893c",
+          "00000012.json": "18a5c534254c7a5e659a117cf04e5b502d608b7c91b85aa21016ea861cf2854a",
+          "00000013.json": "2b212bd9e3c046e3b68b969216ca0ccc3ac7b60b7518440d5adfeface3134d1a",
+          "00000014.json": "2c29f862a8449bdb7ee1c4085f76dbe48db623601a82198da75c74ebc9bce2fc",
+          "00000015.json": "ecdc5e8e77b885379d767545ad4fcb20cf94d409813224f51e928a19a9b82b3d",
+          "00000016.json": "dc74d7d645f99c4046e145f50574f4511a11159daa8ad0f35435781937944b15",
+          "00000017.json": "b8a80e4d89c22e1650139c320fe446b664e465d34bbfc3a50787255a2e89a9f2",
+          "00000018.json": "bc1d3055612e1937d55630b22c8d7540a04ac241301260c68296489c3da3d22f",
+          "00000019.json": "97ad83dbd8566c3f19b6a0a56584e62041682e8a515aaa8f3050f0c2e9ca84f8",
+          "00000020.json": "d3110802cdc9829cb1c2cd805f2958aa8594b2848d892b30e15ec7c236c7217e",
+          "00000021.json": "94676331b68df9080069e9d0a6482ba918e9949cb61141c99bddda089399c8ef",
+          "00000022.json": "2ff2f020ebb29cc33ded24f84d3d097361f056dac48b83fbb65eb22ccbaff140",
+          "00000023.json": "b6b8ebcc2f16217ee247ff0f6b5fab2bf0109cd0c0321529d4ea5bf5800701f6",
+          "00000024.json": "923513b029aee9e5596b44b26b2b2f97855a1ba3a9367603047b05f5ad4ca21f",
+          "00000025.json": "98b9257c535b93658042cdc891904fddf9850cf8c50aa849015e34cdb3556178",
+          "00000026.json": "1a73b8a58c8298ccd31ef40a721144c784ed8990baf2caee0d7bf3f25bb6f1ac",
+          "00000027.json": "9ef5ea11cb9369d62da1712f651cae878b4eae3d03a8063d380121fa8b941ea6",
+          "00000028.json": "43deb2dbbeb62f4439f5eb19692e9983f29c41451687d72d85809e666f250bff",
+          "00000029.json": "c7b268ab40f0bbb90ba14098c75adff54809ec046b76c889829d2f3bcb5ee1b6",
+          "00000030.json": "73b44cbc2fb00b4705c0c008b9749dd544818eeb0996018f657f4de6c99b6481",
+          "00000031.json": "f1d1e4c52226c68896057692489707a5806a32b86b8c30256f2c9e36687ae615",
+          "00000032.json": "053c8f5d5fc99a365788bb8fb65a1ad145335bb29e14fd4e5631a0778ff18b48",
+          "00000033.json": "99596aefe67db69dfe50a15e81c9d439600c183214a85725d7b7409830dbd764",
+          "00000034.json": "61ef2ea49199cb6ef39b0e2f78a37514b327428f6b8cbf4ec25ddbea6a1b5f1b",
+          "00000035.json": "10c0d53a16d08932c2312b68857acdf47289cd3bd1f83826dd3450c36715c921",
+          "00000036.json": "763134b6f228ac60475908030926531d69556f66165492b86b1b0942bd0f80fd"
+        }
+      },
+      "finalization_dependencies": {
+        "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\models\\mean_reversion_by_volume_profile\\runs\\gui_20261225_083116_211203_a032b8b3\\finalize_from_checkpoints.py": "3586cd828c7007d4fa894e3b952fe2c734eb3f931a352143f104a8c7b7980722",
+        "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\research_run.py": "faaaee760da2bcbb7da7388274f3bd8bc9e4d08921fbd0cd26b448d59ab714f2",
+        "C:\\Users\\adjop\\Projects\\golden-goose-project\\model_development\\research_storage.py": "d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0"
+      }
+    },
+    "research_results": {
+      "trade_count": 201,
+      "win_rate": 0.5621890547263682,
+      "profit_factor_r": 1.278020268530598,
+      "total_r": 25.692839028458636,
+      "expectancy_r": 0.12782506979332656,
+      "max_drawdown_r": 9.119425339884513,
+      "longest_loss_streak": 7,
+      "gross_pnl_before_fees_slippage": 43.87614922155087,
+      "total_fees": 18.18331019309223,
+      "stability_positive_rolling_fraction": 0.6153846153846154,
+      "stability_rolling_windows": 13,
+      "stability_worst_rolling_r": -2.762210297400023,
+      "yearly_net_r": {
+        "2024": 11.444136587072508,
+        "2025": 2.147531999430609,
+        "2026": 12.10117044195552
+      }
+    },
+    "research_execution": {
+      "fee_bps": 4.0
+    }
+  },
+  "futures_capabilities": {
+    "mr_volume_profile_ethusdc_checkpoint_006": "market"
+  },
+  "live_policy": {
+    "entry": "Market after fresh first touch of the boundary on the NY open side. Open outside VA including edges. Min 0.5% and TP/ATR14 1H in [0.5,3); recheck on executable quote and fill with signal ATR.",
+    "tp": "100% reduce-only LIMIT at frozen POC, tick-rounded away from entry",
+    "stop": "Entry-to-POC distance /1.2, finalized from reconciled fill VWAP, native STOP_MARKET CONTRACT_PRICE; guarded replacement after partial fills",
+    "deadline": "Next NY09:30, no extension on restart",
+    "quota": "One filled position per NY session; no reentry after exit",
+    "retry": "Filter rejection only,60min cooldown restarted per failure and inside-to-boundary rearm",
+    "freshness_ms": 10000,
+    "freshness_basis": "Existing shared runtime freshness; applied before first order submission",
+    "sizing": "1% own strategy journal equity; actual pool collateral and <=5 leverage cap quantity; venue minimum exceeding risk skips",
+    "account": "External expected UID distinct from Quiet ETH. Use common portfolio UID registry and separate journal. Optional coordinated peers.",
+    "bootstrap": "Complete previous NY session and at least15 complete consecutive UTC hourly bars; Wilder SMA seed persisted and reset after gaps; only subsequent fresh prints admit entries",
+    "atr_origin": "Starts on first observed complete hour and is persisted across restarts. Research used a fixed historical seed origin; deployment bootstrap/near-threshold parity must be verified.",
+    "costs": "4bps is the configured fee assumption; account journals use reconciled actual commissions and funding"
+  },
+  "activation": {
+    "activated": false,
+    "account_uid": "external_required_distinct_from_quiet_core",
+    "account_group": "external",
+    "credentials": "external",
+    "rollout": "Requires published exact commit, conformance, approved broker preflight and explicit activation"
+  }
+}

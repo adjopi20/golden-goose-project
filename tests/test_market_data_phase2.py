@@ -139,8 +139,8 @@ def test_expand_existing_binance_collector_preserves_epoch_and_checkpoints(tmp_p
 
     config = read_config(Path(__file__).resolve().parents[1] /
                          'utils/engine/deploy/market_feed/burst-binance.json')
-    existing = {'ETHUSDC', 'HYPEUSDT', 'INJUSDT', 'UNIUSDC'}
-    added = {'BNBUSDC', 'LTCUSDC'}
+    existing = {'ETHUSDC', 'HYPEUSDT', 'INJUSDT', 'UNIUSDC', 'BNBUSDC', 'LTCUSDC', 'ZECUSDC'}
+    added = {'SOLUSDC'}
     assert set(config['symbols']) == existing | added
     path = tmp_path/'binance.sqlite'
     s = DataStore(path, 'binance', environment=config['environment'])
