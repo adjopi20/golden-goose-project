@@ -147,12 +147,27 @@ def performance_alerts(target, profile):
         streak = streak + 1 if pnl < 0 else 0
         max_streak = max(max_streak, streak)
 
-    results = []
-    for key, label, value, as_percent in (
+    metrics = (
         ("net_loss", "Kerugian net kumulatif", max(Decimal(0), 1 - wealth), True),
         ("drawdown", "Drawdown maksimum equity tertutup", max_dd, True),
         ("loss_streak", "Rangkaian rugi terpanjang", max_streak, False),
-    ):
+    )
+    if "p99" in profile:
+        exceeded = []
+        for key, label, value, as_percent in metrics:
+            limit = Decimal(str(profile["p99"][key][count - 1]))
+            if not limit.is_finite() or limit < 0:
+                raise ValueError("invalid_monte_carlo_baseline")
+            if value > limit:
+                fmt = ".2%" if as_percent else ".2f"
+                exceeded.append(f"{label} {value:{fmt}} · P99 {limit:{fmt}}")
+        if not exceeded:
+            return []
+        detail = "\n".join(exceeded + [f"{count} trade tertutup · {profile['simulations']} shuffle"])
+        return [issue("UNDERPERFORMANCE_P99", detail, severity=PERFORMANCE)]
+
+    results = []
+    for key, label, value, as_percent in metrics:
         mean, p95 = (Decimal(str(x)) for x in bands[key][count - 1])
         if not mean.is_finite() or not p95.is_finite() or min(mean, p95) < 0:
             raise ValueError("invalid_monte_carlo_baseline")
@@ -164,6 +179,30 @@ def performance_alerts(target, profile):
                   f"{count} trade tertutup · {profile['simulations']} shuffle · evaluasi strategi")
         results.append(issue(key.upper(), detail, severity=PERFORMANCE))
     return results
+
+
+def observe_p99(store, target, alert, now, monitor_id):
+    """One message per breach, with a durable per-model 24-hour cooldown."""
+    code = "UNDERPERFORMANCE_P99"
+    cid = target["id"] + ":" + code
+    with store.transaction():
+        old = store.db.execute("SELECT active FROM conditions WHERE id=?", (cid,)).fetchone()
+        if not alert:
+            if old and old["active"]:
+                store.db.execute("UPDATE conditions SET active=0 WHERE id=?", (cid,))
+            return
+        if old and old["active"]:
+            return
+        last = store.db.execute(
+            "SELECT max(coalesce(delivered_ms,created_ms)) FROM outbox WHERE condition_id=? AND status!='SUPERSEDED'",
+            (cid,)
+        ).fetchone()[0]
+        if last is not None and now - last < 86_400_000:
+            return
+        store.db.execute("INSERT OR REPLACE INTO conditions VALUES (?,?,?,?,1,?,?,?)",
+                         (cid, target["id"], code, now, now, alert["detail"], PERFORMANCE))
+        text = f"{PERFORMANCE} | {monitor_id}\n{target['label']} | {code}\n{alert['detail']}"
+        store.queue(cid, "OPEN", text, now, now)
 
 
 def poll_target(store, target, now, config, profiles=None):
@@ -179,6 +218,13 @@ def poll_target(store, target, now, config, profiles=None):
                 return
             store.set_meta(key, "1")
     issues, valid = inspect_engine(target, now)
+    if valid and target.get("allow_initial_warmup"):
+        key = "armed:" + target["id"]
+        if not store.db.execute("SELECT 1 FROM metadata WHERE key=?", (key,)).fetchone():
+            if any(item["code"] == "EXECUTOR_DISARMED" for item in issues):
+                issues = [item for item in issues if item["code"] != "EXECUTOR_DISARMED"]
+            else:
+                store.set_meta(key, "1")
     store.observe(target, issues, valid, now, config["reminder_seconds"] * 1000, config["monitor_id"])
     contract = target.get("performance_contract")
     if not contract or not profiles or contract not in profiles or not valid:
@@ -188,6 +234,10 @@ def poll_target(store, target, now, config, profiles=None):
     except (OSError, sqlite3.Error, ValueError, ArithmeticError, KeyError, TypeError, IndexError):
         performance = [issue("PERFORMANCE_DATA_UNAVAILABLE", "Data atau baseline performa belum dapat dibaca.", 60, "WARNING")]
         valid = False
+    if "p99" in profiles[contract] and valid:
+        observe_p99(store, dict(target, id=target["id"] + "-p99"),
+                    performance[0] if performance else None, now, config["monitor_id"])
+        performance = []
     store.observe(dict(target, id=target["id"] + "-performance"), performance,
                   valid, now, 86_400_000, config["monitor_id"])
 

@@ -248,6 +248,46 @@
       "freshness_key": "last_reconciliation_ms",
       "freshness_max_age_seconds": 90,
       "performance_contract": "MR-VP-LTCUSDC-CP005-RR1-RETRY-1X"
+    },
+    {
+      "id": "eth-vp-live",
+      "label": "Daily MR ETHUSDC CP006",
+      "kind": "futures_executor",
+      "start_when_present": true,
+      "path": "/observed-vp/mr_volume_profile_ethusdc_checkpoint_006.sqlite",
+      "expected_metadata": {
+        "owner": "binance_futures_pilot",
+        "schema": "1",
+        "environment": "production",
+        "worker_symbol": "ETHUSDC",
+        "strategy_contract": "MR-VP-ETHUSDC-CP006-RR12-RETRY-1X"
+      },
+      "heartbeat_key": "worker_heartbeat_ms",
+      "max_age_seconds": 90,
+      "freshness_key": "last_reconciliation_ms",
+      "freshness_max_age_seconds": 90,
+      "performance_contract": "MR-VP-ETHUSDC-CP006-RR12-RETRY-1X",
+      "allow_initial_warmup": true
+    },
+    {
+      "id": "sol-vp-live",
+      "label": "Daily MR SOLUSDC CP007",
+      "kind": "futures_executor",
+      "start_when_present": true,
+      "path": "/observed-vp/mr_volume_profile_solusdc_checkpoint_007.sqlite",
+      "expected_metadata": {
+        "owner": "binance_futures_pilot",
+        "schema": "1",
+        "environment": "production",
+        "worker_symbol": "SOLUSDC",
+        "strategy_contract": "MR-VP-SOLUSDC-CP007-RR1-RETRY-1X"
+      },
+      "heartbeat_key": "worker_heartbeat_ms",
+      "max_age_seconds": 90,
+      "freshness_key": "last_reconciliation_ms",
+      "freshness_max_age_seconds": 90,
+      "performance_contract": "MR-VP-SOLUSDC-CP007-RR1-RETRY-1X",
+      "allow_initial_warmup": true
     }
   ]
 }

@@ -10,29 +10,34 @@ Tahap ini mengizinkan collection dan dua worker disarmed. Entry live masih
 memerlukan persetujuan terpisah. Jalankan langkah ini hanya pada Biznet sebagai
 operator sesuai [host boundary](../../docs/operations/PRODUCTION_HOST_BOUNDARY.md).
 
-## Notifier Telegram untuk BNB dan LTC
+## Notifier Telegram Daily MR
 
 Gunakan proyek pusat `golden-goose-engine-alerts` dan service `ops-alerts`
 yang sudah aktif. Overlay [Daily MR](daily-mr.alerts.compose.yaml) memuat
 [konfigurasi live](daily-mr-alerts.live.json) dengan 12 target sebelumnya,
-termasuk ZEC M1, serta BNBUSDC CP003 dan LTCUSDC CP005. Jurnal dibaca melalui
+termasuk ZEC M1, serta BNBUSDC CP003, LTCUSDC CP005, ETHUSDC CP006 dan SOLUSDC CP007. Jurnal dibaca melalui
 mount read-only. Pertahankan monitor ID, volume `alert_data`, Telegram env,
 image notifier terverifikasi dan antrean existing.
 
-Profil [Monte Carlo](burst-performance.json) memakai 94 closed trade BNBUSDC_0003
-dan 120 LTCUSDC_0002 dari ledger yang dipin checkpoint. Urutkan menurut waktu
-exit, kalikan net R masing-masing trade dengan risiko live 0,012, lalu gunakan
+Profil [Monte Carlo](burst-performance.json) memakai 94 closed trade BNBUSDC_0003,
+120 LTCUSDC_0002, 201 ETHUSDC_0008 dan 90 SOLUSDC_0049 dari ledger yang dipin
+checkpoint. Urutkan menurut waktu exit, kalikan net R dengan risiko live 0,012
+untuk BNB/LTC atau 0,01 untuk ETH/SOL, lalu gunakan
 `model_development.phase_3.monte_carlo.shuffle_trade_paths` dengan equity 1,
-500 shuffle dan seed 20260927. Untuk setiap horizon simpan mean dan P95 dari
+500 shuffle dan seed 20260927. Untuk setiap horizon simpan mean, P95 dan P99 dari
 kerugian net kumulatif, maximum closed-equity drawdown dan loss streak terpanjang.
-Setelah 20 trade tertutup per jurnal, nilai live di atas mean memicu alert dan
-nilai di atas P95 diberi penanda. Setelah horizon sumber, gunakan 94 atau 120
-trade terakhir. Live memakai net P&L setelah fee dan funding dibagi equity
+Mulai trade tertutup ke-20 per jurnal, gabungkan semua metrik di atas P99 dalam
+satu pesan per aset. Kirim sekali selama kondisi bertahan, tanpa pesan recovery.
+Jika kondisi kembali muncul, beri jeda minimal 24 jam dari pengiriman terakhir.
+Alert teknis tetap memakai aturan existing. Warm-up pertama ETH/SOL mengabaikan
+status disarmed sampai worker pertama kali armed. Setelah horizon sumber, gunakan
+jumlah trade terakhir sesuai baseline. Live memakai net P&L setelah fee dan funding dibagi equity
 sebelum entry. Alert performa hanya memberi informasi.
 
-Untuk rollout konfigurasi saja, gunakan direktori release dari commit terverifikasi.
-Pertahankan env proyek notifier yang sedang berjalan, termasuk tag image yang
-sesuai dengan digest existing. Isi `VP_STATE` dan `ZEC_M1_PREPARED_STATE` dengan
+Gunakan direktori release dari commit terverifikasi. Untuk perubahan kode,
+build image notifier dengan `utils/engine/deploy/Dockerfile.alerts` dan tetapkan
+`BURST_ALERTS_COMMIT` ke revisi terverifikasi. Pertahankan env proyek notifier.
+Isi `VP_STATE` dan `ZEC_M1_PREPARED_STATE` dengan
 path jurnal dari mount worker masing-masing. Gunakan kedua file berikut sebagai
 pengganti kombinasi dengan overlay khusus ZEC.
 
@@ -43,12 +48,12 @@ mon=(docker compose -p golden-goose-engine-alerts --profile daily-mr-monitor
 "${mon[@]}" config --quiet
 ```
 
-Sebelum cutover, cocokkan 12 target existing, image, volume outbox, mount dan
-identitas jurnal. Pastikan kedua jurnal terbaca sebagai UID notifier, heartbeat
-segar, kontrak sesuai dan kedua profil terpetakan. Simpan bukti sebelum/sesudah
+Sebelum cutover, cocokkan target existing, image, volume outbox, mount dan
+identitas jurnal. Pastikan empat jurnal terbaca sebagai UID notifier, heartbeat
+segar, kontrak sesuai dan empat profil terpetakan. Simpan bukti sebelum/sesudah
 di luar source. Jika gate lulus, recreate hanya notifier dengan
 `"${mon[@]}" up -d --no-deps --no-build --pull never --force-recreate ops-alerts`.
-Verifikasi health, 14 target, antrean dan status delivery, serta ID/image worker
+Verifikasi health, 16 target, antrean dan status delivery, serta ID/image worker
 dan collector. Jika gagal, pulihkan konfigurasi dan image notifier sebelumnya
 dengan outbox yang sama. Gunakan tes lokal `live_trading/tests/test_daily_mr_alerts.py`
 untuk simulasi alert, tanpa menulis ke jurnal produksi.

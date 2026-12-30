@@ -22,14 +22,16 @@ order IDs and identifies fills outside the journal or differences in native
 values. It leaves the trading journals intact. Keep the archive and account
 credentials on the server.
 
-The central notifier matches the live monitor's ten model contracts to the Monte Carlo baselines
+The central notifier matches the live monitor's twelve model contracts to the Monte Carlo baselines
 in `burst-performance.json`. It checks cumulative net loss, maximum
 closed-equity drawdown, and longest losing streak starting at 20 reconciled
 closed trades. Returns use each trade`s net P&L including fills, fees and
 funding divided by the strategy's own equity at entry. The simulated and live horizons
 match by closed trade count. Above the source horizon, the monitor uses the
-most recent source-length history. The alert starts above the shuffle mean
-and also displays P95. The heading identifies model performance. A threshold
+most recent source-length history. Burst and Quiet alerts start above the shuffle
+mean and display P95. Daily MR combines P99 breaches in one message per asset,
+with a 24-hour minimum interval and no repeated alert while a breach persists.
+The heading identifies model performance. A threshold
 crossing sends an alert only.
 
 
