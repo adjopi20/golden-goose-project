@@ -516,6 +516,75 @@ class NativeEvidence(unittest.TestCase):
         return native_repair(root,[path],self.identity,'main',None,None,'ms',expected,
                              auto_bounds=True,native_archives=[archive])
 
+    def test_monthly_kline_fallback_when_daily_archive_is_missing(self):
+        import hashlib,io,zipfile
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        with TemporaryDirectory() as folder:
+            root,path,archive,responses=self.fixture(Path(folder))
+            day='2026-11-01';symbol='SYNTHUSDT'
+            daily=f'https://data.binance.vision/data/futures/um/daily/klines/{symbol}/1m/{symbol}-1m-{day}.zip'
+            monthly=f'https://data.binance.vision/data/futures/um/monthly/klines/{symbol}/1m/{symbol}-1m-2026-11.zip'
+            with zipfile.ZipFile(io.BytesIO(responses[daily])) as source:
+                csv_bytes=source.read(f'{symbol}-1m-{day}.csv')
+            data=io.BytesIO()
+            with zipfile.ZipFile(data,'w',compression=zipfile.ZIP_DEFLATED) as target:
+                target.writestr(f'{symbol}-1m-2026-11.csv',csv_bytes)
+            responses[monthly]=data.getvalue()
+            responses[monthly+'.CHECKSUM']=(hashlib.sha256(data.getvalue()).hexdigest()+'  '+f'{symbol}-1m-2026-11.zip').encode()
+            def fetch(url,*args):
+                if url==daily+'.CHECKSUM':raise HTTPError(url,404,'missing',None,None)
+                return responses[url]
+            with patch.object(store,'_binance_bytes',side_effect=fetch):
+                preview=self.preview(root,path,archive)
+            self.assertTrue(preview['publishable'],preview['issues'])
+            self.assertEqual(preview['source_proof']['minutes_verified'],1440)
+            self.assertEqual(preview['source_proof']['kline_archives'][0]['url'],monthly)
+            self.assertEqual(store.native_gap_permissions([preview]),{(102,104):[(preview['start_ms'],preview['end_ms'])]})
+
+    def test_headerless_legacy_trades_and_klines_keep_source_proof(self):
+        import hashlib,io,zipfile
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        with TemporaryDirectory() as folder:
+            root,path,archive,responses=self.fixture(Path(folder))
+            rows=path.read_text().splitlines()
+            path.write_text('\n'.join(rows[1:])+'\n')
+            with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED) as z:z.write(path,path.name)
+            for url in list(responses):
+                if '/trades/' in url:
+                    responses[url]=(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name).encode()
+                elif '/klines/' in url and not url.endswith('.CHECKSUM'):
+                    with zipfile.ZipFile(io.BytesIO(responses[url])) as z:
+                        name=z.namelist()[0];data=z.read(name).splitlines(keepends=True)[1:]
+                    out=io.BytesIO()
+                    with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as z:z.writestr(name,b''.join(data))
+                    responses[url]=out.getvalue()
+                    responses[url+'.CHECKSUM']=(hashlib.sha256(out.getvalue()).hexdigest()+'  '+url.rsplit('/',1)[-1]).encode()
+            with patch.object(store,'_binance_bytes',side_effect=lambda url,*_:responses[url]):
+                preview=self.preview(root,path,archive)
+            self.assertTrue(preview['publishable'],preview['issues'])
+            self.assertEqual(preview['source_proof']['minutes_verified'],1440)
+            self.assertEqual(preview['source_proof']['allowed_gap_pairs'],[[102,104]])
+
+    def test_headered_trade_quote_allows_truncation_but_rejects_bad_value(self):
+        from unittest.mock import patch
+        from utils import dataset_store as store
+        with TemporaryDirectory() as folder:
+            root,path,archive,_=self.fixture(Path(folder))
+            with path.open(newline='') as f:
+                reader=csv.DictReader(f);fields=reader.fieldnames;rows=list(reader)
+            rows[0]['price']='100.009';rows[0]['quote_qty']='100.00'
+            def save():
+                with path.open('w',newline='') as f:
+                    writer=csv.DictWriter(f,fieldnames=fields);writer.writeheader();writer.writerows(rows)
+            save()
+            with patch.object(store,'_native_source_evidence',side_effect=RuntimeError('evidence reached')):
+                with self.assertRaisesRegex(RuntimeError,'evidence reached'):self.preview(root,path,archive)
+                rows[0]['quote_qty']='99.99';save()
+                with self.assertRaisesRegex(ValueError,'quote quantity does not equal'):self.preview(root,path,archive)
+
     def test_verified_sparse_ids_publish_snapshot_cold_warm_and_readers(self):
         from unittest.mock import patch
         from utils import dataset_store as store
@@ -705,7 +774,7 @@ class NativeEvidence(unittest.TestCase):
                 selected={**settings(dataset),'dataset':None,'pilot':dict(backend='monthly',venue='binance',product='usd-m',symbol='TESTUSDT',segment='main')}
                 cases,_,_=plan.rolling_profile_cases(defaults());snapshots=[]
                 for repeat in (False,True):
-                    ident=run.launch_run(selected,cases);run.worker(ident);job=run.read_json(run.JOBS/ident/'job.json')
+                    ident=run.launch_run(selected,cases);run.worker(ident);job=next(j for j in run.recent_jobs() if j['id']==ident)
                     self.assertEqual(job['status'],'complete',job.get('error'))
                     self.assertEqual(job['research_data']['snapshot_cache']['reused'],repeat)
                     result=read_batch(run.job_output(job)/'run.json',verify=True)

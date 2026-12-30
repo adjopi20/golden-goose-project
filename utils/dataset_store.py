@@ -6,7 +6,7 @@ import csv
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, Context
+from decimal import Decimal, Context, ROUND_DOWN
 from hashlib import sha256, file_digest
 from io import StringIO
 from itertools import chain, islice
@@ -566,6 +566,7 @@ def _minute_add(minutes, stamp, ident, price, qty, maker, *, count=1):
 def _native_source_evidence(stage, sources, archives, identity, duplicates):
     """Recompute evidence from exact native ZIPs and checksum-verified official 1m ZIPs."""
     import zipfile
+    from urllib.error import HTTPError
     from io import BytesIO,TextIOWrapper
     from model_development.research_storage import digest
     if duplicates:raise ValueError('Source evidence requires unique native trades, including across input files')
@@ -600,18 +601,29 @@ def _native_source_evidence(stage, sources, archives, identity, duplicates):
                 _minute_add(minutes,t,ident,Decimal(p),Decimal(q),m);total_rows+=1
         kname=identity[2]+'-1m-'+match[1]+'.zip'
         kurl='https://data.binance.vision/data/futures/um/daily/klines/'+identity[2]+'/1m/'+kname
-        kchecksum=expected_hash(kurl,kname);data=_binance_bytes(kurl)
+        try:
+            kchecksum=expected_hash(kurl,kname);data=_binance_bytes(kurl)
+        except HTTPError as error:
+            if error.code!=404:raise
+            kname=identity[2]+'-1m-'+match[1][:7]+'.zip'
+            kurl='https://data.binance.vision/data/futures/um/monthly/klines/'+identity[2]+'/1m/'+kname
+            kchecksum=expected_hash(kurl,kname);data=_binance_bytes(kurl)
         if sha256(data).hexdigest()!=kchecksum:raise ValueError('Kline ZIP does not match official Binance checksum')
         kline_archives.append(dict(url=kurl,sha256=kchecksum))
         with zipfile.ZipFile(BytesIO(data)) as zipped:
             if zipped.namelist()!=[kname[:-4]+'.csv']:raise ValueError('Invalid 1m kline ZIP member identity')
             with zipped.open(kname[:-4]+'.csv') as member, TextIOWrapper(member,encoding='utf-8-sig',newline='') as text:
-                reader=csv.DictReader(text)
                 expected=['open_time','open','high','low','close','volume','close_time','quote_volume','count','taker_buy_volume','taker_buy_quote_volume','ignore']
-                if reader.fieldnames!=expected:raise ValueError('Official 1m kline schema mismatch')
+                reader=csv.reader(text)
+                first_row=next(reader,None)
+                if first_row is None:raise ValueError('Official 1m kline schema mismatch')
+                rows=reader if first_row==expected else chain([first_row],reader)
                 n=0
-                for row in reader:
+                for fields in rows:
+                    if len(fields)!=len(expected):raise ValueError('Official 1m kline schema mismatch')
+                    row=dict(zip(expected,fields))
                     stamp=exact_integer(row['open_time'],'kline open time')
+                    if not start<=stamp<end:continue
                     if stamp!=start+n*60000 or exact_integer(row['close_time'],'kline close time')!=stamp+59999:
                         raise ValueError('Kline evidence needs ordered complete UTC minutes')
                     reference={key:(exact_integer(row[key],key) if key=='count' else Decimal(row[key])) for key in EVIDENCE_FIELDS}
@@ -666,8 +678,10 @@ def native_gap_permissions(repairs):
             match=re.fullmatch(re.escape(proof['market'][2])+r'-trades-(\d{4}-\d{2}-\d{2})\.zip',Path(archive.get('path','')).name)
             if not match:raise ValueError('Native source proof archive identity mismatch')
             symbol=proof['market'][2];prefix='https://data.binance.vision/data/futures/um/daily/'
+            day_kline=prefix+'klines/'+symbol+'/1m/'+symbol+'-1m-'+match[1]+'.zip'
+            month_kline='https://data.binance.vision/data/futures/um/monthly/klines/'+symbol+'/1m/'+symbol+'-1m-'+match[1][:7]+'.zip'
             if (archive.get('url')!=prefix+'trades/'+symbol+'/'+Path(archive['path']).name
-                or kline.get('url')!=prefix+'klines/'+symbol+'/1m/'+symbol+'-1m-'+match[1]+'.zip'
+                or kline.get('url') not in (day_kline,month_kline)
                 or source.get('unit')!='ms' or archive.get('csv_sha256')!=source['sha256']
                 or any(not isinstance(v,str) or not re.fullmatch('[0-9a-f]{64}',v)
                        for v in (archive.get('sha256'),kline.get('sha256'),source['sha256'],proof.get('minute_sha256'),proof.get('mixed_minute_sha256')))):
@@ -1111,10 +1125,14 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
             path=physical_path(path); initial=file_identity(path); previous=None
             print(f'Preview native CSV: {path.name}',file=sys.stderr,flush=True)
             with path.open(encoding='utf-8-sig',newline='') as handle:
-                reader=csv.DictReader(handle)
-                if reader.fieldnames != ['id','price','qty','quote_qty','time','is_buyer_maker']:
-                    raise ValueError('Native CSV requires Binance USD-M header id,price,qty,quote_qty,time,is_buyer_maker')
-                for number,row in enumerate(reader,2):
+                columns=['id','price','qty','quote_qty','time','is_buyer_maker']
+                reader=csv.reader(handle);first_row=next(reader,None)
+                if first_row is None:raise ValueError('Native CSV is empty')
+                headerless=first_row!=columns
+                rows=chain([first_row],reader) if headerless else reader
+                for number,fields in enumerate(rows,1 if headerless else 2):
+                    if len(fields)!=len(columns):raise ValueError(f'Native CSV row {number}: invalid column count')
+                    row=dict(zip(columns,fields))
                     if None in row or any(value is None for value in row.values()):
                         raise ValueError(f'Native CSV row {number}: wrong field count')
                     ident=exact_integer(row['id'],'native trade id')
@@ -1122,8 +1140,10 @@ def native_repair_plan(root, paths, identity, segment, start, end, unit, *, auto
                     if ident<0 or sub or not 100_000_000_000<=ms<=99_999_999_999_999:
                         raise ValueError(f'Native CSV row {number}: invalid ID or non-millisecond timestamp')
                     price=source_decimal(row['price'],'price');qty=source_decimal(row['qty'],'qty')
-                    if native_archives and source_decimal(row['quote_qty'],'quote quantity')!=Context(prec=4096).multiply(price,qty):
-                        raise ValueError(f'Native CSV row {number}: quote quantity does not equal price times quantity')
+                    if native_archives:
+                        quote=source_decimal(row['quote_qty'],'quote quantity');product=Context(prec=4096).multiply(price,qty)
+                        product=product.quantize(Decimal(1).scaleb(quote.as_tuple().exponent),rounding=ROUND_DOWN,context=Context(prec=4096))
+                        if quote!=product:raise ValueError(f'Native CSV row {number}: quote quantity does not equal price times quantity')
                     flag=row['is_buyer_maker'].strip().lower()
                     if flag not in MAKER:raise ValueError(f'Native CSV row {number}: invalid maker flag')
                     if previous and (ms<previous[0] or ident<previous[1]):
