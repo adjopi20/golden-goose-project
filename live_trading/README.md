@@ -177,6 +177,28 @@ The coordinated portfolio uses the account groups listed above and a fresh
 external journal per worker. The legacy standalone command uses a dedicated
 account. See the deployment README for the coordinated entry point.
 
+
+## Prepared ETHUSDC Volume Profile CHECKPOINT-006 - 2026-12-26
+
+The local package `mr_volume_profile_ethusdc_checkpoint_006` uses engine v19.
+The external account settings must supply an expected Binance UID distinct from
+Quiet ETH in quiet-core. Use the shared portfolio UID registry and a fresh
+`mr_volume_profile_ethusdc_checkpoint_006.sqlite` journal. For shared collateral,
+configure the same named account group, REST budget and reciprocal peer journals.
+The proposed journal starts at 100 USDC with 1% price-to-stop risk, 4 bps per
+side for planning and a 5x leverage cap. Use actual commissions and funding
+for accounting. Run `python -m live_trading.live_model.mean_reversion_by_volume_profile.ethusdc.strategy --help`
+for worker arguments. This package is prepared offline.
+
+The previous NY profile uses 50 bins and 70% VA. An outside or boundary open
+selects the favored edge. The first touch must have at least 0.5% distance to POC
+and TP/ATR14 in [0.5, 3) using the last closed 1H bar. Retry after filter rejection
+requires 60 minutes and a fresh touch from inside VA. One trade per session.
+The worker uses a market entry, full reduce-only POC limit, native SL at RR1.2
+from actual fill VWAP and a next NY09:30 deadline. Quote and fill checks reuse
+the signal ATR. Verify the full previous profile, ATR seed and venue constraints
+before activation. Existing runtime freshness limit is 10 seconds.
+
 ## Prepared BNBUSDC Volume Profile CHECKPOINT-003 - 2026-12-20
 
 Current BNB selection is mr_volume_profile_bnbusdc_checkpoint_003 at
@@ -223,6 +245,34 @@ testnet run, service, account or deployment was activated by preparation.
 
 Selected Backtest used1000USDC/1% risk:94trades, return16.095855%, closedDD4.752989%.
 The live allocation has the approved100USDC/1.2% policy.
+
+
+## Prepared INJUSDT Volume Profile CHECKPOINT-004 - 2026-12-20
+
+Current selection mr_volume_profile_injusdt_checkpoint_004 supersedes research
+001. Package at live_trading/live_model/mean_reversion_by_volume_profile/injusdt
+pins its v18 engine and selected research receipt. Allocation starts100USDT and
+compounds own journal fills, fees and funding. Price-to-stop risk1%, fee planning
+5bps/sisi, max5 leverage from the selected research settings. Actual collateral,
+venue minimum/maximum and notional cap constrain quantity. No new ADD.
+
+Use previous NY profile (50 bins, VA70%), inside open, boundary on open side of
+POC, first touch, next distinct aggTrade ID (same millisecond permitted).
+Entry market, frozen full POC reduce-only LIMIT, native SL based on actual fill
+VWAP at RR1.2, next NY09:30 deadline. All optional filters and retry Off. One
+candidate/filled trade per NY session. Ten-second freshness follows the existing
+runtime. Live prints/fills and tick rounding differ from the historical replay.
+No hourly ATR/EMA warmup. Require a full valid previous NY profile, current
+opening print and chronological continuous feed. Repaired/stale entries skipped.
+
+Use worker module `python -m live_trading.live_model.mean_reversion_by_volume_profile.injusdt.strategy --help`.
+Canonical journal is mr_volume_profile_injusdt_checkpoint_004.sqlite. External
+account JSON provides expected_account_uid and optional account_group/peer_journals
+using the same format as BNB above. **Existing Burst INJUSDT must have a distinct
+account UID.** The package rejects the burst group and its UID when present in
+the common portfolio registry. Deployment must verify the account ownership
+and peer-journal configuration. Broker/venue checks and source publication are
+pending; locally prepared, no activation.
 
 ## Prepared LTCUSDC Volume Profile CHECKPOINT-005 - 2026-12-21
 

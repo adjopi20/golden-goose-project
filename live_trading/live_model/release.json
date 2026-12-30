@@ -1,6 +1,6 @@
 {
   "schema": "live_model_packages_v1",
-  "date": "2026-12-21",
+  "date": "2026-12-20",
   "status": "portfolio_packaged",
   "models": {
     "btc_mvrv_fixed": "live_trading/live_model/btc_mvrv",
@@ -13,6 +13,7 @@
     "burst_injusdt_24h_f_p15_initiative": "live_trading/live_model/burst_breakout/injusdt",
     "burst_uniusdc_12h_f_p10_initiative": "live_trading/live_model/burst_breakout/uniusdc",
     "mr_volume_profile_bnbusdc_checkpoint_003": "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc",
+    "mr_volume_profile_injusdt_checkpoint_004": "live_trading/live_model/mean_reversion_by_volume_profile/injusdt",
     "mr_volume_profile_ltcusdc_checkpoint_005": "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc",
     "mr_volume_profile_ethusdc_checkpoint_006": "live_trading/live_model/mean_reversion_by_volume_profile/ethusdc",
     "mr_volume_profile_solusdc_checkpoint_007": "live_trading/live_model/mean_reversion_by_volume_profile/solusdc",
@@ -43,6 +44,8 @@
     "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
     "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/strategy.py": "e4eab50bc075f2e190f99b6e10b92c96d7bcf086ef026cdd1f01a272d2a41649",
     "live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/contract.json": "5ead580455e6a5db90a926272ad16cd03d7cd44b25cd1525d24e39f64c0b4dbd",
+    "live_trading/live_model/mean_reversion_by_volume_profile/injusdt/strategy.py": "a93d47d224a7fdb5517fb5e34e3564507076f8354e226126be4872780e798869",
+    "live_trading/live_model/mean_reversion_by_volume_profile/injusdt/contract.json": "3381ec8c44a902cfdaf945fd427fa8c2df6df62d30ccb2fc65d551ed508299e0",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/strategy.py": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
     "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/contract.json": "dd368d214e6641f180253ed128038aa6e5e2ddcffb3b3873e84479c3f63d6c6e",
     "live_trading/live_model/mean_reversion_by_volume_profile/ethusdc/strategy.py": "e49f19149554a84a03d416fdc99c97f8335ef3095327f93f1c247713f14a6f3e",

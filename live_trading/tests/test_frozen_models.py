@@ -49,6 +49,7 @@ def test_exclusive_stages_and_live_registry():
         'quiet_breakout_stable', 'quiet_breakout_tail_dependent', 'quiet_breakout_ethusdc_stable',
         'quiet_breakout_uniusdc_stable',
         'mr_volume_profile_bnbusdc_checkpoint_003',
+        'mr_volume_profile_injusdt_checkpoint_004',
         'mr_volume_profile_ltcusdc_checkpoint_005',
         'mr_volume_profile_ethusdc_checkpoint_006',
         'mr_volume_profile_solusdc_checkpoint_007',
