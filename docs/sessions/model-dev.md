@@ -1,17 +1,20 @@
-# Sesi: Model Development (1 model = 1 sesi)
+# Sesi: Model Development (satu tujuan iterasi per sesi)
 
 Mulai melalui [AGENTS](../../AGENTS.md), sekali per percakapan. Baca hanya
 bagian domain yang diperlukan. Pemeliharaan status/log mengikuti rolling
 documentation di AGENTS; perbarui konteks pada penutupan unit kerja terkait.
 
-**Jenis:** `model-dev` — siklus penuh satu model: premise → observe → backtest
-→ analisa → iterasi, hingga paper/live bila dipromosikan.
+**Jenis:** `model-dev` — desain dan iterasi model. Analisis besar memakai
+[Analysis](analysis.md), live setup memakai skill live dan checkpoint terpilih.
+GUI boleh bersama sesi model. Bug shared engine/runner diserahkan ke System
+dengan bukti dan batas tugas. Sesi baru melanjutkan dari BRIEF/iterasi/run,
+tanpa membaca chat lama atau seluruh riwayat model.
 **Pemilik state:** dokumen strategi dan `BRIEF.md` di
 `model_development/models/<model>/`, serta `docs/catalogue/<strategy>.json`.
 
 ## Baca sebelum mulai (urut — jangan baca semuanya)
 
-Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#mulai-atau-lanjutkan), lalu baca bagian yang relevan di bawah.
+Baca bagian di bawah sesuai tugas. HANDOFF/log hanya entri terkait bila melanjutkan atau ada dependency.
 
 1. `model_development/models/<model>/BRIEF.md` dan
    `docs/catalogue/<strategy>.json`, bila tersedia.
@@ -21,13 +24,23 @@ Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#mulai-atau-lanjutkan),
 3. Bagian [protokol riset](../research_protocol/README.md) sesuai fase yang
    dikerjakan.
 
+## Kontrak lintas model yang wajib dipakai
+
+- Model/indikator mendeklarasikan warm-up; adapter/runner menunda entry sampai
+  siap. Kekurangan prehistory saja tidak menggagalkan run. Ikuti hanya bagian
+  [warm-up/readiness](system.md#research-warm-up-dan-readiness), termasuk
+  pemisahan dari gap/integritas, tanggal di luar sumber dan config tidak sah.
+- Finalisasi Observe/Backtest memakai
+  [analisis otomatis bersama](../research_protocol/OUTPUT_CONTRACT.md#analisis-otomatis-lintas-model).
+  Model baru mengikuti schema dan hook existing, tanpa kalkulator per model.
+- Saat menambah/mengubah adapter, verifikasi CLI/GUI, readiness bertahap dan
+  nol trade, serta publikasi analysis dan pemulihan gagal tanpa replay.
+  Kepatuhan satu model tidak membuktikan model lain sudah diuji.
+
 ## Batasan (protokol mengikat)
 
-- Model/indikator mendeklarasikan kebutuhan histori; adapter/runner menunda entry
-  sampai siap. Kekurangan prehistory sendiri tidak menggagalkan run. Ikuti
-  [kontrak warm-up bersama](system.md#research-warm-up-dan-readiness) pada
-  semua model baru dan perubahan adapter, dengan regresi CLI/GUI.
-
+- Arahkan seluruh keluaran dan file kerja riset ke `runs/` milik model.
+  Ikuti [kontrak lokasi run](../research_protocol/OUTPUT_CONTRACT.md#lokasi-run-model).
 - OBSERVE fixed-risk fee-only → SELECTION (rolling 8/2 bulan) → FINAL OOS
   terpisah. Setiap pilihan berbasis outcome = selection.
 - Satu strategi = satu script keputusan; variasi lewat konfigurasi. Tidak

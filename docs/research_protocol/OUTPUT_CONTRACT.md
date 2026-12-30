@@ -1,3 +1,19 @@
+## Lokasi run model
+
+Sejak 2026-12-25 setiap run riset baru berada di
+`model_development/models/<model>/runs/`. Aturan ini berlaku untuk semua
+fase, CLI dan GUI, termasuk pekerjaan yang gagal atau dilanjutkan. Gunakan
+`runs/<run_id>/` untuk keluaran dan `runs/cache/` untuk cache yang dipakai
+ulang oleh model itu. GUI menyimpan grid, log, status, lock dan snapshot
+khusus job di `runs/.jobs/`. Snapshot bulanan yang dipakai ulang berada
+di `runs/cache/monthly_snapshots/`.
+
+Sebelum menjalankan, pastikan semua tujuan tulis, termasuk file sementara,
+berada di bawah `runs/` model yang sama. Gunakan direktori unik untuk
+evaluasi dan analisis baru. Baca data pasar dari katalog sumber. Simpan
+hasil di luar Git dan pertahankan receipt historis beserta path aslinya.
+Contoh lama di bawah mendokumentasikan lokasi pada saat run tersebut dibuat.
+
 ## Shared execution lifecycle v2 — 2026-11-02
 
 The user requested fixing the lifecycle difference, beyond the previous structural
@@ -414,11 +430,11 @@ runs/<run_id>/
     run.json
 ```
 
-These are the two default artifacts, not a family of per-model/per-fold files.
-No automatic Excel, CSV duplicate, summaries, plots, equity curves, individual
-trade files, copied source scripts or derivative analysis datasets. Console
-progress, errors and output location are fine. User-requested later AI analysis
-is separate and should stay minimal.
+These are the canonical simulation artifacts. Shared derived analysis also
+publishes analysis.json and an immutable analysis/<identity>/ generation under
+the same run, as specified below. Additional requested Phase 2 chart outputs
+follow that phase contract. Avoid duplicate Excel/CSV exports, per-trade files,
+copied source scripts and model-specific analysis implementations.
 
 ## trades.parquet: trade and position-block master
 
@@ -499,8 +515,9 @@ No separate calibration/config/source-manifest files by default: embed the small
 values here. A genuinely large required artifact needs a deliberate exception,
 not automatic file proliferation. Zero-trade runs still produce both files.
 
-AI calculates the standardized consolidated gross/net tables afterward, using
-this master and metadata, without requiring raw aggTrades for ordinary metrics.
+The shared analysis tooling calculates standardized gross/net metrics from
+the committed master and metadata. AI reads the saved analysis first and uses
+bounded/filterable output for the question asked.
 This does not promise that unrecorded features, intratrade paths, mark-to-market
 drawdown or changed strategy outcomes can be recovered from closed trades alone.
 
@@ -551,6 +568,54 @@ hashes and source-derived batch IDs change; historical output is not rewritten
 or automatically resumed under another model path. See newest PROTOCOL record.
 
 
+## Analisis otomatis lintas model
+
+Berlaku untuk semua model baru dan adapter Observe/Backtest yang dipelihara,
+melalui CLI maupun GUI. Finalisasi memakai write_json_atomic dari
+model_development/research_storage.py. Setelah run.json status complete dan
+trades.parquet tersedia, hook existing memanggil research_results.publish_analysis.
+Jangan membuat runner atau kalkulator tambahan per model. Adapter baru wajib
+menghasilkan schema yang didukung analysis dan menguji jalur finalisasinya.
+
+Identitas batch dan akun ledger berbeda: job_id pada jobs[] menunjuk batch,
+sedangkan metadata.accounts[].job_id menunjuk akun eksekusi jika tersedia.
+Analyzer mempertahankan job batch untuk histori dan menyimpan ledger_job untuk
+pencocokan baris. Raw Observe dapat memakai configuration_id, termasuk saat
+berbeda dari portfolio_id. Gunakan identitas eksplisit bersama instrument dan
+submodel; jangan menebak identitas dengan memotong/menambah suffix ::prepared.
+Pemilihan akun dari Parquet maupun master di memori memakai pemetaan yang sama.
+
+Sebelum menerbitkan analisis, rekonsiliasi metrik tersedia terhadap closed_trade
+akun terpilih: jumlah trade, total net R, gross/net P&L dan fee. Pemeriksaan ini
+tetap berlaku pada satu konfigurasi, periode pendek dan ledger kosong; jangan
+bergantung pada tersedianya pasangan untuk analisis sensitivitas. Ketidakcocokan
+menghentikan analisis dengan identitas dan metrik terkait, tanpa mengubah hasil
+simulasi. Akun tanpa trade tetap dapat menghasilkan analisis nol yang sah.
+
+Output existing berada dalam run yang sama:
+- analysis.json memegang status, identitas sumber/setting dan checksum.
+- analysis/<identity>/summary.parquet berisi metrik per konfigurasi, termasuk
+  gross/net, expectancy, profit factor, drawdown dan loss streak yang tersedia.
+- parameter_effects.parquet berisi efek aktivasi Off/On, nilai, matched comparisons
+  dan interaksi sesuai grid/populasi yang tersedia.
+- period_metrics.parquet berisi hasil per periode dan kestabilan; receipt.json
+  mengikat generasi tersebut. Kondisi tanpa pasangan, sampel cukup atau periode
+  pembanding tetap dilaporkan sebagai keterbatasan, tanpa signifikansi buatan.
+
+Analisis berjalan otomatis setelah hasil committed. Status complete simulasi
+berbeda dari status complete analisis. Kegagalan analisis dicatat pada
+analysis.json dan dapat diulang melalui research_results --analyze-run RUN_DIRECTORY
+menggunakan ledger tersimpan. Jangan mengulang studi pasar atau mengubah hasil
+simulasi untuk memperbaiki analisis. Cache/generasi tetap mengikuti identitas
+sumber dan setting yang diverifikasi, termasuk saat resume/finalisasi baru.
+
+AI memeriksa pointer/status dan membaca summary/efek/periode relevan lebih dulu.
+Gunakan CLI existing --read-analysis dengan --summary/--parameter/--comparison,
+--metric dan --limit bila sesuai. Baca trade individual saat pengguna meminta
+atau ketika verifikasi/pertanyaan spesifik memerlukannya. Fitur baru yang belum
+terwakili metrik existing tetap membutuhkan evaluasi spesifik yang dinyatakan.
+
+
 ## Identitas ringkasan dan ledger
 
 Job tampilan/batch dan job akun ledger adalah domain berbeda. Ringkasan turunan
@@ -563,3 +628,11 @@ Semua identitas eksplisit yang tersedia harus cocok. Jangan menebak suffix job
 atau memperluas ke semua akun untuk mengatasi identitas hilang/tidak cocok.
 Permintaan semua akun memerlukan opsi eksplisit. Detail GUI hanya membaca
 receipt/ledger existing dan mempertahankan bytes hasil serta bukti sumber.
+
+## Pembacaan ringkas lintas sesi
+
+research_results --read-analysis RUN --summary --compact --limit 20 membaca
+hasil tersimpan. --columns memilih kolom eksplisit dengan identitas account
+tersedia tetap disertakan. Default lama tetap tersedia. --compact pada parameter
+effects mempertahankan sample sizes, uncertainty dan caveat. Tidak mengulang run
+atau mengubah ledger. Lihat docs/sessions/analysis.md untuk alur analisis.

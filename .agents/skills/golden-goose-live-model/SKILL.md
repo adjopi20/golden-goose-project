@@ -30,5 +30,5 @@ checklist or repeat validation merely because the chat resumed.
 
 Follow AGENTS rolling documentation when closing a work unit. Load only the
 relevant contract, model and evidence; keep current status in BRIEF/HANDOFF
-and recent cross-session notes in SESSION_LOG. Archive superseded global notes
-without moving pinned model/run/release evidence.
+and unfinished cross-session handoffs only in SESSION_LOG. Remove that entry
+after verified completion. Keep pinned model/run/release evidence in place.

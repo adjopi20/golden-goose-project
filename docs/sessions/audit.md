@@ -9,7 +9,7 @@ documentation di AGENTS; perbarui konteks pada penutupan unit kerja terkait.
 
 ## Baca sebelum mulai (urut)
 
-Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#0-mulai-atau-lanjutkan-sesi), lalu baca bagian yang relevan di bawah.
+Baca bagian di bawah sesuai tugas. HANDOFF/log hanya entri terkait bila melanjutkan atau ada dependency.
 
 1. Bagian produksi `AGENTS.md` dan skill
    [production-audit](../../.agents/skills/production-audit/SKILL.md).
@@ -82,3 +82,12 @@ rejection, lost acknowledgements, restart at each state change, and a stop
 firing while canceled. Verify the isolated image and perform read-only broker
 preflight before switching live workers. Use venue testnet to verify any new
 order semantics when available, and document the tested environment.
+
+## Review performa live
+
+Pertanyaan performa membaca journal/accounting dan laporan teragregasi yang
+relevan dengan model, akun dan rentang waktu. Pisahkan P&L realized/unrealized,
+fee/funding/slippage, drawdown dan loss streak. Bandingkan research/live dengan
+konfigurasi dan cakupan yang cocok, tandai sampel kecil. Jangan muat seluruh
+runbook deployment untuk review ekonomi. Jika ada bug teknis, serahkan bukti
+ke System. Audit tidak mengizinkan order, perubahan journal atau rollout.

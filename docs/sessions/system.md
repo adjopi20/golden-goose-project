@@ -10,7 +10,7 @@ arsitektur, deployment, keandalan.
 
 ## Baca sebelum mulai (urut)
 
-Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#mulai-atau-lanjutkan), lalu baca bagian yang relevan di bawah.
+Baca bagian di bawah sesuai tugas. HANDOFF/log hanya entri terkait bila melanjutkan atau ada dependency.
 
 1. Bagian `AGENTS.md` yang mengatur komponen yang dikerjakan.
 2. Dokumen domain yang relevan: `utils/engine/README.md`,
@@ -47,6 +47,56 @@ Aturan/arsitektur stabil di depan; status pekerjaan & timestamp di belakang.
 
 Baca hanya saat mengubah komponen terkait.
 
+## Research warm-up dan readiness
+
+Kontrak AI untuk pengembangan dan penggunaan runner Observe/Backtest serta GUI.
+Aturan ini melengkapi [standar indikator](../research_protocol/TECHNICAL_INDICATOR_STANDARD.md#data-and-candle-behavior).
+
+- Model/indikator menentukan kebutuhan riwayat berdasarkan konfigurasi,
+  timeframe, seed dan clock keputusan. Runner/adapter menegakkan readiness;
+  GUI memakai validasi yang sama dan menampilkan statusnya. Jangan membuat
+  aturan warm-up terpisah yang hanya berlaku di GUI atau memakai angka tetap
+  untuk semua konfigurasi.
+- Loader mengambil riwayat sebelum tanggal mulai dari sumber tersedia yang
+  dipilih/dipin, sampai kebutuhan kombinasi tercukupi atau batas awal sumber.
+  Kekurangan prehistory sendiri bukan error run. Kombinasi menunggu sampai
+  fitur wajibnya siap dan hanya setelah itu boleh menghasilkan entry.
+  Satu kombinasi tidak menunggu warm-up terpanjang milik kombinasi lain.
+- Gunakan informasi yang sudah tersedia pada waktu keputusan. Candle awal
+  parsial tidak dianggap lengkap. Jangan membuat candle, memakai data masa
+  depan, mengisi nilai indikator yang belum siap dengan nol/forward-fill,
+  atau memperpendek seed/periode agar entry dipaksakan.
+- Pertahankan tanggal laporan pilihan; catat cakupan replay aktual, kebutuhan
+  dan riwayat warm-up tersedia/kekurangannya, serta readiness atau kandidat
+  pertama. Jika periode berakhir sebelum siap, hasil sah adalah selesai
+  tanpa trade dengan alasan tercatat. Posisi terbuka tetap dicatat/censored,
+  tanpa force-close karena akhir data.
+- Pisahkan kurang warm-up dari error konfigurasi, tanggal di luar cakupan
+  sumber dan pelanggaran integritas data. Validasi dan kebijakan ID tetap
+  berlaku; jangan melemahkannya untuk menghilangkan pesan warm-up.
+- GUI menampilkan kekurangan warm-up sebagai informasi, bukan memblokir Run.
+  Bila Run diblokir karena sebab lain, tampilkan alasan spesifik dan lokasi
+  field terkait. CLI dan GUI dengan konfigurasi/data sama harus memiliki
+  readiness, keputusan dan accounting yang sama.
+- Verifikasi perubahan memakai fixture sintetis: awal sumber parsial,
+  riwayat pendek, kebutuhan berbeda antar kombinasi, hasil nol trade,
+  invariansi terhadap data masa depan dan parity GUI/CLI pada kedua fase.
+  Perbaikan tooling tidak mengizinkan studi pasar atau deployment otomatis.
+
+Cakupan audit: Burst, Rolling Volume Profile, fixed Volume Profile dan VWAP
+melalui jalur research yang didukung; Pre-NY HYPE melalui adapter CLI existing.
+Burst dan Rolling VP memakai histori tersedia dan readiness per kombinasi.
+Rolling VP mengecualikan candle awal parsial dari profil/EMA dan seed ATR.
+Fixed VP mempertahankan kualitas sesi serta fallback ATR sizing opsional;
+filter indikator wajib tetap menunggu kesiapan. VWAP mempertahankan eligibility
+periode UTC lengkap yang dideklarasikan model; ini terpisah dari prehistory
+indikator. Pengujian memakai fixture sintetis dan membandingkan CLI/GUI.
+
+Adapter/model baru wajib mengikuti kontrak ini dan memiliki regresi prehistory
+pendek, nol trade, readiness per konfigurasi dan parity saat histori cukup.
+Model yang belum didukung runner memerlukan adapter eksplisit. Source legacy,
+frozen/live dan run historis tetap memakai kontrak/pin aslinya.
+
 ## Monthly research snapshot builder - 2026-12-13
 
 Keep snapshot projection and validation columnar in local_snapshot. Preserve
@@ -73,6 +123,22 @@ Do not retrofit active workers or rewrite historical data/runs to apply optimiza
 
 
 ## Native trade research repair — 2026-12-11
+
+Terminal audit: python -B -m utils.audit_dataset --symbol AAVEUSDC.
+An active dataset directory may replace --symbol. Optional --from-month and
+--to-month (YYYY-MM, inclusive) restrict the scan and read one neighboring
+event on either side for seams. The read-only audit reports source-ID duplicates
+(including nonadjacent IDs), ID/time reversals, aggregate gaps, missing internal
+months and native overlaps/unproved repair seams. Aggregate native-ID skips are
+candidates only; exact proof-bound sparse native pairs remain allowed.
+No report is written. Exit codes: 0 passes selected checks, 1 findings, 2 error.
+This does not certify native completeness or verify price/volume/file hashes.
+Native candidate output lists every affected UTC date with event count, total
+candidate IDs, largest jump and the daily trades ZIP name. Limited largest-jump
+examples show timestamps/ID endpoints, including source spans across dates.
+STRUCTURE status is separate from NATIVE COVERAGE: UNVERIFIED when candidates
+exist. A candidate is an observation requiring source confirmation, not an
+instruction to publish a repair.
 
 Use dataset_store repair-preview before token-bound repair-publish.
 Use --auto-bounds instead of --from/--to to discover source-backed omissions and
@@ -127,54 +193,3 @@ Reuse model_development/research_storage.py for research publication/checkpoints
 Completed jobs require a committed ledger; progress is a display snapshot, never
 proof of completion. Resume only matching verified checkpoints under the writer
 lock. Preserve legacy failed runs and use a new attempt when recovery is unproven.
-
-
-## Research warm-up dan readiness
-
-Kontrak AI untuk pengembangan dan penggunaan runner Observe/Backtest serta GUI.
-Aturan ini melengkapi [standar indikator](../research_protocol/TECHNICAL_INDICATOR_STANDARD.md#data-and-candle-behavior).
-
-- Model/indikator menentukan kebutuhan riwayat berdasarkan konfigurasi,
-  timeframe, seed dan clock keputusan. Runner/adapter menegakkan readiness;
-  GUI memakai validasi yang sama dan menampilkan statusnya. Jangan membuat
-  aturan warm-up terpisah yang hanya berlaku di GUI atau memakai angka tetap
-  untuk semua konfigurasi.
-- Loader mengambil riwayat sebelum tanggal mulai dari sumber tersedia yang
-  dipilih/dipin, sampai kebutuhan kombinasi tercukupi atau batas awal sumber.
-  Kekurangan prehistory sendiri bukan error run. Kombinasi menunggu sampai
-  fitur wajibnya siap dan hanya setelah itu boleh menghasilkan entry.
-  Satu kombinasi tidak menunggu warm-up terpanjang milik kombinasi lain.
-- Gunakan informasi yang sudah tersedia pada waktu keputusan. Candle awal
-  parsial tidak dianggap lengkap. Jangan membuat candle, memakai data masa
-  depan, mengisi nilai indikator yang belum siap dengan nol/forward-fill,
-  atau memperpendek seed/periode agar entry dipaksakan.
-- Pertahankan tanggal laporan pilihan; catat cakupan replay aktual, kebutuhan
-  dan riwayat warm-up tersedia/kekurangannya, serta readiness atau kandidat
-  pertama. Jika periode berakhir sebelum siap, hasil sah adalah selesai
-  tanpa trade dengan alasan tercatat. Posisi terbuka tetap dicatat/censored,
-  tanpa force-close karena akhir data.
-- Pisahkan kurang warm-up dari error konfigurasi, tanggal di luar cakupan
-  sumber dan pelanggaran integritas data. Validasi dan kebijakan ID tetap
-  berlaku; jangan melemahkannya untuk menghilangkan pesan warm-up.
-- GUI menampilkan kekurangan warm-up sebagai informasi, bukan memblokir Run.
-  Bila Run diblokir karena sebab lain, tampilkan alasan spesifik dan lokasi
-  field terkait. CLI dan GUI dengan konfigurasi/data sama harus memiliki
-  readiness, keputusan dan accounting yang sama.
-- Verifikasi perubahan memakai fixture sintetis: awal sumber parsial,
-  riwayat pendek, kebutuhan berbeda antar kombinasi, hasil nol trade,
-  invariansi terhadap data masa depan dan parity GUI/CLI pada kedua fase.
-  Perbaikan tooling tidak mengizinkan studi pasar atau deployment otomatis.
-
-Cakupan audit: Burst, Rolling Volume Profile, fixed Volume Profile dan VWAP
-melalui jalur research yang didukung; Pre-NY HYPE melalui adapter CLI existing.
-Burst dan Rolling VP memakai histori tersedia dan readiness per kombinasi.
-Rolling VP mengecualikan candle awal parsial dari profil/EMA dan seed ATR.
-Fixed VP mempertahankan kualitas sesi serta fallback ATR sizing opsional;
-filter indikator wajib tetap menunggu kesiapan. VWAP mempertahankan eligibility
-periode UTC lengkap yang dideklarasikan model; ini terpisah dari prehistory
-indikator. Pengujian memakai fixture sintetis dan membandingkan CLI/GUI.
-
-Adapter/model baru wajib mengikuti kontrak ini dan memiliki regresi prehistory
-pendek, nol trade, readiness per konfigurasi dan parity saat histori cukup.
-Model yang belum didukung runner memerlukan adapter eksplisit. Source legacy,
-frozen/live dan run historis tetap memakai kontrak/pin aslinya.

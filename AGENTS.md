@@ -1,150 +1,87 @@
-# Golden Goose - aturan aktif untuk semua AI
-
-## Mulai dan muat konteks seperlunya
+# Golden Goose — aturan aktif lintas AI
 
 Checkout kanonik `C:/Users/adjop/Projects/golden-goose-project`, GitHub `main`.
-Baca file ini sekali di awal percakapan, lalu [HANDOFF](HANDOFF.md) dan pilih
-satu kontrak sesi. Muat kontrak tambahan bila tanggung jawab tugas melintasinya.
+Baca sekali di awal chat, lalu satu kontrak sesuai tugas. HANDOFF dan log hanya
+bagian terkait bila melanjutkan pekerjaan atau ada dependency lintas domain.
 
-| Tugas | Kontrak dan konteks tambahan |
+| Tugas | Baca berikutnya |
 | --- | --- |
-| Premis, model, Observe, Backtest, evaluasi | [Model Development](docs/sessions/model-dev.md), BRIEF model, bagian protokol relevan |
-| GUI | [UI](docs/sessions/ui.md), field katalog dan implementasi terkait |
-| Engine, data, workflow, infrastruktur | [System](docs/sessions/system.md), kontrak komponen terkait |
-| Audit atau insiden | [Audit](docs/sessions/audit.md), runbook dan insiden terkait |
+| Export / audit dataset | [Dataset](docs/sessions/dataset.md), bagian import atau audit |
+| Desain / iterasi strategi | [Model Development](docs/sessions/model-dev.md), BRIEF model |
+| Analisis hasil Observe / Backtest | [Analysis](docs/sessions/analysis.md), analysis run terkait |
+| Streamlit GUI | [UI](docs/sessions/ui.md), field katalog terkait |
+| Setup live | [Skill live](.agents/skills/golden-goose-live-model/SKILL.md), checkpoint dan bagian runbook terkait |
+| Review performa live | [Audit](docs/sessions/audit.md), bagian performa |
+| Sistem / bug lintas model | [System](docs/sessions/system.md), komponen dan bukti terkait |
 
-Cari entri log terbaru untuk tugas yang dilanjutkan. Periksa branch, commit,
-working tree dan diff terkait sebelum mengedit. Bandingkan main lokal/remote
-saat mulai implementasi/publikasi; bila akses gagal, laporkan batas verifikasi.
-Pertahankan perubahan lokal sesi lain. Satu penulis aktif per domain.
-AI dengan akses repo memakai pintu masuk yang sama. Bila pembacaan instruksi
-belum otomatis, prompt awal cukup meminta membaca AGENTS.md dan menyebut tugas.
+## Konteks dan serah-terima
 
-## Ekonomi log, commit, dan konteks
+Satu chat mengerjakan satu tujuan. Model boleh berlanjut di chat baru. BRIEF
+menunjuk iterasi, run, pertanyaan dan langkah berikutnya, tanpa menyalin hasil.
+Hanya pilihan pengguna menjadi checkpoint; live setup memakai checkpoint itu.
+GUI boleh dikerjakan bersama model. Isu shared runner/engine diserahkan ke
+System dengan path bukti, perilaku harapan dan batas tugas. Chat lain membaca
+repo, bukan riwayat chat. Checkout lain memerlukan sync revisi dan akses bukti.
 
-Source, .venv, storage, cache dan hasil memakai direktori fisik checkout ini.
-Instal dependency lewat .venv proyek dan deklarasi requirements existing.
+Target dokumentasi awal rutin 1.500–3.000 token, perluas untuk bukti/keselamatan.
+Cari path/heading/simbol dan batasi output. Kecualikan archive/legacy, runs,
+storage, tmp, cache, .venv dan .git dari pencarian rutin. Buka bukti spesifik.
+Gunakan hasil statistik existing lewat research_results --read-analysis
+--summary --compact atau --columns, filter/limit sebelum output. Ledger hanya
+untuk pertanyaan trade atau verifikasi tertentu. Jangan replay untuk analisis.
+Semua Observe/Backtest memublikasikan analisis bersama lewat entry point existing.
 
-Gunakan sesi baru untuk pekerjaan besar yang independen. Lanjutkan tugas yang
-sama dalam sesi existing, termasuk setelah compaction. Baca ulang hanya konteks
-yang berubah atau diperlukan untuk keputusan. Target dokumentasi awal rutin
-sekitar 3.000-5.000 token; perluas ketika bukti atau keselamatan membutuhkannya.
+SESSION_LOG hanya serah-terima yang belum selesai dan perlu dilanjutkan chat lain,
+maksimal beberapa baris per pekerjaan. Update entri yang sama. Saat selesai,
+hapus entri terkait setelah verifikasi sesuai scope. Pertanyaan biasa dan tugas
+selesai tidak perlu log. Git menyimpan versi; bukti riset/operasional tetap pada
+lokasinya. Tidak perlu status workflow, scheduler atau arsip per tugas selesai.
+BRIEF menyimpan perkembangan model, HANDOFF hanya blocker/global pointer.
+Jangan menduplikasi status. Muat backlog lama hanya saat domain terkait dibuka.
 
-Cari berdasarkan path/heading/simbol. Batasi output tool pada ringkasan dan
-cuplikan relevan. Hitung/filter data dengan tooling lokal. Analisis hasil run
-memakai summary, parameter effects dan kestabilan periode yang sudah dihitung
-runner; gunakan analisis ulang existing bila diperlukan. Baca ledger/raw data
-hanya untuk pertanyaan yang belum terjawab atau verifikasi spesifik.
-Pencarian rutin mengecualikan docs/archive, model archive/legacy, runs, storage,
-tmp, cache, .venv dan .git. Buka artefak spesifik ketika tugas merujuk buktinya.
+## Implementasi dan riset
 
-Tulis satu entri log per unit kerja berarti, perpindahan AI, job panjang,
-blocker atau keputusan tertunda. Maksimal lima butir dengan perubahan, hasil
-verifikasi, batas dan langkah berikutnya. Pertanyaan chat biasa tidak memicu log.
+Reuse script existing sebelum menambah file. Satu script keputusan per strategi/
+submodel, variasi lewat konfigurasi. Premis dibahas di chat, buat model hanya
+atas perintah eksplisit. Satu dokumen aturan/ITER, BRIEF ringkas dan katalog GUI.
+Source, .venv, storage fisik memakai checkout ini. Dependency lewat .venv dan
+requirements existing. Detail metodologi di [protokol](docs/research_protocol/README.md).
 
-## Rolling documentation
+Phase 1 observe.py, Phase 2 backtest.py, Phase 3 evaluate.py terpisah; pengguna
+menentukan transisi. Model menentukan keputusan, indikator perhitungan, engine
+eksekusi/accounting. Setting dan provenance eksplisit, formula frozen tetap.
+Observe fixed-risk fee-only, Backtest geometric; selection bukan final OOS.
+Rolling default 8 bulan train/2 validation maju 2 bulan. Final OOS memerlukan
+kandidat frozen dan periode belum diinspeksi. Causal closed candles, readiness,
+ID/provenance, fees, akun independen dan posisi akhir censored wajib dijaga.
+Kekurangan warm-up menunda entry melalui runner, bukan error run. Data invalid
+atau tanggal di luar cakupan tetap ditolak. [Kontrak readiness](docs/sessions/system.md#research-warm-up-dan-readiness).
 
-Pemeliharaan konteks menjadi bagian penutupan unit kerja yang mengubah konteks.
-Lakukan pada dokumen terkait dalam perubahan yang sama, tanpa pembersihan berkala
-oleh pemilik. Cocokkan kondisi terkini sebelum mengarsipkan status lama.
+Semua hasil/cache/grid/status/lock/staging run berada di models/<model>/runs/,
+termasuk CLI/GUI/resume/evaluate; sumber pasar boleh dibaca dari katalog.
+Jangan memindahkan run historis atau mengubah ledger/snapshot/pin sebagai cleanup.
+Research copy selalu ada; paket operasional di paper ATAU live. Promosi memakai
+akun fresh, frozen strategi dan shared engine dipin. Shared service utils/engine.
+GUI tiga strategi mengikuti judul/tab/urutan bersama di kontrak UI.
 
-- AGENTS hanya aturan global aktif, target 1.500-2.000 token. Ganti aturan yang
-  telah digantikan pada tempatnya setelah keputusan pengguna; simpan aturan
-  usang di docs/archive dengan tanggal dan rujukan penggantinya. Pindahkan
-  detail komponen ke kontrak domain existing. Jangan menambah kronologi di sini.
-- HANDOFF hanya status global terkini, blocker dan pointer, target 500-800 token.
-  Tandai waktu verifikasi produksi. Rujuk BRIEF/runbook untuk detail domain.
-- SESSION_LOG menyimpan lima unit kerja selesai terbaru DAN semua pekerjaan
-  berjalan/menunggu yang belum diselesaikan. Target sekitar 1.000 token;
-  pekerjaan terbuka dapat melampaui target. Arsipkan entri selesai tertua ke
-  docs/archive/session-log/YYYY-MM.md sebelum mengeluarkannya dari log aktif.
-  Saat melanjutkan, perbarui entri unit kerja yang sama. Verifikasi penyelesaian
-  sebelum menghapus blocker. Umur entri saja tidak membuktikan tugas selesai.
-- BRIEF target satu halaman/sekitar 1.000 token, memuat checkpoint aktif,
-  iterasi terkini, blocker dan langkah berikutnya. Riwayat riset tetap pada
-  dokumen strategi dan evidence pins. Katalog tetap sumber field GUI.
-- README adalah panduan penggunaan; kontrak domain memegang detail teknis.
-  Arsip dipisahkan dari bacaan rutin. Jaga referensi ketika memindahkan catatan.
-  Pertahankan receipt, histori run, snapshot, manifest release dan sumber yang
-  dipin di lokasi aslinya. Aturan retensi dokumentasi tidak mengizinkan
-  penghapusan artefak pengguna atau penulisan ulang bukti historis.
+## Git dan produksi
 
-Git menyimpan versi edit biasa; arsip menampung catatan yang dikeluarkan dari
-bacaan aktif. Hindari duplikasi status dan dokumen kebijakan paralel/per-AI.
+Periksa branch/commit/working tree dan diff terkait. Satu penulis per domain.
+Main kanonik, staged allowlist dan tes relevan per unit yang selesai. Jangan
+menimpa perubahan sesi lain, git add -A atau force-push. Branch hanya bila perlu
+isolasi lalu integrasikan hasil. Verifikasi remote sebelum mengklaim push.
+Jangan commit env, secrets, account settings, DB, storage, cache atau hasil run.
 
-## Model dan protokol
-
-[Protokol kanonik](docs/research_protocol/README.md) berada dalam repo ini.
-Judul/premis memulai diskusi desain. Buat model hanya atas permintaan eksplisit
-pengguna. Satu family di model_development/models/<model>, satu script keputusan
-strategi/submodel; variasi parameter melalui konfigurasi. Reuse script existing
-sebelum menambah helper dengan tanggung jawab berbeda. Satu dokumen strategi
-memegang aturan dan ITER-nnn; BRIEF adalah pointer/status ringkas. Hanya pilihan
-pengguna menjadi CHECKPOINT-nnn; ID/evidence lama tetap utuh.
-
-Phase 1 observe.py, Phase 2 backtest.py, Phase 3 evaluate.py berada di folder
-phase masing-masing. Pengguna menentukan transisi. Reuse runner global,
-indikator research bersama dan metode evaluasi existing. Model menentukan
-aturan, indikator menentukan perhitungan, engine menentukan eksekusi/accounting.
-Setting khusus dicatat dalam konfigurasi efektif/provenance. Pertahankan rumus
-legacy dan frozen yang dipin sampai migrasi/parity disetujui.
-
-Observe fixed-risk fee-only, Backtest geometric. Pilihan berbasis hasil adalah
-selection; rolling default 8 bulan train/2 validation, maju 2 bulan. Final OOS
-memerlukan kandidat frozen dan periode belum diinspeksi atau data baru.
-Jaga kausalitas candle selesai, readiness, warm-up, urutan print, validasi data,
-ID/provenance, biaya, gross/net, censoring posisi terbuka dan akun independen.
-Jangan force-close hanya karena data berakhir. Detail di protokol sesuai fase.
-Runner, adapter dan GUI mengikuti [kontrak warm-up bersama](docs/sessions/system.md#research-warm-up-dan-readiness).
-
-Research copy selalu dipertahankan. Salinan operasional submodel berada di
-paper_trading ATAU live_trading. Promosi memindahkan paket operasional utuh;
-akun live mulai fresh tanpa saldo/posisi/order/cursor paper. Frozen model
-mengisolasi kalkulasi strategi dari perubahan research; engine shared dipin.
-Shared service paper/live berada di utils/engine dengan adapter eksekusi mode.
-Kesamaan lifecycle tidak membuktikan kesamaan fill. Scope perbaikan tidak
-mengizinkan perubahan strategi, deployment atau eksekusi studi lain.
-
-GUI Burst Breakout, Rolling VP dan fixed VP mengikuti judul, enam tab dan urutan
-kontrol pada [kontrak UI](docs/sessions/ui.md). Reuse renderer bersama, katalog
-dan Max Holding Period; verifikasi Observe/Backtest saat kontrol berubah.
-
-## Git, release dan production
-
-Main adalah sumber kanonik. Kerja serial memakai main; branch sementara hanya
-untuk isolasi/review/konkurensi lalu integrasikan hasil terverifikasi. Jangan
-force-push. Commit/push unit kerja yang disetujui dengan staged allowlist,
-review diff dan tes relevan. Jangan sertakan perubahan milik sesi lain.
-Simpan env, credential, kunci, account settings, DB, storage, cache, hasil run
-dan laporan lokal di luar Git. Verifikasi remote sebelum mengklaim sudah push.
-
-Laptop adalah sole upstream source aplikasi. Production untuk audit/diagnosis,
-administrasi infrastruktur yang diminta dan deploy/rollback exact published
-commit yang disetujui. Bug aplikasi di server menghasilkan diagnosis/desain dan
-handoff implementasi laptop. Ikuti [host boundary](docs/operations/PRODUCTION_HOST_BOUNDARY.md)
-dan [deployment runbook](live_trading/deploy/README.md). AGENTS adalah instruksi
-agen; permission host tetap menentukan akses filesystem yang sebenarnya.
-
-Pin model/engine, conformance gate dan receipt per attempt di luar source tree
-menghubungkan published commit, input build, image, config, target dan rollback.
-FAIL/UNVERIFIED keselamatan target menghentikan replacement. Dokumen/tooling
-saja tidak mewajibkan restart. Jaga journal/state/secrets dan mixed-image fleet.
-Satu execution writer per account/symbol; journal submodel independen, identity
-terverifikasi. Persist intent/client ID sebelum request, reconcile lost ACK dan
-restart sebelum retry; jaga native protection serta accounting fill/fee/funding.
-Error diagnostik terstruktur aman. Bukti closure eksternal tetap idempotent dan
-provenance external/unclassified. Health tidak membuktikan lifecycle trading.
-
-Kebijakan existing tetap mengikuti contract/pin yang berlaku: ETH target 1%
-pada basis equity existing; model dengan ADD disabled tidak mengirim ADD baru,
-sementara riwayat/recovery/accounting/protection ADD lama tetap tersedia.
-Jangan menerapkan pembatasan ETH ke model lain atau mengubah parameter saat
-merapikan dokumentasi. Pin historis immutable, tanpa bypass hash/resume.
-
-## Efisiensi persiapan dan deployment live
-
-Gunakan skill kanonik [.agents/skills/golden-goose-live-model](.agents/skills/golden-goose-live-model/SKILL.md)
-dan [alur deployment efisien](live_trading/deploy/README.md#efficient-release-default).
-Selesaikan scope executable sebelum build; reuse bukti PASS yang inputnya
-identik, tanpa mengulang suite/build untuk perubahan dokumentasi saja. Satu
-catatan unit kerja; verifikasi runtime yang berubah tetap mengikuti runbook.
+Laptop sole upstream. Production hanya audit/diagnosis, administrasi diminta,
+deploy/rollback exact published commit disetujui. Bug di server menjadi diagnosis
+untuk implementasi laptop. [Host boundary](docs/operations/PRODUCTION_HOST_BOUNDARY.md).
+Ikuti [release runbook](live_trading/deploy/README.md#efficient-release-default),
+pin, conformance, receipt dan rollback compatibility. Reuse tes/build PASS bila
+input identik. Dokumentasi saja tidak memerlukan restart. Jaga state/journal,
+secrets dan mixed-image fleet. FAIL/UNVERIFIED keselamatan menghentikan replacement.
+Satu execution writer per account/symbol, identitas dan journal independen.
+Intent/client ID persisted sebelum request, reconcile lost ACK/restart sebelum
+retry, jaga protection dan fill/fee/funding. Diagnostik aman; external closure
+idempotent external/unclassified. Health tidak membuktikan lifecycle trading.
+ETH target tetap 1% basis equity existing; ADD disabled mencegah ADD baru sambil
+mempertahankan recovery/accounting/protection lama. Jangan ubah risk model lain.

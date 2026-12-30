@@ -10,7 +10,7 @@ documentation di AGENTS; perbarui konteks pada penutupan unit kerja terkait.
 
 ## Baca sebelum mulai (urut)
 
-Ikuti [urutan mulai atau lanjutkan sesi](../../HANDOFF.md#mulai-atau-lanjutkan), lalu baca bagian yang relevan di bawah.
+Baca bagian di bawah sesuai tugas. HANDOFF/log hanya entri terkait bila melanjutkan atau ada dependency.
 
 1. `docs/catalogue/<strategy>.json` — sumber definisi field dan variasi jika
    tersedia. Jika katalog belum ada, lihat
@@ -64,6 +64,9 @@ termasuk nilai yang dikirim ke settings/grid.
   membuat frontend/runner paralel.
 - Parity: resolved configuration yang sama + data yang sama harus menghasilkan
   entry/exit/akuntansi yang sama dengan runner (syarat "GUI acceptance" v1).
+- Warm-up/readiness mengikuti [kontrak runner](system.md#research-warm-up-dan-readiness).
+  GUI menampilkan hasil validasi/readiness yang sama; jangan menambahkan
+  pemblokiran warm-up tersendiri hanya pada tombol Run.
 
 ## Output yang ditulis (bila berubah)
 
@@ -80,7 +83,3 @@ commit, dan konteks di [AGENTS.md](../../AGENTS.md) bagian teratas.
 Konten stabil (katalog, kontrak sesi) di depan; status implementasi yang
 berubah-ubah di belakang. Katalog adalah prefix yang baik karena jarang
 berubah antar-turn.
-
-
-Warm-up/readiness mengikuti [kontrak runner](system.md#research-warm-up-dan-readiness).
-GUI menampilkan status yang sama dan tidak memblokir Run karena prehistory kurang.

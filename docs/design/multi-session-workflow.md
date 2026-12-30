@@ -1,3 +1,6 @@
+> Desain historis. Workflow aktif mengikuti [AGENTS](../../AGENTS.md).
+> Baca hanya bagian yang dirujuk bukti, bukan sebagai onboarding rutin.
+
 # Desain: Sistem Kolaborasi Multi-Sesi AI
 
 Fase 1 berlaku sejak 26 November 2026. Ikuti
@@ -255,7 +258,7 @@ melalui konfigurasi lokal.
   HANDOFF §2 sudah merupakan peta pemilik fakta dan dapat diperluas.
 - Data aggTrades terdapat di `storage/<symbol>/` lokal. Histori riset di
   `model_development/models/<model>/runs/`; status batch/log GUI di
-  `tmp/research_gui/` dan cache di `tmp/`. Git mengabaikan storage, runs, tmp,
+  `runs/.jobs/` dan cache di `runs/cache/` model. Git mengabaikan storage, runs, tmp,
   venv, berkas env, secrets, dan SQLite. Workspace ChatGPT berisi ekspor,
   laporan serta snapshot historis. Bukti kurasi yang sudah dilacak, misalnya
   `live_performance_review/`, punya peran tersendiri. Untuk state, broker,
