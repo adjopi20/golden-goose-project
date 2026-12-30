@@ -159,10 +159,18 @@ def test_source_and_all_existing_engine_pins_unchanged():
                    "live_trading/live_model/btc_mvrv"]:
         verify_model(ROOT/folder/"strategy.py")
     source=ast.parse(Path(paper.__file__).read_text())
-    reference=ast.parse(Path(research.__file__).read_text())
-    names={"_burst_signals_from_features","assess_breakout_flow","confirm_flow_entries","rm_a_stop","rm_e_stop"}
+    from live_trading import burst_signals
+    from live_trading.tests.test_burst_zec_freeze import reference as frozen_reference
+    _, checkpoint, _ = frozen_reference()
+    reference = ast.parse((ROOT/checkpoint["frozen_research_source"]["path"]).read_text())
+    # Both packages share the selected static implementation, covered by
+    # behavior parity against the pinned research snapshot in test_frozen_models.
+    names = {"_burst_signals_from_features", "assess_breakout_flow", "confirm_flow_entries"}
     extract=lambda t:{n.name:ast.dump(n,include_attributes=False) for n in t.body if isinstance(n,ast.FunctionDef) and n.name in names}
-    assert extract(source)==extract(reference)
+    assert extract(source) == extract(ast.parse(Path(burst_signals.__file__).read_text()))
+    risk_names = {"rm_a_stop", "rm_e_stop"}
+    extract_risk=lambda t:{n.name:ast.dump(n,include_attributes=False) for n in t.body if isinstance(n,ast.FunctionDef) and n.name in risk_names}
+    assert extract_risk(source) == extract_risk(reference)
 
 
 def test_native_warmup_burst_flow_decision_next_print_and_sliding_profile(tmp_path):

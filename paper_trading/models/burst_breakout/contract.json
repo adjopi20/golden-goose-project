@@ -5,8 +5,8 @@
   "venue": "binance",
   "strategy_sha256": "f83983052207dd175d533b4ef53430d01a7f36f3a063f1868fe7eaf3cd86190c",
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261103_v3.json",
-    "sha256": "3ada9a4b42ef211c23fb5ad01694b6e38310d8c027e892e5329b40b18fdd66fe"
+    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
+    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
   },
   "dependencies": {
     "utils/model_registry.py": "bb0ce739c0d9268890f9b81575006c2a1c4a571100a0e89847535e518bdca750",

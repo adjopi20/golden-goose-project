@@ -78,7 +78,7 @@ def test_burst_models_use_distinct_verified_policies():
     from decimal import Decimal
     from live_trading.live_model import load_model
     expected = {
-        'burst_hypeusdt_16h_f_p1_initiative_add': ('HYPEUSDT', 16, '3m_12m', 'rm-e', 'path_p1', 'initiative_1p5_add_at_2r', 0.01),
+        'burst_hypeusdt_16h_f_p1_initiative_add': ('HYPEUSDT', 16, '3m_12m', 'rm-e', 'path_p1', 'initiative_1p5', 0.01),
         'burst_injusdt_24h_f_p15_initiative': ('INJUSDT', 24, '5m_10m', 'rm-e', 'path_p15', 'initiative_1p5', 0.009),
         'burst_uniusdc_12h_f_p10_initiative': ('UNIUSDC', 12, '1m_5m', 'rm-c', 'path_p10', 'initiative_1p5', 0.01),
     }
@@ -98,11 +98,19 @@ def test_burst_models_use_distinct_verified_policies():
         from live_trading.live_model.burst_breakout.policy import SelectedBurstAdditionExecutor, SelectedBurstExecutor
         expected_executor = SelectedBurstAdditionExecutor if cls.SYMBOL == 'HYPEUSDT' else SelectedBurstExecutor
         assert cls.EXECUTOR is expected_executor
+        if cls.SYMBOL == 'HYPEUSDT':
+            assert cls.EXECUTOR.ADD_ENABLED is False
+            assert object.__new__(cls.EXECUTOR)._submit_addition(None, 0) is None
 
 
 def test_burst_signal_freeze_matches_reference_source():
     from live_trading import burst_signals
-    src = ROOT / 'model_development/models/burst_breakout/strategy.py'
+    # Use the selected, hash-pinned research snapshot, not mutable research HEAD.
+    from live_trading.tests.test_burst_zec_freeze import reference as frozen_reference
+    _, checkpoint, _ = frozen_reference()
+    src = ROOT / checkpoint['frozen_research_source']['path']
+    contract = json.loads((ROOT / PATHS['burst_hype'] / 'contract.json').read_text())
+    assert digest(Path(burst_signals.__file__)) == contract['dependencies']['live_trading/burst_signals.py']
     live = ast.parse(Path(burst_signals.__file__).read_text(encoding='utf-8'))
     reference = {n.name: n for n in ast.parse(src.read_text(encoding='utf-8')).body
                  if isinstance(n, ast.FunctionDef)}
@@ -119,7 +127,7 @@ def test_burst_signal_freeze_matches_reference_source():
     deadline, = [n for n in ast.walk(hourly) if isinstance(n, ast.Name) and n.id == 'entry_window_ms']
     deadline.id = 'hour'
     for node in live.body:
-        if isinstance(node, ast.FunctionDef):
+        if isinstance(node, ast.FunctionDef) and node.name != 'confirm_flow_entries':
             assert ast.dump(node) == ast.dump(reference[node.name])
 
 
@@ -231,3 +239,43 @@ def test_btc_model_local_config_tamper_rejected(tmp_path):
     (dst / 'model_config.json').write_text('{}', encoding='utf-8')
     with pytest.raises(RuntimeError, match='configuration changed'):
         verify_model(dst / 'strategy.py')
+
+
+@pytest.mark.parametrize('engine,interpretation', [('live', 'static'), ('live', 'dynamic'), ('paper', 'static')])
+@pytest.mark.parametrize('direction', ['long', 'short'])
+@pytest.mark.parametrize('window', [5, 10, 12])
+@pytest.mark.parametrize('urgency', [75, 85])
+def test_frozen_confirmation_supported_modes_match_selected_reference(engine, direction, interpretation, window, urgency):
+    from live_trading import burst_signals
+    from live_trading.tests.test_burst_zec_freeze import reference
+    _, _, frozen = reference()
+    start = 1_700_000_000_000
+    side = 1 if direction == 'long' else -1
+    signal = dict(sample_id='supported', feature_available_at_ms=start, direction=direction,
+                  entry_reference=100., stop=90. if side > 0 else 110.)
+    rows = [dict(sample_id='supported', elapsed_minutes=i,
+                 assessment_timestamp_ms=start+i*60000, path_complete=True, poc_touched=False,
+                 window_complete=True, progress_from_anchor_pct=.5, progress_window_pct=.5,
+                 progress_bar_pct=.1, urgency_percentile=urgency, initiative_candidate=True,
+                 absorption_candidate=False, exhaustion_candidate=False, low_volume_expansion=False,
+                 favorable_aggressive_qty=10.+i, opposing_aggressive_qty=5.,
+                 favorable_qty_change=1., opposing_qty_change=0., volume_percentile=85.,
+                 new_favorable_extreme=True, delta_aligned_fraction=.5, close=100.+side*.5) for i in range(window, 61, window)]
+    trace = pd.DataFrame(rows)
+    kwargs = dict(window_minutes=window, flow_interpretation=interpretation)
+    from paper_trading.models.burst_breakout import strategy as paper
+    implementation = burst_signals if engine == 'live' else paper
+    actual, actual_trace = implementation.confirm_flow_entries(trace, [signal], start+61*60000, **kwargs)
+    expected, expected_trace = frozen['confirm_flow_entries'](trace, [signal], start+61*60000, **kwargs)
+    assert actual == expected
+    pd.testing.assert_frame_equal(actual_trace, expected_trace)
+    assert bool(actual) is (urgency == 85)
+
+
+@pytest.mark.parametrize('name', ['pre_ny_bnb', 'pre_ny_hype', 'volume_profile_reversion', 'burst_breakout'])
+def test_paper_current_release_preserves_strategy_bytes(name):
+    from utils.model_registry import verify_model
+    source = ROOT / 'paper_trading/models' / name / 'strategy.py'
+    contract = verify_model(source)
+    assert contract['engine_release']['path'].endswith('shared_engine_20261221_v19.json')
+    assert contract['strategy_sha256'] == digest(source)

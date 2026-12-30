@@ -474,3 +474,17 @@ All final target preflight/post checks passed. The published v16 rollback
 image opened the verified v18 rehearsal journals, including the adopted fill,
 with matching config hashes; rollback was not needed. Never restore a stale
 journal backup. MVRV, private stream, broker audits and collector were untouched.
+
+
+## Frozen package regression references
+
+Frozen behavior tests must use a checksum-verified selected research snapshot,
+not mutable research HEAD. Compare supported configured modes behaviorally when
+research adds modes absent from the operational package. Keep live source hashes
+verified by the operational contract. HYPE has no new ADD; the existing addition
+executor remains for recovery and its ADD_ENABLED=False guard must be tested.
+
+Offline paper contracts can bind an existing supported engine release after
+verifying strategy bytes, import/tamper guards and paper lifecycle/restart tests.
+Preserve old release manifests unchanged. The four legacy paper packages now pin
+v19; this does not renew HYPE calibration, activate services or certify live use.

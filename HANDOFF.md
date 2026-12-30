@@ -19,9 +19,6 @@ di Git/bukti domain; chat baru tidak perlu membaca riwayat percakapan.
   BNB003/LTC005 armed, ETH006/SOL007 belum armed. Status ini perlu diverifikasi
   kembali sebelum tindakan. [Runbook Daily MR](live_trading/deploy/DAILY_MEAN_REVERSION.md)
   dan [BRIEF](model_development/models/mean_reversion_by_volume_profile/BRIEF.md).
-- Delapan regresi frozen legacy sudah gagal pada HEAD sebelum konsolidasi.
-  Rincian dan pekerjaan tertunda ada di serah-terima. Bukti operasional lama
-  tetap di runbook/receipt; konsolidasi lokal tidak menyatakan rollout baru.
 
 Status lama lengkap dan pekerjaan yang belum punya bukti penutupan ada di
 [backlog sebelum konsolidasi](docs/archive/context-consolidation-2026-12-30/SESSION_LOG.md).

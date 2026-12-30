@@ -21,7 +21,9 @@ calculations. Account stores/configuration/calibration and consumer cursors are
 external. Never copy paper balances/positions/pending orders into live.
 
 Shared services are under utils/engine; current contracts pin
-releases/shared_engine_20261103_v3.json and its 52 sources. Existing lifecycle
+releases/shared_engine_20261221_v19.json. Paper strategy bytes and model settings
+are preserved; the v3 manifest remains immutable. This offline pin update does
+not activate services or migrate account state. Existing lifecycle
 restrictions remain explicit. No calibration renewal, market backtest, cache build,
 service start, account migration, notification or deployment was performed.
 
