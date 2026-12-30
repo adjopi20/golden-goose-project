@@ -14,8 +14,9 @@ di Git/bukti domain; chat baru tidak perlu membaca riwayat percakapan.
   Iterasi/checkpoint/status spesifik ada di BRIEF setiap model.
 - Dataset memakai katalog SQLite dan partisi Parquet bulanan. Cakupan/gap harus
   diperiksa per aset. Gunakan kontrak Dataset dan tooling existing.
-- Produksi terakhir tercatat Biznet 30 Des 2026 15:09 WIB, source 6612843:
-  notifier Daily MR P99 healthy, 16 target/12 profil, outbox kosong, 24 peer utuh.
+- Biznet 30 Des 2026 19:48 WIB, notifier pusat c0b3693 healthy, 16 target/12
+  profil P99, outbox kosong, 24 peer utuh. Lima profil mencapai 20 trade tertutup,
+  tanpa pelanggaran P99. Bukti /home/adjopi20/reports/deploy/notifier-p99-c0b3693.
   BNB003/LTC005 armed, ETH006/SOL007 belum armed. Status ini perlu diverifikasi
   kembali sebelum tindakan. [Runbook Daily MR](live_trading/deploy/DAILY_MEAN_REVERSION.md)
   dan [BRIEF](model_development/models/mean_reversion_by_volume_profile/BRIEF.md).
