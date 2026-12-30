@@ -1,4 +1,5 @@
 import json
+import pytest
 
 from model_development.research_plan import RM, burst_cases
 from model_development.research_results import catalog, detail, read_ledger
@@ -396,3 +397,33 @@ def test_raw_summary_detail_keeps_legacy_null_portfolio(tmp_path):
         assert results.detail(row)[1]["job_id"] == "raw"
         with pytest.raises(ValueError, match="Identitas job berubah"):
             results.detail(dict(row, job="other"))
+
+
+def test_analysis_output_keeps_identity_and_exact_values():
+    import pyarrow as pa
+    from model_development.research_results import analysis_output
+    table = pa.Table.from_pylist([dict(index=0, job="parent", portfolio="p", ledger_job="child",
+        ledger_configuration="config", instrument="BTCUSDC", configuration="x" * 10000,
+        total_r=1.23456789, expectancy_r=.123, trades=10, max_drawdown_r=2.)])
+    compact = analysis_output(table, compact=True)
+    assert compact[0]["ledger_configuration"] == "config"
+    assert compact[0]["total_r"] == table.to_pylist()[0]["total_r"]
+    assert "configuration" not in compact[0]
+    assert len(json.dumps(compact)) < len(json.dumps(table.to_pylist())) / 4
+    selected = analysis_output(table, columns="total_r,total_r")
+    assert selected[0]["ledger_job"] == "child"
+    assert "expectancy_r" not in selected[0]
+    assert analysis_output(table) == table.to_pylist()
+    assert analysis_output(table, limit=0) == []
+    with pytest.raises(ValueError, match="Unknown analysis columns"):
+        analysis_output(table, columns="nonexistent")
+    with pytest.raises(ValueError, match="at least one"):
+        analysis_output(table, columns=" , ")
+
+
+def test_compact_parameter_effects_preserve_statistical_evidence():
+    import pyarrow as pa
+    from model_development.research_results import analysis_output
+    rows = [dict(parameter="fee", comparison="activation", metric="total_r", effect=2.,
+                 ci_low=-1., ci_high=5., matched_pairs=3, caveat="exploratory")]
+    assert analysis_output(pa.Table.from_pylist(rows), compact=True) == rows

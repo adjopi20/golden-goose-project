@@ -918,6 +918,30 @@ def publish_analysis(path):
             error_class="derived_analysis_failed",retry="python -m model_development.research_results --analyze-run RUN_DIRECTORY"))
 
 
+def analysis_output(table, *, compact=False, columns=None, limit=20):
+    """Project saved analysis for readers while preserving available account identity."""
+    identity = ("index", "job", "portfolio", "ledger_job", "ledger_configuration",
+                "strategy", "phase", "instrument", "submodel", "pnl_unit")
+    metrics = ("trade_count", "gross_pnl_before_fees_slippage", "net_pnl_after_fees_slippage",
+               "total_r", "expectancy_r", "profit_factor_r", "max_drawdown_r", "longest_loss_streak",
+               "stability_positive_month_fraction", "stability_worst_month_r")
+    if columns is not None:
+        wanted = [name.strip() for name in columns.split(",") if name.strip()]
+        if not wanted:
+            raise ValueError("Choose at least one analysis column")
+        missing = set(wanted) - set(table.column_names)
+        if missing:
+            raise ValueError("Unknown analysis columns: " + ", ".join(sorted(missing)))
+        names = list(dict.fromkeys([name for name in identity if name in table.column_names] + wanted))
+    elif compact:
+        # Effect rows already contain the statistical context, sample sizes and caveats.
+        names = ([name for name in identity + metrics if name in table.column_names]
+                 if "configuration" in table.column_names else table.column_names)
+    else:
+        names = table.column_names
+    return table.select(names).slice(0, max(0, min(limit, 1000))).to_pylist()
+
+
 if __name__ == "__main__":
     import argparse
     parser=argparse.ArgumentParser(description="Saved research metrics and matched parameter effects")
@@ -927,6 +951,8 @@ if __name__ == "__main__":
     parser.add_argument("--parameter")
     parser.add_argument("--comparison",choices=("activation","value","importance","interaction"))
     parser.add_argument("--summary",action="store_true")
+    parser.add_argument("--compact",action="store_true",help="Omit full configurations from summary output")
+    parser.add_argument("--columns",help="Comma-separated saved columns, with account identity preserved")
     parser.add_argument("--metric",default="total_r")
     parser.add_argument("--limit",type=int,default=20)
     parser.add_argument("--iterations",type=int,default=1000)
@@ -950,4 +976,5 @@ if __name__ == "__main__":
             if args.parameter:filters.append(("parameter","=",args.parameter))
             if args.comparison:filters.append(("comparison","=",args.comparison))
             table=pq.read_table(Path(pointer["directory"])/"parameter_effects.parquet",filters=filters)
-        print(json.dumps(table.slice(0,max(0,min(args.limit,1000))).to_pylist(),allow_nan=False))
+        print(json.dumps(analysis_output(table,compact=args.compact,columns=args.columns,limit=args.limit),allow_nan=False,
+                         separators=(",", ":") if args.compact else None))
