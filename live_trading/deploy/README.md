@@ -23,16 +23,58 @@ values. It leaves the trading journals intact. Keep the archive and account
 credentials on the server.
 
 The central notifier matches the live monitor's twelve model contracts to the Monte Carlo baselines
-in `burst-performance.json`. It checks cumulative net loss, maximum
-closed-equity drawdown, and longest losing streak starting at 20 reconciled
-closed trades. Returns use each trade`s net P&L including fills, fees and
+in `burst-performance.json`. Starting at 20 reconciled closed trades, all twelve
+models alert only above P99. Live metrics are current closed-equity drawdown
+from its peak and the active losing streak. Returns use
+each trade`s net P&L including fills, fees and
 funding divided by the strategy's own equity at entry. The simulated and live horizons
 match by closed trade count. Above the source horizon, the monitor uses the
-most recent source-length history. Burst and Quiet alerts start above the shuffle
-mean and display P95. Daily MR combines P99 breaches in one message per asset,
-with a 24-hour minimum interval and no repeated alert while a breach persists.
-The heading identifies model performance. A threshold
-crossing sends an alert only.
+most recent source-length history. P99 limits retain the shuffled maximum
+drawdown and longest losing streak as the accepted envelopes;
+live drawdown and streak do not retain a recovered historical maximum.
+Equality with a limit is quiet. A win resets the active streak; drawdown clears
+its breach once current drawdown is at or below its limit. Partial improvement
+above a limit still qualifies for reminders. Cumulative net loss does not trigger
+alerts or delay recovery; its historical baseline fields are unused by the notifier.
+
+All breached metrics are combined in one performance message per model/asset.
+While any breach persists, remind at most once per 24 hours from the last warning
+delivery, including across restarts and separate episodes. Reminders use the
+latest breached metrics. Send one RECOVERY once all metrics return within P99;
+recovery is not subject to the warning cooldown. Failed reads never imply recovery.
+The durable outbox retains one pending warning with refreshed metrics during
+delivery outages. Old per-metric mean-based conditions are retired without
+manufacturing recovery messages, and their delivered warnings count toward the
+same daily limit. Technical alerts and BTC MVRV signals keep their own rules.
+A threshold crossing sends an alert only.
+
+### Live deployment notification contract
+
+Every execution-model live deployment must join the existing central notifier
+and follow the shared P99 policy above. BTC MVRV's signal-only notifications
+remain exempt. Bind each model/asset's independent journal through a read-only
+mount, verify its identity and `performance_contract`, and supply a pinned
+Monte Carlo profile for that selected model and live risk configuration.
+Starting at 20 closed trades, compare current closed-equity drawdown and the
+active losing streak against P99 maximum drawdown and longest-streak limits.
+Cumulative net loss is not an alert metric. Group breaches per model/asset,
+remind no more than once per 24 hours while any breach persists, and send one
+RECOVERY once both metrics are within their limits. Preserve technical alerts,
+the Telegram destination, monitor identity and durable outbox.
+
+For a notifier-only policy update, replace only `ops-alerts` using the verified
+published source commit and existing external environment/mounts. Verify all
+current model subscriptions and baseline profiles, read access as the actual
+runtime UID, warning/reminder/recovery behavior with synthetic journals, and
+preservation of every worker/collector container. Add the same notification
+checks when promoting another execution model; do not create a second notifier.
+
+All profiles retain their pinned source hashes, 500 shuffles and seed 20260927.
+Burst/Quiet/ZEC returns are closed-trade net P&L divided by equity before entry,
+ordered by exit time; Daily MR uses pinned net R times its declared live risk.
+P99 is the 0.99 quantile of the same per-prefix Monte Carlo metrics used for
+the existing mean/P95 bands. Adding P99 to the eight older profiles reproduced
+their existing bands first; research ledgers and pins are unchanged.
 
 
 ORDER_UNRESOLVED means a send, query or cancel needs reconciliation.

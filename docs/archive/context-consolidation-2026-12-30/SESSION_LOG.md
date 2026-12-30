@@ -65,33 +65,9 @@ bukan pasangan entri progres per prompt.
 - Operator melaporkan repair hingga April 2022 committed; preview Agustus gagal karena arsip berheader juga memotong quote. Validasi diperbaiki untuk kedua format, 140.699 baris sampel 27 Agustus cocok, tiga tes terkait lulus. Operator melanjutkan repair.
 
 
-### 2026-11-30 - Codex - live policy and review - berjalan
-
-- Scope: disable new ADD, fix ETH risk to 1%, verify production audit retrieval, capture replay.
-
-### 2026-11-30 15:59 WIB — Codex — audit — External-close reconciliation — menunggu persetujuan
-
-- Tujuan dan batas: implementasi external-close di laptop dan publikasi source untuk review. Produksi menunggu persetujuan.
-
-### 2026-11-30 17:54 WIB — Codex — Project System — kanonisasi Git berjalan
-
-- Tujuan pengguna: satu branch GitHub kanonik untuk semua AI/sesi; branch tugas sementara, tanpa deploy produksi pada tahap.
-
 ### 2026-12-01 — Codex — UI — port GUI riset ke main — berjalan
 
 - Otorisasi: pengguna menyetujui pemindahan seluruh GUI Observe/Backtest dan filter Volume Profile ke.
-
-### 2026-12-03 WIB - Codex - Project System - research persistence - berjalan
-
-- Approved filesystem cutover and bounded research checkpoints; main dccb7a1. Existing local context/skills preserved. No market replay or production.
-
-### 2026-12-05 WIB - Codex - Project System - PostgreSQL ingest design - menunggu persetujuan
-
-- User cancelled BTC exporter and requested design first, with Parquet and Excel paths. Main a22dde8 matched GitHub. Read-only storage check: 20 Parquet / 3077970440 stored rows, 319 CSV, no workbook or exporter scratch found; C: 72.9 GB.
-
-### 2026-12-11 WIB - Codex - Project System - BTC native repair publication - berjalan
-
-- Owner explicitly authorizes publishing BTC repair after their CLI hit RunBusy. Existing source main e169061; no implementation change planned. Reuse token-bound dataset_store publication; preserve old.
 
 ### 2026-12-14 23:26 WIB - Codex - audit - INJUSDT gap repair - berjalan
 

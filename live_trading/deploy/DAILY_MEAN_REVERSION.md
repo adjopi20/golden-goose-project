@@ -26,9 +26,17 @@ untuk BNB/LTC atau 0,01 untuk ETH/SOL, lalu gunakan
 `model_development.phase_3.monte_carlo.shuffle_trade_paths` dengan equity 1,
 500 shuffle dan seed 20260927. Untuk setiap horizon simpan mean, P95 dan P99 dari
 kerugian net kumulatif, maximum closed-equity drawdown dan loss streak terpanjang.
-Mulai trade tertutup ke-20 per jurnal, gabungkan semua metrik di atas P99 dalam
-satu pesan per aset. Kirim sekali selama kondisi bertahan, tanpa pesan recovery.
-Jika kondisi kembali muncul, beri jeda minimal 24 jam dari pengiriman terakhir.
+Mulai trade tertutup ke-20 per jurnal, bandingkan drawdown saat ini dari puncak
+equity tertutup serta loss streak aktif dengan batas P99 maximum drawdown dan
+streak terpanjang tersebut. Kerugian net kumulatif tidak dipakai sebagai pemicu
+alert atau penghalang recovery. Gabungkan metrik yang melewati batas dalam satu pesan per
+model/aset. Selama ada pelanggaran, kirim reminder dengan metrik terbaru paling
+cepat 24 jam setelah pengiriman warning terakhir, termasuk setelah restart atau
+episode baru. Nilai sama dengan batas tidak memicu alert. Kemenangan mereset
+streak; drawdown berhenti melanggar saat kembali <= batas P99.
+Kirim satu RECOVERY setelah semua metrik kembali dalam batas, tanpa menunggu
+cooldown warning. Perbaikan sebagian tetap mengirim reminder untuk metrik yang
+masih melanggar. Kegagalan baca tidak dianggap pulih.
 Alert teknis tetap memakai aturan existing. Warm-up pertama ETH/SOL mengabaikan
 status disarmed sampai worker pertama kali armed. Setelah horizon sumber, gunakan
 jumlah trade terakhir sesuai baseline. Live memakai net P&L setelah fee dan funding dibagi equity

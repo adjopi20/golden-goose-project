@@ -79,6 +79,9 @@ Ikuti [release runbook](live_trading/deploy/README.md#efficient-release-default)
 pin, conformance, receipt dan rollback compatibility. Reuse tes/build PASS bila
 input identik. Dokumentasi saja tidak memerlukan restart. Jaga state/journal,
 secrets dan mixed-image fleet. FAIL/UNVERIFIED keselamatan menghentikan replacement.
+Deploy live selain MVRV wajib mengikuti [kontrak notifikasi](live_trading/deploy/README.md#live-deployment-notification-contract):
+P99 drawdown saat ini dan streak aktif, satu pesan/model/aset, reminder 24 jam
+selama melanggar dan recovery setelah keduanya pulih; tanpa alert net kumulatif.
 Satu execution writer per account/symbol, identitas dan journal independen.
 Intent/client ID persisted sebelum request, reconcile lost ACK/restart sebelum
 retry, jaga protection dan fill/fee/funding. Diagnostik aman; external closure

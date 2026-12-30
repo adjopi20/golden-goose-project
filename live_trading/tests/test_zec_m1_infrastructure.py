@@ -126,6 +126,6 @@ def test_zec_performance_alerts_begin_at_twenty_closed_trades(tmp_path):
             if count == 19:
                 assert engine_alerts.performance_alerts(target, profile) == []
         issues = engine_alerts.performance_alerts(target, profile)
-        assert {item["code"] for item in issues} == {"NET_LOSS", "DRAWDOWN", "LOSS_STREAK"}
-        assert all(item["severity"] == engine_alerts.PERFORMANCE and "melewati P95" in item["detail"]
-                   for item in issues)
+        assert len(issues) == 1 and issues[0]["code"] == "UNDERPERFORMANCE_P99"
+        assert issues[0]["severity"] == engine_alerts.PERFORMANCE
+        assert issues[0]["detail"].count("· P99") == 2

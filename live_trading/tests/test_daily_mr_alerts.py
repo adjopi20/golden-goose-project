@@ -31,6 +31,13 @@ def test_monitor_preserves_live_targets_and_mounts_read_only():
     assert {t["performance_contract"] for t in current["targets"] if "performance_contract" in t} == set(
         profiles["profiles"]
     )
+    for profile in profiles["profiles"].values():
+        assert profile["minimum_closed_trades"] == 20
+        assert (profile["simulations"], profile["seed"]) == (500, 20260927)
+        assert set(profile["p99"]) == {"net_loss", "drawdown", "loss_streak"}
+        for key, limits in profile["p99"].items():
+            assert len(limits) == profile["source_closed_trades"]
+            assert all(limit >= pair[1] for limit, pair in zip(limits, profile["bands"][key]))
 
 
 @pytest.mark.parametrize("symbol,job,count", [
@@ -78,21 +85,22 @@ def test_daily_mr_performance_and_worker_alerts(tmp_path, symbol, job, count):
             engine_alerts.poll_target(watcher, target, now, config, profiles)
             if i == 18:
                 assert not watcher.db.execute("SELECT 1 FROM outbox").fetchall()
-        # Equality with P99 is quiet even when all three metrics exceed their means.
+        # Equality with P99 is quiet even when both metrics exceed their means.
         exact = dict(profile, p99={key: [value] * count for key, value in
-                                   {"net_loss": 0.2, "drawdown": 0.2, "loss_streak": 20}.items()})
+                                   {"drawdown": 0.2, "loss_streak": 20}.items()})
         assert engine_alerts.performance_alerts(target, exact) == []
         engine_alerts.poll_target(watcher, target, now + 15_000, config, profiles)
         rows = watcher.db.execute("SELECT text FROM outbox").fetchall()
         assert len(rows) == 1
-        assert symbol in rows[0][0] and rows[0][0].count("· P99") == 3
+        assert symbol in rows[0][0] and rows[0][0].count("· P99") == 2
+        assert "Kerugian net kumulatif" not in rows[0][0]
         assert {r[0] for r in watcher.db.execute("SELECT code FROM conditions")} == {"UNDERPERFORMANCE_P99"}
         journal.set_meta("worker_symbol", "OTHER")
         issues, valid = engine_alerts.inspect_engine(target, now)
         assert not valid and issues[0]["code"] == "IDENTITY_MISMATCH"
 
 
-def test_one_p99_message_per_breach_and_daily_limit_survive_restart(tmp_path):
+def test_p99_daily_reminder_and_recovery_survive_restart(tmp_path):
     config = alerts.load_config(CONFIG)
     target = config["targets"][-1]
     store_path = tmp_path / "outbox.sqlite"
@@ -103,11 +111,15 @@ def test_one_p99_message_per_breach_and_daily_limit_survive_restart(tmp_path):
         engine_alerts.observe_p99(watcher, target, alert, now, config["monitor_id"])
         watcher.db.execute("UPDATE outbox SET status='SENT',delivered_ms=?", (now+1000,))
     with closing(alerts.AlertStore(store_path, config["monitor_id"])) as watcher:
-        for offset, condition in [(day, alert), (day+1, None), (day+2, alert), (day+1000, alert)]:
+        for offset, condition in [(day, alert), (day+1000, alert), (day+2000, None),
+                                  (day+3000, None), (day+4000, alert), (2*day+1000, alert)]:
             engine_alerts.observe_p99(watcher, target, condition, now+offset, config["monitor_id"])
         assert [tuple(row) for row in watcher.db.execute("SELECT kind,created_ms FROM outbox")] == [
-            ("OPEN", now), ("OPEN", now+day+1000)
+            ("OPEN", now), ("OPEN", now+day+1000), ("RECOVERY", now+day+2000),
+            ("OPEN", now+day+4000)
         ]
+        # The undelivered reminder was superseded by recovery; only one new warning is pending.
+        assert watcher.db.execute("SELECT COUNT(*) FROM outbox WHERE status='PENDING' AND kind='OPEN'").fetchone()[0] == 1
 
 
 def test_warmup_only_suppresses_initial_disarmed_alert(tmp_path):

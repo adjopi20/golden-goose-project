@@ -125,16 +125,14 @@ def performance_alerts(target, profile):
             meta.get(k) != v for k, v in target["expected_metadata"].items()
         ):
             raise ValueError("performance_journal_contract_mismatch")
-        bands = profile["bands"]
-        horizon = len(bands["net_loss"])
+        horizon = len(profile["p99"]["drawdown"])
         records = db.execute("""SELECT payload FROM audit WHERE kind='trade_closed'
                                 ORDER BY id DESC LIMIT ?""", (horizon,)).fetchall()
     count = len(records)
     if count < profile["minimum_closed_trades"]:
         return []
     wealth = peak = Decimal(1)
-    max_dd = Decimal(0)
-    streak = max_streak = 0
+    streak = 0
     for row in reversed(records):
         trade = json.loads(row[0])
         equity = Decimal(trade["plan"]["equity_before_entry"])
@@ -143,66 +141,74 @@ def performance_alerts(target, profile):
             raise ValueError("invalid_closed_trade_performance")
         wealth *= max(Decimal(0), 1 + pnl / equity)
         peak = max(peak, wealth)
-        max_dd = max(max_dd, 1 - wealth / peak)
         streak = streak + 1 if pnl < 0 else 0
-        max_streak = max(max_streak, streak)
 
     metrics = (
-        ("net_loss", "Kerugian net kumulatif", max(Decimal(0), 1 - wealth), True),
-        ("drawdown", "Drawdown maksimum equity tertutup", max_dd, True),
-        ("loss_streak", "Rangkaian rugi terpanjang", max_streak, False),
+        ("drawdown", "Drawdown saat ini equity tertutup", 1 - wealth / peak, True),
+        ("loss_streak", "Rangkaian rugi aktif", streak, False),
     )
-    if "p99" in profile:
-        exceeded = []
-        for key, label, value, as_percent in metrics:
-            limit = Decimal(str(profile["p99"][key][count - 1]))
-            if not limit.is_finite() or limit < 0:
-                raise ValueError("invalid_monte_carlo_baseline")
-            if value > limit:
-                fmt = ".2%" if as_percent else ".2f"
-                exceeded.append(f"{label} {value:{fmt}} · P99 {limit:{fmt}}")
-        if not exceeded:
-            return []
-        detail = "\n".join(exceeded + [f"{count} trade tertutup · {profile['simulations']} shuffle"])
-        return [issue("UNDERPERFORMANCE_P99", detail, severity=PERFORMANCE)]
-
-    results = []
+    exceeded = []
     for key, label, value, as_percent in metrics:
-        mean, p95 = (Decimal(str(x)) for x in bands[key][count - 1])
-        if not mean.is_finite() or not p95.is_finite() or min(mean, p95) < 0:
+        limit = Decimal(str(profile["p99"][key][count - 1]))
+        if not limit.is_finite() or limit < 0:
             raise ValueError("invalid_monte_carlo_baseline")
-        if value <= mean:
-            continue
-        fmt = ".2%" if as_percent else ".2f"
-        context = " · melewati P95" if value > p95 else ""
-        detail = (f"{label} {value:{fmt}} · rata-rata MC {mean:{fmt}} · P95 {p95:{fmt}}{context}\n"
-                  f"{count} trade tertutup · {profile['simulations']} shuffle · evaluasi strategi")
-        results.append(issue(key.upper(), detail, severity=PERFORMANCE))
-    return results
+        if value > limit:
+            fmt = ".2%" if as_percent else ".2f"
+            exceeded.append(f"{label} {value:{fmt}} · P99 {limit:{fmt}}")
+    if not exceeded:
+        return []
+    detail = "\n".join(exceeded + [f"{count} trade tertutup · {profile['simulations']} shuffle"])
+    return [issue("UNDERPERFORMANCE_P99", detail, severity=PERFORMANCE)]
 
 
 def observe_p99(store, target, alert, now, monitor_id):
-    """One message per breach, with a durable per-model 24-hour cooldown."""
+    """Group breaches, remind at most every 24 hours, and recover once cleared."""
     code = "UNDERPERFORMANCE_P99"
     cid = target["id"] + ":" + code
+    legacy = target["id"].removesuffix("-p99") + "-performance"
+    legacy_cids = [legacy + ":" + name for name in ("NET_LOSS", "DRAWDOWN", "LOSS_STREAK")]
     with store.transaction():
-        old = store.db.execute("SELECT active FROM conditions WHERE id=?", (cid,)).fetchone()
+        # A policy replacement is not a recovery of three old mean-based alerts.
+        for legacy_cid in legacy_cids:
+            store.db.execute("UPDATE conditions SET active=0 WHERE id=?", (legacy_cid,))
+            store.db.execute("UPDATE outbox SET status='SUPERSEDED' WHERE condition_id=? AND status='PENDING'",
+                             (legacy_cid,))
+        old = store.db.execute("SELECT * FROM conditions WHERE id=?", (cid,)).fetchone()
         if not alert:
             if old and old["active"]:
                 store.db.execute("UPDATE conditions SET active=0 WHERE id=?", (cid,))
+                store.db.execute("UPDATE outbox SET status='SUPERSEDED' WHERE condition_id=? AND kind='OPEN' AND status='PENDING'",
+                                 (cid,))
+                if old["last_queued_ms"] is not None:
+                    text = (f"RECOVERY | {monitor_id}\n{target['label']} | {code}\n"
+                            "Semua metrik performa kembali dalam batas P99.")
+                    store.queue(cid, "RECOVERY", text, now, old["first_ms"])
             return
-        if old and old["active"]:
+        if old is None or not old["active"]:
+            store.db.execute("INSERT OR REPLACE INTO conditions VALUES (?,?,?,?,1,NULL,?,?)",
+                             (cid, target["id"], code, now, alert["detail"], PERFORMANCE))
+            old = store.db.execute("SELECT * FROM conditions WHERE id=?", (cid,)).fetchone()
+        else:
+            store.db.execute("UPDATE conditions SET detail=? WHERE id=?", (alert["detail"], cid))
+        text = f"{PERFORMANCE} | {monitor_id}\n{target['label']} | {code}\n{alert['detail']}"
+        pending = store.db.execute(
+            "SELECT id,event_id FROM outbox WHERE condition_id=? AND generation_ms=? AND kind='OPEN' AND status='PENDING'",
+            (cid, old["first_ms"])
+        ).fetchone()
+        if pending:
+            # An outage must not accumulate daily messages or deliver stale metrics.
+            store.db.execute("UPDATE outbox SET text=? WHERE id=?",
+                             (text + "\nEvent " + pending["event_id"], pending["id"]))
             return
         last = store.db.execute(
-            "SELECT max(coalesce(delivered_ms,created_ms)) FROM outbox WHERE condition_id=? AND status!='SUPERSEDED'",
-            (cid,)
+            "SELECT max(coalesce(delivered_ms,created_ms)) FROM outbox "
+            "WHERE condition_id IN (?,?,?,?) AND kind='OPEN' AND status!='SUPERSEDED'",
+            (cid, *legacy_cids)
         ).fetchone()[0]
         if last is not None and now - last < 86_400_000:
             return
-        store.db.execute("INSERT OR REPLACE INTO conditions VALUES (?,?,?,?,1,?,?,?)",
-                         (cid, target["id"], code, now, now, alert["detail"], PERFORMANCE))
-        text = f"{PERFORMANCE} | {monitor_id}\n{target['label']} | {code}\n{alert['detail']}"
-        store.queue(cid, "OPEN", text, now, now)
+        store.queue(cid, "OPEN", text, now, old["first_ms"])
+        store.db.execute("UPDATE conditions SET last_queued_ms=? WHERE id=?", (now, cid))
 
 
 def poll_target(store, target, now, config, profiles=None):
@@ -234,7 +240,7 @@ def poll_target(store, target, now, config, profiles=None):
     except (OSError, sqlite3.Error, ValueError, ArithmeticError, KeyError, TypeError, IndexError):
         performance = [issue("PERFORMANCE_DATA_UNAVAILABLE", "Data atau baseline performa belum dapat dibaca.", 60, "WARNING")]
         valid = False
-    if "p99" in profiles[contract] and valid:
+    if valid:
         observe_p99(store, dict(target, id=target["id"] + "-p99"),
                     performance[0] if performance else None, now, config["monitor_id"])
         performance = []
@@ -255,7 +261,8 @@ def main():
     if args.performance:
         doc = json.loads(args.performance.read_text(encoding="utf-8"))
         required = {target["performance_contract"] for target in config["targets"] if "performance_contract" in target}
-        if doc["schema"] != "closed_trade_shuffle_v1" or not required <= doc["profiles"].keys():
+        if (doc["schema"] != "closed_trade_shuffle_v1" or not required <= doc["profiles"].keys()
+                or any("p99" not in doc["profiles"][key] for key in required)):
             raise ValueError("missing_or_invalid_performance_profiles")
         profiles = doc["profiles"]
     token, chat = credentials()

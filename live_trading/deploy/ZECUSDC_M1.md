@@ -57,11 +57,16 @@ prepared mode does not produce repeated EXECUTOR_DISARMED warnings.
 `zecusdc-m1-alerts.live.json` monitors the live journal and links M1 to
 `burst-performance.json`. The 500 shuffled paths use the 189 closed trades
 from CHECKPOINT-002, job ZECUSDC_aad915e3479316d7, seed 20260927. Starting
-at 20 closed trades, the notifier compares cumulative net loss, maximum
-closed-equity drawdown and longest loss streak with the corresponding shuffle
-means. It shows P95 and flags an excess. After 189 trades it rolls over the
-most recent 189. The central outbox sends performance alerts independently
-of technical alerts. The live journal supplies actual fees and funding.
+at 20 closed trades, the notifier compares current closed-equity drawdown and
+the active losing streak with P99 limits from the shuffled maximum drawdown
+and longest streak. Cumulative net loss does not trigger alerts or delay recovery.
+Group all breached
+metrics in one message per model/asset. While any breach persists, repeat no
+more than once every 24 hours from the last warning delivery; send one RECOVERY
+once all metrics are within their limits. A win resets the active streak.
+After 189 trades it rolls over the most recent 189. The central outbox sends
+performance alerts independently of technical alerts. The live journal supplies
+actual fees and funding. See the [shared policy](README.md#burst-broker-audit-and-central-performance-alerts).
 
 ## Offline verification and Docker
 

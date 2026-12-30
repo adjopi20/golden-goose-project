@@ -338,10 +338,9 @@ def test_performance_alerts_use_closed_horizon_and_distinct_heading(ledger, aler
     s, _, _, target = ledger
     target = dict(target, performance_contract="test-burst")
     s.set_meta("strategy_contract", "test-burst")
-    profiles = {"test-burst": dict(minimum_closed_trades=2, simulations=500, bands={
-        "net_loss": [[.01, .02], [.03, .09]],
-        "drawdown": [[.01, .02], [.03, .07]],
-        "loss_streak": [[.5, 1], [1.2, 2]],
+    profiles = {"test-burst": dict(minimum_closed_trades=2, simulations=500, p99={
+        "drawdown": [.02, .07],
+        "loss_streak": [1, 1],
     })}
     config = dict(monitor_id="test-monitor", reminder_seconds=1800)
     s.audit("trade_closed", dict(net_pnl="-5", plan=dict(equity_before_entry="100")))
@@ -350,8 +349,150 @@ def test_performance_alerts_use_closed_horizon_and_distinct_heading(ledger, aler
     s.audit("trade_closed", dict(net_pnl="-4.75", plan=dict(equity_before_entry="95")))
     engine_alerts.poll_target(alerts, target, NOW, config, profiles)
     rows = alerts.db.execute("SELECT text FROM outbox ORDER BY id").fetchall()
-    assert len(rows) == 3 and all(r[0].startswith(engine_alerts.PERFORMANCE) for r in rows)
-    assert "9.75%" in rows[0][0] and "P95" in rows[0][0]
+    assert len(rows) == 1 and rows[0][0].startswith(engine_alerts.PERFORMANCE)
+    assert "9.75%" in rows[0][0] and rows[0][0].count("· P99") == 2
+    assert "Kerugian net kumulatif" not in rows[0][0]
+
+
+def performance_target(ledger, horizon=20, minimum=2, **limits):
+    s, _, _, target = ledger
+    s.set_meta("strategy_contract", "test-burst")
+    target = dict(target, performance_contract="test-burst")
+    profile = dict(minimum_closed_trades=minimum, simulations=500, p99={
+        key: [limits.get(key, default)] * horizon for key, default in
+        (("drawdown", .5), ("loss_streak", 10))
+    })
+    return target, profile
+
+
+def closed_return(store, pnl, equity=100):
+    store.audit("trade_closed", dict(net_pnl=str(pnl), plan=dict(equity_before_entry=str(equity))))
+
+
+def test_current_drawdown_recovers_even_though_historical_max_stays_high(ledger):
+    s = ledger[0]
+    target, profile = performance_target(ledger, drawdown=.08)
+    closed_return(s, 20)
+    closed_return(s, -10)
+    alert, = engine_alerts.performance_alerts(target, profile)
+    assert alert["detail"].count("· P99") == 1 and "Drawdown saat ini" in alert["detail"]
+    # 1 -> 1.2 -> 1.08 -> 1.134; current DD 5.5%, historical max DD 10%.
+    closed_return(s, 5)
+    assert engine_alerts.performance_alerts(target, profile) == []
+
+
+def test_active_losing_streak_recovers_after_a_win(ledger):
+    s = ledger[0]
+    target, profile = performance_target(ledger, loss_streak=2)
+    for _ in range(3):
+        closed_return(s, -1)
+    alert, = engine_alerts.performance_alerts(target, profile)
+    assert alert["detail"].count("· P99") == 1 and "Rangkaian rugi aktif 3.00" in alert["detail"]
+    closed_return(s, 1)
+    assert engine_alerts.performance_alerts(target, profile) == []
+
+
+def test_partial_recovery_keeps_only_metrics_still_above_p99(ledger):
+    s = ledger[0]
+    target, profile = performance_target(ledger, drawdown=.05, loss_streak=1)
+    closed_return(s, -10)
+    closed_return(s, -10)
+    alert, = engine_alerts.performance_alerts(target, profile)
+    assert alert["detail"].count("· P99") == 2
+    closed_return(s, 1)
+    alert, = engine_alerts.performance_alerts(target, profile)
+    assert alert["detail"].count("· P99") == 1 and "Rangkaian rugi" not in alert["detail"]
+    closed_return(s, 30)
+    assert engine_alerts.performance_alerts(target, profile) == []
+
+
+def test_performance_equality_and_recent_source_length_window(ledger):
+    s = ledger[0]
+    target, profile = performance_target(ledger, horizon=2, drawdown=.1, loss_streak=1)
+    closed_return(s, -90)
+    closed_return(s, 0)
+    closed_return(s, -10)
+    # The first loss is outside the two-trade horizon; equality never alerts.
+    assert engine_alerts.performance_alerts(target, profile) == []
+
+
+def test_p99_has_no_mean_fallback_and_failed_reads_do_not_recover(ledger, alerts):
+    s = ledger[0]
+    target, profile = performance_target(ledger, drawdown=.01)
+    config = dict(monitor_id="test-monitor", reminder_seconds=1800)
+    closed_return(s, -2)
+    closed_return(s, -2)
+    engine_alerts.poll_target(alerts, target, NOW, config, {"test-burst": profile})
+    del profile["p99"]
+    profile["bands"] = {"drawdown": [[0, 0]] * 20}
+    engine_alerts.poll_target(alerts, target, NOW+1000, config, {"test-burst": profile})
+    assert alerts.db.execute("SELECT active FROM conditions WHERE code='UNDERPERFORMANCE_P99'").fetchone()[0] == 1
+    assert not alerts.db.execute("SELECT 1 FROM outbox WHERE kind='RECOVERY'").fetchone()
+
+
+def test_grouped_p99_reminder_uses_delivery_time_and_current_detail(ledger, alerts):
+    target = dict(ledger[-1], id="eth-p99")
+    day = 86_400_000
+    def observe(detail, now):
+        engine_alerts.observe_p99(alerts, target, a.issue("UNDERPERFORMANCE_P99", detail), now, "test-monitor")
+    observe("streak 11", NOW)
+    assert alerts.deliver_one(HTTP(), TOKEN, CHAT, NOW+1000)
+    observe("streak 12", NOW+day)
+    assert alerts.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 1
+    observe("streak 12", NOW+day+1000)
+    rows = alerts.db.execute("SELECT text FROM outbox ORDER BY id").fetchall()
+    assert len(rows) == 2 and "streak 12" in rows[-1][0]
+    assert alerts.deliver_one(HTTP(), TOKEN, CHAT, NOW+day+1000)
+    engine_alerts.observe_p99(alerts, target, None, NOW+day+2000, "test-monitor")
+    assert alerts.deliver_one(HTTP(), TOKEN, CHAT, NOW+day+2000)
+    engine_alerts.observe_p99(alerts, target, None, NOW+day+3000, "test-monitor")
+    observe("streak 11", NOW+day+4000)
+    # Recovery is not rate limited, but a new breach cannot bypass the warning cooldown.
+    assert alerts.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 3
+    observe("streak 13", NOW+2*day+1000)
+    assert alerts.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 4
+
+
+def test_net_loss_no_longer_triggers_or_prevents_recovery(ledger, alerts):
+    s = ledger[0]
+    target, profile = performance_target(ledger, drawdown=.1)
+    # A retained historical net-loss band must have no effect on the notifier.
+    profile["p99"]["net_loss"] = [0] * 20
+    config = dict(monitor_id="test-monitor", reminder_seconds=1800)
+    closed_return(s, -10)
+    closed_return(s, -10)
+    engine_alerts.poll_target(alerts, target, NOW, config, {"test-burst": profile})
+    closed_return(s, 20)
+    # Equity is still below its start (0.972), but current DD is within P99.
+    engine_alerts.poll_target(alerts, target, NOW+1000, config, {"test-burst": profile})
+    engine_alerts.poll_target(alerts, target, NOW+2000, config, {"test-burst": profile})
+    rows = alerts.db.execute("SELECT kind,text FROM outbox ORDER BY id").fetchall()
+    assert [row["kind"] for row in rows] == ["OPEN", "RECOVERY"]
+    assert "Kerugian net kumulatif" not in rows[0]["text"]
+    assert engine_alerts.performance_alerts(target, profile) == []
+
+
+def test_p99_delivery_outage_keeps_one_pending_warning_with_fresh_metrics(ledger, alerts):
+    target = dict(ledger[-1], id="eth-p99")
+    for offset, detail in [(0, "both metrics"), (86_400_000, "only drawdown"), (172_800_000, "only drawdown")]:
+        engine_alerts.observe_p99(alerts, target, a.issue("UNDERPERFORMANCE_P99", detail), NOW+offset, "test-monitor")
+    rows = alerts.db.execute("SELECT text FROM outbox").fetchall()
+    assert len(rows) == 1 and "only drawdown" in rows[0][0] and "both metrics" not in rows[0][0]
+
+
+def test_p99_migration_retires_legacy_metric_alerts_without_false_recovery(ledger, alerts):
+    target = dict(ledger[-1], id="eth-performance")
+    alerts.observe(target, [a.issue(code, "old mean breach") for code in
+                           ("NET_LOSS", "DRAWDOWN", "LOSS_STREAK")], True, NOW, 86_400_000, "test-monitor")
+    # A delivered legacy warning counts toward the same model's daily limit.
+    assert alerts.deliver_one(HTTP(), TOKEN, CHAT, NOW)
+    target = dict(target, id="eth-p99")
+    engine_alerts.observe_p99(alerts, target, a.issue("UNDERPERFORMANCE_P99", "new policy"), NOW+1000, "test-monitor")
+    assert not alerts.db.execute("SELECT 1 FROM outbox WHERE kind='RECOVERY'").fetchone()
+    assert not alerts.db.execute("SELECT 1 FROM outbox WHERE status='PENDING'").fetchone()
+    assert alerts.db.execute("SELECT COUNT(*) FROM conditions WHERE active=1").fetchone()[0] == 1
+    engine_alerts.observe_p99(alerts, target, a.issue("UNDERPERFORMANCE_P99", "new policy"), NOW+86_400_000, "test-monitor")
+    assert alerts.db.execute("SELECT COUNT(*) FROM outbox WHERE status='PENDING'").fetchone()[0] == 1
 
 
 def test_broker_archive_links_fills_and_does_not_adopt_external_orders(ledger, tmp_path):
