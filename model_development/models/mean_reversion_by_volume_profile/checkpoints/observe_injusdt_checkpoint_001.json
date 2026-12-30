@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "model_cases": [
+    {
+      "profile_window": "previous_ny_24h",
+      "candle_timeframe": "aggtrades",
+      "open_location": "inside",
+      "outside_route": "wait",
+      "boundary_selection": "favored",
+      "setup_pattern": "first_touch",
+      "candle_open_rule": "any",
+      "candle_close_rule": "any",
+      "pullback_rule": "half_touch",
+      "entry_timing": "next_print",
+      "order_flow_signal": "off",
+      "poc_before_entry": "allow",
+      "min_target_distance_pct": 0.5,
+      "filter_location_enabled": false,
+      "filter_operator": "and",
+      "reward_risk": 1.2,
+      "boost_condition": "none",
+      "risk_multiplier": 1.0,
+      "max_fee_r": 0.2,
+      "max_fee_tp": null,
+      "tp_atr_band": "off",
+      "ema_endpoint_filter": false,
+      "start_date": "2024-01-01",
+      "end_date": "2026-11-29",
+      "target_anchor": "POC",
+      "position_exit": "NY open berikutnya",
+      "stop_anchor": "Symmetric"
+    }
+  ],
+  "settings": {
+    "strategy": "mean_reversion_by_volume_profile",
+    "mode": "Observe",
+    "dataset": null,
+    "first": "2024-01-01",
+    "last": "2026-11-29",
+    "iteration": "CHECKPOINT-001",
+    "inspection": "development",
+    "fee_bps": 5.0,
+    "id_policy": "error",
+    "venue": "binance",
+    "pilot": {
+      "venue": "binance",
+      "product": "usd-m",
+      "symbol": "INJUSDT",
+      "segment": "main",
+      "backend": "monthly"
+    },
+    "quote_risk": 1.0
+  }
+}

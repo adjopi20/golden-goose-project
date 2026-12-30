@@ -13,7 +13,8 @@ field dan opsi runner.
   ADD orders. Capital addition is still a selectable research variation. See
   [live status and rollout evidence](../../../HANDOFF.md).
 - **Prepared & disarmed (2):** XAUUSDT (B 24H static-OR 5m/10m, P90 stop, EMA200
-  1H slope, 7D VWAP, RM-A48, 0.5%/0.75%). Tidak ada di portfolio/feeds/notifier.
+  1H slope, 7D VWAP, RM-A48, 0.5%/0.75%) dan ZECUSDC M1 baseline (CHECKPOINT-002,
+  B24H/Static5m10m/RM-E24H/POC/1%). Keduanya belum di portfolio/feeds/notifier.
 
 ## Checkpoint / iterasi kunci
 - `breakout_kontol_cp001_a/b` — checkpoint lama; `strategy_path` di
@@ -35,7 +36,6 @@ field dan opsi runner.
 ## Next (disarankan)
 Jalankan replay pasar grid XAU (atas keputusan user), atau selesaikan parity
 GUI↔runner dari katalog v1.
-
 
 ## ZECUSDC — pilihan pengguna dan uji sizing
 

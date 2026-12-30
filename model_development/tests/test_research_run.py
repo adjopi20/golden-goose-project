@@ -13,9 +13,8 @@ from model_development import research_run
 @pytest.mark.parametrize("mode", ["Backtest", "Observe"])
 def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, mode):
     storage = tmp_path / "storage"
-    jobs = tmp_path / "jobs"
     runs = tmp_path / "results"
-    for name, path in (("STORAGE", storage), ("JOBS", jobs), ("RUNS", runs), ("CACHE", tmp_path / "cache")):
+    for name, path in (("STORAGE", storage), ("RUNS", runs)):
         monkeypatch.setattr(research_run, name, path)
     asset = storage / "SYNTHUSDT"
     asset.mkdir(parents=True)
@@ -51,8 +50,8 @@ def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, 
     with pytest.raises(ValueError, match="is_buyer_maker"):
         research_run.validate_launch(settings, [direct_dynamic], {**data, "aggressor_side": False})
     assert (data["first"], data["last"]) == (timestamps[0], timestamps[-1])
-    with pytest.raises(ValueError, match="warm-up"):
-        research_run.validate_launch({**settings, "first": "2026-03-31"}, cases, data)
+    research_run.validate_launch({**settings, "first": "2026-03-31"}, cases, data)
+    assert research_run.burst_warmup_notice({**settings, "first": "2026-03-31"}, cases, data)
     with pytest.raises(ValueError, match="di storage"):
         research_run.dataset_path(str(__file__))
 
@@ -68,6 +67,9 @@ def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, 
 
     status, busy = research_run.run_status()
     assert status["status"] == "complete", status.get("error")
+    assert research_run.job_directory(status) == runs / ".jobs" / run_id
+    assert (runs / ".jobs" / run_id / "worker.log").is_file()
+    assert (runs / "cache" / "SYNTHUSDT").is_dir()
     assert datetime.fromisoformat(status["started_at"]) <= datetime.fromisoformat(status["finished_at"])
     assert not busy
     receipt = research_run.read_json(runs / run_id / "run.json")
@@ -110,9 +112,12 @@ def test_gui_job_invokes_real_runner_and_reports_receipt(tmp_path, monkeypatch, 
 
 
 
-@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
-@pytest.mark.parametrize("backend", ["pilot", "monthly"])
-def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkeypatch, mode, backend):
+@pytest.mark.parametrize("mode,backend,resume", [
+    ("Observe", "pilot", False), ("Backtest", "pilot", False),
+    ("Observe", "monthly", False), ("Backtest", "monthly", False),
+    ("Observe", "monthly", True),
+])
+def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkeypatch, mode, backend, resume):
     import json
     import os
     import subprocess
@@ -123,8 +128,7 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
 
     storage = tmp_path / "storage"
     storage.mkdir()
-    for name, path in (("STORAGE", storage), ("JOBS", tmp_path/"jobs"), ("RUNS", tmp_path/"runs"),
-                       ("CACHE", tmp_path/"cache")):
+    for name, path in (("STORAGE", storage), ("RUNS", tmp_path/"runs")):
         monkeypatch.setattr(research_run, name, path)
     start_process = subprocess.Popen
 
@@ -204,9 +208,11 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
                     leverage=5.0, quote_risk=10.0)
     cases = [dict(mode="profile_burst", profile_timeframe="1h", setup_variant="b", lookback_hours=12,
                   risk_management="rm-a", risk_exit_hours=24)]
-    with pytest.raises(ValueError, match="warm-up"):
-        research_run.launch_run({**settings, "pilot": source, "first": "2026-03-31"}, cases)
+    research_run.validate_launch({**settings, "pilot": source, "first": "2026-03-31"},
+                                 cases, research_run.pilot_info(source))
     actions.clear()
+    if resume:
+        cases.append(dict(cases[0], lookback_hours=16))
     pilot_run = research_run.launch_run({**settings, "pilot": source}, cases)
     if backend == "monthly":
         newer=table.slice(1560,1).set_column(table.schema.get_field_index("price"),"price",pa.array([999.0]))
@@ -221,12 +227,50 @@ def test_pilot_snapshot_matches_parquet_runner_and_pins_version(tmp_path, monkey
         pq.write_table(conflict, storage/"new-conflict.parquet")
         assert ingest_file("new-conflict.parquet")["dataset_version"] == 2
     monkeypatch.setattr(research_run, "PILOT_SOURCE", {**source, "version": source.get("version",0) + 1})
-    research_run.worker(pilot_run)
+    if resume:
+        from model_development.phase_2 import model
+        from model_development.research_storage import checkpoint_records
+        real_run = model.run_model
+        executed = []
+        def interrupt(child, *, owner):
+            executed.append(owner.current["job_id"])
+            if len(executed) == 2:
+                raise OSError("synthetic disk full")
+            return real_run(child, owner=owner)
+
+        monkeypatch.setattr(model, "run_model", interrupt)
+        research_run.worker(pilot_run)
+        output = research_run.RUNS / pilot_run
+        assert research_run.run_status()[0]["status"] == "failed"
+        [(record, shard)] = checkpoint_records(output)
+        assert record["jobs"][0]["job_id"] == executed[0]
+        original = shard.read_bytes()
+        (shard.parent / "00000001.parquet").write_bytes(b"interrupted write")
+        monkeypatch.setattr(model, "run_model", real_run)
+        def forbid_snapshot(*args, **kwargs):
+            pytest.fail("Resume must use the original snapshot")
+        monkeypatch.setattr("utils.dataset_store.local_snapshot", forbid_snapshot)
+        shard.write_bytes(b"damaged checkpoint")
+        research_run.worker(pilot_run, resume=True)
+        assert "Checkpoint ledger missing or changed" in research_run.run_status()[0]["error"]
+        shard.write_bytes(original)
+        def only_remaining(child, *, owner):
+            assert owner.current["job_id"] == executed[1]
+            return real_run(child, owner=owner)
+        monkeypatch.setattr(model, "run_model", only_remaining)
+        research_run.worker(pilot_run, resume=True)
+        assert shard.read_bytes() == original
+        assert (output / "analysis.json").is_file()
+        monkeypatch.setattr(model, "run_model", real_run)
+    else:
+        research_run.worker(pilot_run)
     archive_run = research_run.launch_run(settings, cases)
     research_run.worker(archive_run)
     for label, run_id in (("pilot", pilot_run), ("archive", archive_run)):
-        current = research_run.read_json(research_run.JOBS/run_id/"job.json")
+        current = research_run.read_json(research_run.RUNS/".jobs"/run_id/"job.json")
         assert current["status"] == "complete", current.get("error")
+        if label == "pilot":
+            assert Path(current["source"][0]["path"]).is_relative_to(research_run.RUNS)
         result = research_run.job_output(current)
         receipt = research_run.read_json(result/"run.json")
         ledger = pq.read_table(result/"trades.parquet")
@@ -331,7 +375,7 @@ def test_v31_raw_and_ledger_replay_share_the_gui_worker(tmp_path, monkeypatch):
 
     storage = tmp_path / "storage"
     runs = tmp_path / research_run.VOLUME_PROFILE / "runs"
-    for key, value in (("STORAGE", storage), ("JOBS", tmp_path / "jobs"), ("VP_RUNS", runs)):
+    for key, value in (("STORAGE", storage), ("VP_RUNS", runs)):
         monkeypatch.setattr(research_run, key, value)
     monkeypatch.setattr(research_run.subprocess, "Popen", lambda *args, **kwargs: None)
 
@@ -404,11 +448,10 @@ def test_mean_reversion_sweeps_write_selectable_results(tmp_path, monkeypatch, s
                                  qty=np.ones_like(prices), is_buyer_maker=index % 2 == 0)), path,
                    row_group_size=1600)
     runs = tmp_path / strategy / "runs"
-    for name, value in (("STORAGE", storage), ("JOBS", tmp_path / "jobs"), ("VP_RUNS", runs),
-                        ("CACHE", tmp_path / "cache")):
+    for name, value in (("STORAGE", storage), ("VP_RUNS", runs)):
         monkeypatch.setattr(research_run, name, value)
     if strategy == research_run.VWAP:
-        monkeypatch.setattr(research_run, "job_output", lambda job: runs / job["id"])
+        monkeypatch.setattr(research_run, "model_runs", lambda settings: runs)
     monkeypatch.setattr(research_run.subprocess, "Popen", lambda *args, **kwargs: None)
     monkeypatch.setattr(research_run.sys, "argv", list(research_run.sys.argv))
 
@@ -424,7 +467,7 @@ def test_mean_reversion_sweeps_write_selectable_results(tmp_path, monkeypatch, s
             observe=mode == "Observe")
         assert len(cases) == 12
         assert len([case for case in cases if case["entry_filter_preset"] == "off"]) == 4
-        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import SetupRules
+        from model_development.models.mean_reversion_by_volume_profile.strategy import SetupRules
 
         base = {k: v for k, v in cases[0].items() if k != "setup_variant"}
         advanced = dict(base, **SetupRules()._asdict())
@@ -449,7 +492,7 @@ def test_mean_reversion_sweeps_write_selectable_results(tmp_path, monkeypatch, s
 
     run_id = research_run.launch_run(settings, cases)
     if strategy == research_run.VOLUME_PROFILE:
-        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+        from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
         finish = research_run.finish_volume_profile_sweep
         def fail_final_receipt(store):
             store.assemble()
@@ -510,7 +553,7 @@ def test_mean_reversion_sweeps_write_selectable_results(tmp_path, monkeypatch, s
 def test_volume_profile_filter_expansion_and_truth_table():
     import pandas as pd
     from model_development.research_plan import volume_profile_cases
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
 
     choices = dict(setup=["open_poc"], distance_filter=[None, 1.],
                    location_filter=[False, True], filter_operator=["and", "or"],
@@ -531,11 +574,72 @@ def test_volume_profile_filter_expansion_and_truth_table():
             backtest.entry_filter_preset(bad)
 
 
+def test_volume_profile_hourly_filters_endpoint_and_future_invariance():
+    import numpy as np
+    import pandas as pd
+    from model_development.models.mean_reversion_by_volume_profile import strategy as vp
+
+    h = vp.HOUR
+    # A constant price creates exactly flat EMA; 399 closed hours seed 200 points.
+    hours = pd.DataFrame(dict(timestamp_ms=np.arange(410)*h, open=100., high=101., low=99.,
+                              close=100., volume=1.))
+    features = vp.entry_filter_features(hours, 399*h, atr=True, ema=True)
+    trades = pd.DataFrame(dict(entry_ms=[398*h+1, 399*h+1, 399*h+1], entry=100., tp=102.,
+                               risk_price=1., side=[1., 1., -1.]))
+    case = dict(ema_endpoint_filter=True, tp_atr_band="1-2", max_fee_r=.1, max_fee_tp=.1)
+    accepted, evidence = vp.apply_entry_filters(trades, case, 4, features)
+    assert accepted.side.tolist() == [1., -1.]
+    assert accepted.ema200_endpoint_slope.eq(0).all()
+    assert accepted.feature_as_of_ms.eq(399*h).all()
+    assert evidence["ema_endpoint_filter"]["not_ready"] == 1
+    changed = hours.copy()
+    changed.loc[changed.timestamp_ms >= 399*h, ["open", "high", "low", "close"]] += 100
+    future = vp.entry_filter_features(changed, 399*h, atr=True, ema=True)
+    again, _ = vp.apply_entry_filters(trades, case, 4, future)
+    pd.testing.assert_frame_equal(accepted, again)
+    # Mixed ATR+EMA warm-up must not change ATR's seed or values.
+    atr_only = vp.entry_filter_features(hours, 399*h, atr=True)
+    np.testing.assert_allclose(features.atr14_1h.iloc[-12:], atr_only.atr14_1h.iloc[-12:], equal_nan=True)
+    rising = hours.copy()
+    rising[["open", "high", "low", "close"]] += np.arange(410)[:, None]
+    up = vp.entry_filter_features(rising, 399*h, ema=True)
+    accepted, _ = vp.apply_entry_filters(trades.iloc[1:], dict(ema_endpoint_filter=True), 4, up)
+    assert accepted.side.tolist() == [1.]
+    # A missing hour invalidates contiguous EMA readiness instead of filling prices.
+    missing = hours.copy()
+    missing.loc[200, ["open", "high", "low", "close", "volume"]] = np.nan
+    broken = vp.entry_filter_features(missing, 399*h, ema=True)
+    accepted, _ = vp.apply_entry_filters(trades.iloc[1:], dict(ema_endpoint_filter=True), 4, broken)
+    assert accepted.empty
+
+
+def test_volume_profile_cost_gate_boundaries_and_sweep():
+    import pandas as pd
+    from model_development import research_plan
+    from model_development.models.mean_reversion_by_volume_profile import strategy as vp
+
+    trades = pd.DataFrame(dict(entry_ms=[1, 2], entry=[100., 100.], tp=[101., 100.5],
+                               risk_price=[.8, .4], side=[1., 1.]))
+    accepted, _ = vp.apply_entry_filters(trades, dict(max_fee_r=.1), 4)
+    assert accepted.entry_ms.tolist() == [1]
+    accepted, _ = vp.apply_entry_filters(trades, dict(max_fee_tp=.0804), 4)
+    assert accepted.entry_ms.tolist() == [1]
+    legacy = dict(setup=["open_poc"], distance_filter=[None], location_filter=[False],
+                  filter_operator=["and"], reward=[1.], boost=["none"], multiplier=[])
+    for observe in (True, False):
+        cases, blocked, _ = research_plan.volume_profile_cases(dict(legacy, max_fee_r=[None,.1],
+            max_fee_tp=[None,.5], tp_atr_band=["off","1+"], ema_endpoint_filter=[False,True]), observe=observe)
+        assert not blocked and len(cases) == 16
+    for case in (dict(max_fee_r=float("nan")), dict(tp_atr_band="bad"), dict(ema_endpoint_filter="on")):
+        with pytest.raises(ValueError):
+            vp.validate_entry_filters(case)
+
+
 @pytest.mark.parametrize("code", [5, 32, 33])
 def test_atomic_json_retries_windows_locks(tmp_path, monkeypatch, code):
     import json
     from pathlib import Path
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
 
     target = tmp_path / "run.json"
     target.write_text('{"old": true}')
@@ -563,7 +667,7 @@ def test_atomic_json_retries_windows_locks(tmp_path, monkeypatch, code):
 @pytest.mark.parametrize("code,attempt_count", [(5, 9), (17, 1)])
 def test_atomic_json_preserves_last_receipt_on_failure(tmp_path, monkeypatch, code, attempt_count):
     from pathlib import Path
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
 
     target = tmp_path / "run.json"
     prior = b'{"old": true}'
@@ -586,7 +690,7 @@ def test_atomic_json_preserves_last_receipt_on_failure(tmp_path, monkeypatch, co
 
 
 def test_atomic_json_encoding_failure_keeps_receipt(tmp_path):
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
     target = tmp_path / "run.json"
     target.write_bytes(b'{"old": true}')
     with pytest.raises(ValueError):
@@ -601,7 +705,7 @@ def test_atomic_json_waits_for_real_windows_reader(tmp_path):
     import json
     from ctypes import wintypes
     from threading import Timer
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
 
     target = tmp_path / "run.json"
     target.write_bytes(b'{"old": true}')
@@ -637,12 +741,48 @@ def test_observe_progress_displays_preparation_without_completed_jobs(tmp_path,m
     monkeypatch.setattr(gui,'run_status',lambda:(job,True))
     monkeypatch.setattr(gui,'read_progress',lambda _:receipt)
     monkeypatch.setattr(gui,'job_output',lambda _:tmp_path)
-    monkeypatch.setattr(gui,'JOBS',tmp_path)
+    monkeypatch.setattr(gui,'job_directory',lambda _:tmp_path)
     app=AppTest.from_string("from model_development.research_gui import show_run_status\nshow_run_status('burst_breakout','Observe')").run()
     assert not app.exception
     assert any(label in item.label for item in app.status)
     assert '0 dari 18 job selesai' in app.get('progress')[0].proto.text
     if stage in {'candles','setups'}:assert any('Tahap ini' in item.value for item in app.caption)
+
+
+def test_vp_status_shows_failed_finalization_from_previous_job_directory(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui as gui
+
+    run_id = "gui_20261225_083116_test"
+    runs = tmp_path / "runs"
+    output = runs / run_id
+    directory = tmp_path / "tmp" / "research_gui" / run_id
+    output.mkdir(parents=True)
+    directory.mkdir(parents=True)
+    job = dict(id=run_id, status="failed", total=72, instrument="ETHUSDC",
+               created="2026-12-25T08:31:16+00:00",
+               settings=dict(strategy=gui.VOLUME_PROFILE, mode="Observe"))
+    research_run.save_job(directory, job)
+    research_run.write_json_atomic(output / "progress.json", dict(
+        schema_version=1, status="failed", completed=72, total=72, buffered=0,
+        recent=[], active=None, error="Research dependency changed before completion"))
+    (directory / "worker.log").write_text("original traceback", encoding="utf-8")
+    monkeypatch.setattr(gui, "ROOT", tmp_path)
+    monkeypatch.setattr(gui, "VP_RUNS", runs)
+    monkeypatch.setattr(gui, "run_status", lambda: (None, False))
+    monkeypatch.setattr(gui, "job_output", lambda _: output)
+    gui.previous_vp_failure.clear()
+    app = AppTest.from_string(
+        'from model_development.research_gui import show_run_status, VOLUME_PROFILE\n'
+        'show_run_status(VOLUME_PROFILE, "Observe")').run()
+    assert not app.exception
+    assert "72 dari 72" in app.get("progress")[0].proto.text
+    assert "finalisasi hasil gagal" in app.error[0].value
+    assert "dependency changed" in app.error[0].value
+    assert app.code[0].value == "original traceback"
+    assert gui.previous_vp_failure("Backtest", "") is None
+    assert gui.previous_vp_failure("Observe", "gui_20261226") is None
+    gui.previous_vp_failure.clear()
 
 
 @pytest.mark.parametrize("mode", ["Observe", "Backtest"])
@@ -657,7 +797,7 @@ def test_volume_profile_monthly_asset_matches_archive(tmp_path, monkeypatch, mod
     storage=tmp_path/"storage";storage.mkdir()
     root=tmp_path/"datasets"
     monkeypatch.setenv("GG_DATASET_ROOT",str(root))
-    for name,value in dict(STORAGE=storage,JOBS=tmp_path/"jobs",VP_RUNS=tmp_path/"runs",CACHE=tmp_path/"cache").items():
+    for name,value in dict(STORAGE=storage,VP_RUNS=tmp_path/"runs").items():
         monkeypatch.setattr(research_run,name,value)
     monkeypatch.setattr(research_run.subprocess,"Popen",lambda *a,**k:None)
     path=storage/"SYNTHUSDT-aggTrades-synthetic.parquet"
@@ -699,11 +839,11 @@ def test_volume_profile_monthly_asset_matches_archive(tmp_path, monkeypatch, mod
             with monkeypatch.context() as failure:
                 failure.setattr(research_run,"finish_volume_profile_sweep",interrupted)
                 research_run.worker(run_id)
-            assert research_run.read_json(research_run.JOBS/run_id/"job.json")["status"]=="failed"
+            assert research_run.read_json(research_run.VP_RUNS/".jobs"/run_id/"job.json")["status"]=="failed"
             research_run.worker(run_id,resume=True)
         else:
             research_run.worker(run_id)
-        job=research_run.read_json(research_run.JOBS/run_id/"job.json")
+        job=research_run.read_json(research_run.VP_RUNS/".jobs"/run_id/"job.json")
         assert job["status"]=="complete",job.get("error")
         output=research_run.job_output(job)
         receipt=read_batch(output/"run.json",verify=True)
@@ -714,12 +854,12 @@ def test_volume_profile_monthly_asset_matches_archive(tmp_path, monkeypatch, mod
             expected=dict(job["research_data"])
             expected["snapshot_cache"]={k:v for k,v in expected["snapshot_cache"].items() if k!="reused"}
             assert receipt["research_data"]==expected
-            from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+            from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
             expected_start = max(int(times[0]), min(
                 backtest.bounds(date(2026, 10, 31), window)[0] for window in ("previous_ny_24h", "pre_ny")))
             assert job["snapshot_window_ms"][0] == expected_start > int(times[0])
             assert job["volume_profile_history"] == dict(
-                version=1, source_start_ms=int(times[0]), atr_required=False,
+                version=1, source_start_ms=int(times[0]), required_start_ms=expected_start, atr_required=False,
                 window=job["snapshot_window_ms"])
             if repaired:assert receipt["research_data"]["event_contract"]["contract"]=="research_events_v1"
     fields=["entry_timestamp_ms","exit_timestamp_ms","entry_price","exit_price","stop","target",
@@ -739,8 +879,7 @@ def _volume_profile_history_env(tmp_path, monkeypatch, *, start="2025-12-01", en
     storage, root = tmp_path / "storage", tmp_path / "datasets"
     storage.mkdir()
     monkeypatch.setenv("GG_DATASET_ROOT", str(root))
-    for name, value in dict(STORAGE=storage, JOBS=tmp_path / "jobs", VP_RUNS=tmp_path / "runs",
-                            CACHE=tmp_path / "cache").items():
+    for name, value in dict(STORAGE=storage, VP_RUNS=tmp_path / "runs").items():
         monkeypatch.setattr(research_run, name, value)
     origin = int(pd.Timestamp(start, tz="UTC").timestamp() * 1000)
     first_day, last_day = (pd.Timestamp(value, tz="UTC").date() for value in (start, end))
@@ -790,9 +929,72 @@ def _run_volume_profile_job(settings, cases):
 
     run_id = research_run.launch_run(settings, cases)
     research_run.worker(run_id)
-    job = research_run.read_json(research_run.JOBS / run_id / "job.json")
+    job = research_run.read_json(research_run.VP_RUNS / ".jobs" / run_id / "job.json")
     assert job["status"] == "complete", job.get("error")
     return job, pd.read_parquet(research_run.job_output(job) / "trades.parquet")
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_volume_profile_new_filters_archive_monthly_parity(tmp_path, monkeypatch, mode):
+    import pandas as pd
+
+    fixture = _volume_profile_history_env(tmp_path, monkeypatch, start="2026-10-01",
+                                         dense_start="2026-10-01")
+    case = dict(setup_variant="open_poc", profile_window="previous_ny_24h",
+                entry_filter_preset="off", reward_risk=1.2, min_target_distance_pct=None,
+                boost_condition="none", risk_multiplier=1., max_fee_r=.5, max_fee_tp=.5,
+                tp_atr_band="0.5+", ema_endpoint_filter=True)
+    base = _volume_profile_settings(mode, "2026-11-02", "2026-11-06")
+    _, archive = _run_volume_profile_job({**base, "dataset": fixture["path"].name}, [case])
+    job, monthly = _run_volume_profile_job({**base, "pilot": fixture["source"]}, [case])
+    assert len(monthly) > 0
+    fields = ["entry_timestamp_ms", "exit_timestamp_ms", "net_pnl", "quantity", "fees",
+              "atr14_1h", "tp_distance_atr", "ema200_1h", "ema200_first", "ema200_endpoint_slope"]
+    pd.testing.assert_frame_equal(archive[fields], monthly[fields])
+    assert (monthly.side*monthly.ema200_endpoint_slope >= 0).all()
+    assert (monthly.feature_as_of_ms <= monthly.entry_timestamp_ms).all()
+    assert job["snapshot_window_ms"][0] == research_run.volume_profile_history(base, [case],
+        dict(first=0, last=10**15))["window"][0]
+
+
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_volume_profile_new_filter_widgets(monkeypatch, mode):
+    from streamlit.testing.v1 import AppTest
+    from model_development import research_gui
+
+    monkeypatch.setattr(research_gui, "sweep_dataset", lambda *args: ({}, {}))
+    recorded = []
+    def preview(settings, info, choices, required, builder, scope):
+        cases, blocked, _ = builder(choices, observe=mode == "Observe")
+        assert not blocked
+        recorded.extend(cases)
+    monkeypatch.setattr(research_gui, "finish_sweep", preview)
+    app = AppTest.from_string(
+        f'from model_development.research_gui import volume_profile_plan\nvolume_profile_plan("{mode}")').run()
+    assert not app.exception
+    assert recorded and recorded[0]["ema_endpoint_filter"] is False
+    assert recorded[0]["max_fee_r"] is None and recorded[0]["tp_atr_band"] == "off"
+    labels = [element.proto.label for element in app.get("button_group")]
+    for label in ("Maksimum fee/R", "Maksimum fee/TP", "Jarak TP / ATR 1H", "EMA200 1H endpoint slope",
+                  "Cari ulang kandidat gagal", "Maksimum entry per sesi NY"):
+        assert label in labels
+
+    bands = ["off", "0.5-2", "1-2", "0.5-3", "1-3", "2-3"]
+    selections = {"tp_atr_band": bands, "retry_failed_candidate": [False, True],
+                  "distance_filter": [0.5], "reward": [1.2]}
+    for widget in app.get("button_group"):
+        name = widget.key.rsplit("-", 1)[-1]
+        if name in selections:
+            widget.set_value(selections[name])
+    recorded.clear()
+    app.run()
+    assert not app.exception
+    assert len(recorded) == 12
+    assert {(case["tp_atr_band"], case["retry_failed_candidate"]) for case in recorded} == {
+        (band, retry) for band in bands for retry in (False, True)
+    }
+    assert all(case["min_target_distance_pct"] == .5 and case["reward_risk"] == 1.2
+               for case in recorded)
 
 
 @pytest.mark.parametrize("mode,boost,profile_window,first_date,expected_start", [
@@ -894,7 +1096,7 @@ def test_volume_profile_monthly_gap_inside_required_history_is_rejected(tmp_path
     run_id = research_run.launch_run(
         _volume_profile_settings("Backtest", "2026-11-02", "2026-11-06", pilot=fixture["source"]), cases)
     research_run.worker(run_id)
-    job = research_run.read_json(research_run.JOBS / run_id / "job.json")
+    job = research_run.read_json(research_run.VP_RUNS / ".jobs" / run_id / "job.json")
     assert job["status"] == "failed"
     assert "Gap or conflicting order" in job["error"]
 
@@ -940,6 +1142,6 @@ def test_volume_profile_monthly_selector_shows_assets_and_ny_dates(monkeypatch, 
         "BTCUSDC \u00b7 terakhir 2026-11","INJUSDT \u00b7 terakhir 2026-11","LTCUSDC \u00b7 terakhir 2026-11"]
     app.selectbox(key="vp-monthly-ui-asset").select("LTCUSDC \u00b7 terakhir 2026-11").run()
     assert not app.exception
-    assert any(e.label=="Tanggal mulai sesi NY" for e in app.date_input)
+    assert any(e.label=="Tanggal mulai" for e in app.date_input)
     assert any("Data tersedia" in e.value for e in app.caption)
     assert not any(e.label=="Dataset dari storage" for e in app.selectbox)

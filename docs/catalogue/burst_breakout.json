@@ -36,7 +36,7 @@
     },
     {
       "id": "flow_confirmation",
-      "gui_title": "Flow confirmation",
+      "gui_title": "Konfirmasi order flow",
       "runner_key": "flow_entry_confirmation",
       "supported": true,
       "alternatives": [
@@ -133,7 +133,7 @@
     },
     {
       "id": "max_fee_r",
-      "gui_title": "Maximum Fee-to-Risk Ratio",
+      "gui_title": "Maksimum fee/R",
       "runner_key": "max_fee_r",
       "supported": true,
       "alternatives": [
@@ -159,7 +159,7 @@
     },
     {
       "id": "stop_anchor",
-      "gui_title": "Initial stop anchor",
+      "gui_title": "Stop Loss",
       "runner_key": "stop_anchor",
       "supported": true,
       "alternatives": [
@@ -170,7 +170,7 @@
     },
     {
       "id": "risk_exit_hours",
-      "gui_title": "Maximum hold",
+      "gui_title": "Max Holding Period",
       "runner_key": "risk_exit_hours",
       "supported": true,
       "alternatives": [
@@ -240,7 +240,7 @@
     },
     {
       "id": "daily_entry_profile",
-      "gui_title": "Daily entry profile",
+      "gui_title": "Batas trade harian",
       "runner_key": "daily_entry_profile",
       "supported": true,
       "alternatives": [

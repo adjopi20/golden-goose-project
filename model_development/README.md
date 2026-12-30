@@ -98,7 +98,8 @@ Metrik tail memakai trade dengan hasil net minimal +5R yang tercatat di hasil ru
 
 Tombol **Run** menjalankan runner Observe atau Backtest yang sudah ada. CLI juga
 tersedia. Output memakai folder baru di
-`model_development/models/<strategy>/runs/<run_id>/`.
+`model_development/models/<strategy>/runs/<run_id>/`. Semua file kerja,
+snapshot dan cache berada di bawah `runs/` strategi yang sama.
 GUI membaca metadata `run.json` dan ledger `trades.parquet` dari sana. Klik **Muat
 ulang histori** untuk melihat run baru. Variabel model baru yang tercatat dalam
 konfigurasi hasil otomatis tersedia sebagai pilihan kolom/sortir/filter. Folder asli
@@ -156,10 +157,10 @@ tidak memaksa exit. Detail hasil menampilkan diagnosis episode dan statistik
 jendela trade. Histori menampilkan konfigurasi sesuai field yang tercatat.
 
 Rolling Observe menyimpan snapshot bulanan terverifikasi di
-`tmp/cache/observe/monthly_snapshots` berdasarkan partisi yang dipin dan jendela
+`runs/cache/monthly_snapshots` milik model berdasarkan partisi yang dipin dan jendela
 UTC termasuk warm-up. Run dengan input yang sama memakai path yang sama untuk
 cache candle. Simpan snapshot yang dirujuk receipt ketika memindahkan histori.
-Cache persiapan sinyal berada di `tmp/cache/observe/<aset>/prepared`, dengan
+Cache persiapan sinyal berada di `runs/cache/<aset>/prepared`, dengan
 identitas sumber, periode, kalkulasi dan pengaturan setup. Variasi filter fee/R,
 batas Risk/Reward dan besaran kuota harian dapat memakai persiapan yang sama.
 Setiap job tetap menjalankan replay dan menghasilkan receipt sendiri.
@@ -183,8 +184,9 @@ tercentang otomatis. Pasangan exit disilangkan dengan Stop Loss dan Max Hold.
 Di **Filter entry**, **Slope Filter** menawarkan Off, EMA 200, Weekly Rolling
 VWAP, dan Session Rolling VWAP. **Price Position Relative to Indicator**
 menawarkan Off serta Rolling VWAP 7 hari atau 24 jam. Keduanya dapat disweep
-secara independen, dan dalam satu job kedua filter aktif harus lolos. Dataset
-perlu mencakup warm-up VWAP sesuai pilihan.
+secara independen, dan dalam satu job kedua filter aktif harus lolos. Burst memakai
+riwayat sebelum tanggal mulai yang tersedia; bila warm-up VWAP belum cukup,
+kombinasi menunggu hingga indikator siap tanpa memblokir seluruh run.
 Stop Loss mendukung POC, Opposite VA, dan Favored VA dari profil setup. Pilih
 P85, P90, P95, atau P99 di Filter entry untuk menguji jarak ke stop tersebut pada Flow On atau
 Direct Entry. Ambang diuji lagi pada harga calon fill.
@@ -199,12 +201,18 @@ untuk menyertakan baseline.
 Di tab **Dataset dan periode**, pilih aset pada sumber **PostgreSQL (pilot)**
 atau pilih satu Parquet aggTrades USDT/USDC dari `storage/` pada sumber
 **Arsip Parquet**. Sumber PostgreSQL mengisi venue otomatis. Isi periode,
-ID iterasi, biaya, dan risiko sesuai mode. Aplikasi memeriksa cakupan dan
-warm-up sebelum **Run** aktif. Grid dapat diunduh untuk CLI.
+ID iterasi, biaya, dan risiko sesuai mode. Tanggal harus berada pada hari yang
+tercakup dataset. Untuk Burst, kekurangan warm-up menjadi informasi, bukan
+pemblokir **Run**. Snapshot memuat riwayat yang tersedia sebelum periode; jika
+kurang, tiap kombinasi menunggu profil dan indikatornya siap. Candle awal yang
+hanya tercakup sebagian tidak dihitung sebagai candle lengkap. Periode laporan
+tetap sesuai pilihan, replay dibatasi transaksi sumber, dan kombinasi tanpa
+kandidat tetap selesai tanpa trade. Metadata job mencatat kebutuhan dan kekurangan
+riwayat serta waktu kandidat entry pertama. Grid dapat diunduh untuk CLI.
 
 Hanya satu batch GUI aktif sekaligus. Worker menggunakan environment riset
 `.venv` bila tersedia dan terus berjalan saat browser ditutup. Status, grid, dan
-log disimpan di `tmp/research_gui/<run_id>/`. Hasil muncul di tabel ruang kerja
+log disimpan di `runs/.jobs/<run_id>/` milik model. Hasil muncul di tabel ruang kerja
 setelah batch berakhir. Untuk sumber dengan diskontinuitas ID, opsi **Catat
 untuk development** harus dipilih eksplisit. Lihat standar variasi di `models/README.md`.
 
@@ -293,7 +301,7 @@ under the owning writer lock; cleanup failure never republishes a job. Only
 staging paths tracked from acknowledged commits are eligible for cleanup.
 Buffered jobs are not committed progress. Failure-status publication is best
 effort and logs secondary errors while preserving the original traceback.
-The GUI request `tmp/research_gui/<run_id>/job.json` owns process state
+The GUI request `runs/.jobs/<run_id>/job.json` under the selected model owns process state
 (queued/running/failed); it is not evidence that a ledger is complete.
 `progress.json` is a small atomic display snapshot; the GUI polls it instead of
 loading the full plan. Observe publishes candle-cache, setup-cache, replay and

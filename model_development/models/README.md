@@ -36,6 +36,19 @@ remaining_roots_retirement.json bundle.
 
 # Research model home
 
+Setiap model menyimpan seluruh keluaran riset dan file kerja di folder
+`runs/` miliknya. Ikuti [kontrak lokasi run](../../docs/research_protocol/OUTPUT_CONTRACT.md#lokasi-run-model).
+
+[trend_following_daily_pullback](trend_following_daily_pullback/BRIEF.md)
+meneliti kelanjutan tren setelah pullback harian, terinspirasi XAUUSDT.
+
+[trend_following_weekly](trend_following_weekly/BRIEF.md) memiliki implementasi
+Phase 1 BTCUSDC futures long/short: daily, rolling/event-anchored volume profile,
+breakout langsung versus konfirmasi dan filter tren panjang. Observe development
+ITER-002 selesai; ITER-003 menambahkan konsolidasi adaptif dan readiness dari
+awal sumber, C tanpa filter tren tambahan. Observe full-history ITER-003 selesai;
+dua profil menghasilkan trade identik dengan bukti edge yang belum kuat.
+
 mean_reversion_by_vwap/ is the maintained VWAP model, sole full-history strategy
 MD and tests. Each new model keeps one decision script and one maintained MD.
 Old VWAP source/grid/tests remain frozen for exact-hash historical resumes;

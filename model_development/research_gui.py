@@ -1,6 +1,7 @@
 """Local research results browser. Run from the project root with Streamlit."""
 
 from datetime import datetime, timezone
+from functools import partial
 from hashlib import sha256
 from itertools import product
 import json
@@ -24,19 +25,21 @@ from model_development.research_plan import (
     VP_SETUP_LABELS, VP_SETUP_VALUES, VP_SETUPS,
     VWAP_ANCHORS, VWAP_CANDLES, VWAP_FLOW, VWAP_MODES,
     burst_cases, sizing_fields, volume_profile_cases, vwap_cases,
-    ROLLING_CATALOGUE, ROLLING_PROFILE, rolling_profile_cases,
+    ROLLING_PROFILE, load_rolling_catalogue, rolling_profile_cases,
 )
 from model_development.research_run import (
-    burst_warmup_notice,
-    JOBS, SWEEP_STRATEGIES, VP_RUNS, VOLUME_PROFILE, VWAP, RunBusy, dataset_info, dataset_path,
+    ROOT, job_directory, SWEEP_STRATEGIES, VP_RUNS, VOLUME_PROFILE, VWAP, RunBusy, dataset_info, dataset_path,
     is_v31_replay, job_output, launch_run, list_datasets, make_grid, read_json, recent_jobs, run_status,
-    PILOT_SOURCE, pilot_info, runner_args, validate_launch,
+    PILOT_SOURCE, pilot_info, runner_args, validate_launch, burst_warmup_notice,
 )
 from model_development.research_results import (
     ADD_METRICS, BACKTEST_METRICS, METRICS, MODELS, OBSERVE_METRICS, TAIL_METRICS, capital_add_records,
     catalog, configuration, detail, entries, read_ledger, read_receipt,
 )
 
+
+# Streamlit reruns this script while imported modules can retain an older catalogue.
+ROLLING_CATALOGUE = load_rolling_catalogue()
 
 FLOW_INTERPRETATION_LABELS = {
     "static": "Static",
@@ -92,6 +95,7 @@ VARIATION_LABELS = {
     "risk_exit_hours": "Max hold (jam)",
     "entry_gate": "Next Gate",
     "ema_slope_filter": "EMA 200 slope",
+    "ema_endpoint_filter": "EMA200 1H endpoint slope",
     "slope_filter": "Slope Filter",
     "price_position_filter": "Price Position Relative to Indicator",
     "max_risk_distance_percentile": "Max risk distance",
@@ -143,7 +147,7 @@ SHARED_GROUPS = {
     "Order flow": ("flow_timeframes", "flow_entry_confirmation", "flow_interpretation",
                    "flow_observation_minutes", "feature_window_minutes", "entry_gate", "order_flow_entry",
                    "order_flow_signal", "entry_timing", "poc_before_entry"),
-    "Filter entry": ("slope_filter", "price_position_filter", "ema_slope_filter",
+    "Filter entry": ("slope_filter", "price_position_filter", "ema_slope_filter", "ema_endpoint_filter",
                      "max_risk_distance_percentile", "max_fee_r", "max_fee_tp", "min_reward_risk", "min_path_efficiency",
                      "tp_atr_band", "sl_atr_band",
                      "entry_filter", "additional_path_filter", "entry_filter_preset", "min_target_distance_pct",
@@ -176,6 +180,8 @@ def variation_groups(fields, strategy):
 
 def variation_label(column):
     name = column.removeprefix("config:")
+    if name in SHARED_CONTROL_TITLES:
+        return SHARED_CONTROL_TITLES[name]
     for field in ROLLING_CATALOGUE["fields"]:
         if field["id"] == name and name not in VARIATION_LABELS:
             return field["gui_title"]
@@ -183,6 +189,10 @@ def variation_label(column):
 
 
 def variation_value(name, value):
+    if name == "ema_endpoint_filter":
+        return "On" if value else "Off"
+    if name == "tp_atr_band" and value in {"0.5+", "1+"}:
+        return {"0.5+": "≥0,5 ATR", "1+": "≥1 ATR"}[value]
     if name == "max_fee_tp":
         return "Off" if value is None else f"{value * 100:g}%"
     if name == "max_fee_r" and isinstance(value, (int, float)):
@@ -1188,6 +1198,26 @@ def format_elapsed(seconds):
     return f"{minutes} mnt {seconds:02d} dtk" if minutes else f"{seconds} dtk"
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def previous_vp_failure(mode, newer_than):
+    """Read failures from the old GUI layout without adding them to worker dispatch."""
+    for path in sorted(VP_RUNS.glob("gui_*/progress.json"), reverse=True):
+        run_id = path.parent.name
+        if run_id <= newer_than:
+            break
+        directory = ROOT / "tmp" / "research_gui" / run_id
+        if not (directory / "job.json").is_file():
+            continue
+        progress = read_progress(path.parent)
+        if not progress or progress.get("status") != "failed":
+            continue
+        job = read_json(directory / "job.json")
+        if (job and job["id"] == run_id and job["status"] == "failed"
+                and job["settings"].get("strategy") == VOLUME_PROFILE and job["settings"]["mode"] == mode):
+            return job, directory
+    return None
+
+
 @st.fragment(run_every="3s")
 def show_run_status(strategy, mode):
     job, busy = run_status()
@@ -1200,6 +1230,11 @@ def show_run_status(strategy, mode):
         job = next((entry for entry in recent_jobs()
                     if (entry["settings"].get("strategy", "burst_breakout"), entry["settings"]["mode"]) == (strategy, mode)
                     and entry["status"] not in {"queued", "running"}), None)
+    previous_directory = None
+    if not busy and strategy == VOLUME_PROFILE:
+        failure = previous_vp_failure(mode, job["id"] if job else "")
+        if failure:
+            job, previous_directory = failure
     if job is None:
         st.caption("Belum ada batch untuk strategi dan mode ini.")
         with st.expander("Log batch terakhir"):
@@ -1283,9 +1318,13 @@ def show_run_status(strategy, mode):
     if status == "running" and active and active["config"]:
         with st.expander(f"Konfigurasi job {active['number']}"):
             st.json(active["config"], expanded=False)
-    if job.get("error"):
-        st.error(job["error"])
-    log = JOBS / job["id"] / "worker.log"
+    error = job.get("error") or (receipt or {}).get("error")
+    if error:
+        if status == "failed" and completed == total:
+            st.error(f"Semua job selesai, tetapi finalisasi hasil gagal. {error}")
+        else:
+            st.error(error)
+    log = (previous_directory or job_directory(job)) / "worker.log"
     if log.is_file():
         with st.expander("Log batch terakhir"):
             with log.open("rb") as handle:
@@ -1299,7 +1338,47 @@ def show_run_status(strategy, mode):
 SWEEP_TABS = ["Setup", "Order Flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]
 
 
+# Shared display contract. Catalogue runner keys and widget keys remain model-owned.
+SHARED_CONTROL_TITLES = {
+    "stop": "Stop Loss", "stop_mode": "Stop Loss", "stop_anchor": "Stop Loss",
+    "target_mode": "Take Profit", "target_anchor": "Take Profit",
+    "reward": "Reward:Risk", "reward_risk": "Reward:Risk",
+    "hold": "Max Holding Period", "max_holding_hours": "Max Holding Period",
+    "risk_exit_hours": "Max Holding Period", "fees": "Maksimum fee/R", "max_fee_r": "Maksimum fee/R",
+    "max_fee_tp": "Maksimum fee/TP", "daily_entry_profile": "Batas trade harian",
+    "lookback": "Lookback profil", "profile_window": "Lookback profil",
+    "confirmation": "Konfirmasi order flow", "flow_enabled": "Konfirmasi order flow",
+    "flow_entry_confirmation": "Konfirmasi order flow",
+}
+RISK_CONTROL_ORDER = {"target_mode": 0, "stop_mode": 10, "reward_risk": 20,
+                      "max_holding_hours": 80, "daily_entry_profile": 90}
+FILTER_CONTROL_ORDER = {"max_fee_r": 0, "max_fee_tp": 10, "tp_atr_band": 20}
+
+
+def sweep_position_sizing(strategy, mode, scope):
+    if mode == "Observe":
+        quote_risk = st.number_input(
+            "Risiko tetap per trade (quote)", min_value=0.01, value=None,
+            key=f"{scope}-quote-risk",
+            help="Nominal risiko awal per trade dalam mata uang quote, tanpa compounding.",
+        )
+        return dict(quote_risk=quote_risk)
+    equity, risk, leverage = st.columns(3)
+    ny = strategy == VOLUME_PROFILE
+    initial_equity = equity.number_input(
+        "Ekuitas awal", min_value=0.01, value=1. if ny else 1000., key=f"{scope}-equity")
+    risk_pct = risk.number_input(
+        "Risiko per trade (%)", min_value=0.01, max_value=99.99,
+        value=.5 if ny else 1., key=f"{scope}-risk-pct",
+        help="Persentase ekuitas berjalan yang menjadi risiko awal per trade, sebelum boost.")
+    max_leverage = leverage.number_input(
+        "Leverage maksimum", min_value=0.01, value=5., key=f"{scope}-leverage",
+        help="Batas notional posisi sebagai kelipatan ekuitas.")
+    return dict(initial_equity=initial_equity, risk_pct=risk_pct, leverage=max_leverage)
+
+
 def sweep_pills(scope, name, label, options, default, *, format_func=str, disabled=False, help=None):
+    label=SHARED_CONTROL_TITLES.get(name,label)
     return st.pills(label, options, default=default, format_func=format_func, disabled=disabled, help=help,
                     selection_mode="multi", key=f"{scope}-{name}") or []
 
@@ -1309,7 +1388,7 @@ def pilot_metadata(source):
     return pilot_info(source)
 
 
-def sweep_dataset(strategy, mode, cutoff, *, sizing_tab=None):
+def sweep_dataset(strategy, mode, cutoff):
     observe = mode == "Observe"
     pilot = None
     dataset = None
@@ -1371,11 +1450,12 @@ def sweep_dataset(strategy, mode, cutoff, *, sizing_tab=None):
 
     start, end = st.columns(2)
     ny = strategy == VOLUME_PROFILE
-    clock = "sesi NY" if ny else "UTC"
     entire = ny and st.checkbox("Seluruh dataset", key=f"{cutoff}-entire",
                                 help="Pakai seluruh cakupan tanggal sesi dari arsip. Sesi parsial atau terputus dikecualikan.")
-    first = start.date_input(f"Tanggal mulai {clock}", value=None, key=f"{cutoff}-start", disabled=entire)
-    last = end.date_input(f"Tanggal terakhir {clock} (inklusif)", value=None, key=f"{cutoff}-end", disabled=entire)
+    st.caption("Basis tanggal: sesi New York 09:30 sampai 09:30 berikutnya, mengikuti DST."
+               if ny else "Basis tanggal: UTC.")
+    first = start.date_input("Tanggal mulai", value=None, key=f"{cutoff}-start", disabled=entire)
+    last = end.date_input("Tanggal terakhir (inklusif)", value=None, key=f"{cutoff}-end", disabled=entire)
     if entire and info:
         from utils.market_session import NY
         first, last = (pd.Timestamp(info[name], unit="ms", tz="UTC").tz_convert(NY).date()
@@ -1404,21 +1484,6 @@ def sweep_dataset(strategy, mode, cutoff, *, sizing_tab=None):
                     fee_bps=fee_bps, id_policy=id_policy, venue=venue)
     if pilot:
         settings["pilot"] = pilot
-    sizing = st if sizing_tab is None else sizing_tab
-    if observe:
-        settings["quote_risk"] = sizing.number_input("Risiko tetap per trade (quote)", min_value=0.01, value=None,
-                                                      key=f"{cutoff}-quote-risk",
-                                                      help="Nominal risiko awal per trade dalam mata uang quote, tanpa compounding." if ny else None)
-    else:
-        equity, risk_pct, leverage = sizing.columns(3)
-        settings["initial_equity"] = equity.number_input("Ekuitas awal", min_value=0.01, value=1. if ny else 1000.,
-                                                         key=f"{cutoff}-equity")
-        settings["risk_pct"] = risk_pct.number_input("Risiko per trade (%)", min_value=0.01, max_value=99.99,
-                                                     value=0.5 if ny else 1., key=f"{cutoff}-risk-pct",
-                                                     help="Persentase ekuitas berjalan yang menjadi risiko awal per trade, sebelum boost." if ny else None)
-        settings["leverage"] = leverage.number_input("Leverage maksimum", min_value=0.01, value=5.,
-                                                      key=f"{cutoff}-leverage",
-                                                      help="Batas notional posisi sebagai kelipatan ekuitas." if ny else None)
     return settings, info
 
 
@@ -1445,7 +1510,7 @@ def burst_preview(ready):
     preview["position_sizing"] = preview["position_sizing"].map(
         lambda value: "Off" if pd.isna(value) else sizing_names[value],
     )
-    preview = preview.rename(columns=VARIATION_LABELS | {
+    preview = preview.rename(columns=VARIATION_LABELS | SHARED_CONTROL_TITLES | {
         "entry_filter": "Min Path Efficiency", "position_sizing": "Varian sizing",
     })
     return preview
@@ -1465,7 +1530,7 @@ def finish_sweep(settings, info, choices, required, expand, cutoff, preview=swee
     if not preview_col.toggle("Pratinjau kombinasi", key=f"{cutoff}-preview"):
         run_button.button("Run", key=run_key, disabled=True, help="Buka pratinjau sebelum menjalankan batch.")
         return
-    missing = [title for name, title in required.items() if not choices[name]]
+    missing = [SHARED_CONTROL_TITLES.get(name,title) for name,title in required.items() if not choices[name]]
     if missing:
         run_button.button("Run", key=run_key, disabled=True)
         st.warning("Pilih minimal satu opsi untuk " + ", ".join(missing) + ".")
@@ -1488,7 +1553,7 @@ def finish_sweep(settings, info, choices, required, expand, cutoff, preview=swee
     elif not info:
         reason = "Pilih dataset yang valid di tab Dataset dan periode."
     elif observe and settings["quote_risk"] is None:
-        reason = "Isi risiko quote tetap untuk Observe."
+        reason = "Isi Risiko tetap per trade (quote) di tab Position sizing."
     else:
         try:
             validate_launch(settings, ready, info)
@@ -1505,7 +1570,8 @@ def finish_sweep(settings, info, choices, required, expand, cutoff, preview=swee
     if busy:
         st.info("Satu batch GUI sedang aktif.")
     run_label = f"Run {len(ready):,} kombinasi valid" if partial else "Run"
-    if run_button.button(run_label, type="primary", key=run_key, disabled=bool(reason) or busy):
+    if run_button.button(run_label, type="primary", key=run_key, disabled=bool(reason) or busy,
+                         help=reason or ("Satu batch GUI sedang aktif." if busy else None)):
         try:
             launch_run(settings, ready)
         except (OSError, ValueError, RunBusy) as error:
@@ -1547,10 +1613,6 @@ def burst_plan(mode):
         choices["lookback"] = pick("lookback", "Lookback profil", [12, 16, 24], [24], format_func=lambda h: f"{h}H")
         choices["direction"] = st.radio("Direction", list(BURST_DIRECTION_LABELS), horizontal=True,
                                         format_func=BURST_DIRECTION_LABELS.get, key=f"{cutoff}-direction")
-        choices["daily_entry_profile"] = pick(
-            "daily_entry_profile", "Batas trade harian", list(DAILY_ENTRY_PROFILES),
-            ["1x"], format_func=DAILY_ENTRY_LABELS.get,
-        )
     with flow:
         choices["confirmation"] = pick("confirmation", "Flow confirmation", [False, True], [False],
                                        format_func=toggle_label)
@@ -1563,6 +1625,8 @@ def burst_plan(mode):
         st.caption("Flow Off memakai print pertama yang memenuhi syarat di candle 1H berikutnya. "
                    "Next Gate dan Flow interpretation berlaku pada varian Flow On.")
     with filters:
+        choices["fees"] = pick("fees", "Max fee/R", ["Off", 0.10, 0.20, 0.30], ["Off"],
+                               format_func=lambda value: value if value == "Off" else f"{value:.2f}R")
         choices["slope"] = pick("slope", "Slope Filter", list(SLOPE_FILTERS), ["off"],
                                 format_func=SLOPE_FILTERS.__getitem__)
         choices["price_position"] = pick("price_position", "Price Position Relative to Indicator",
@@ -1570,14 +1634,12 @@ def burst_plan(mode):
                                          format_func=PRICE_POSITION_FILTERS.__getitem__)
         choices["distance"] = pick("distance", "Max risk distance", ["Off", *RISK_DISTANCE_PERCENTILES], ["Off"],
                                    format_func=lambda value: value if value == "Off" else f"P{value}")
-        choices["fees"] = pick("fees", "Max fee/R", ["Off", 0.10, 0.20, 0.30], ["Off"],
-                               format_func=lambda value: value if value == "Off" else f"{value:.2f}R")
         choices["path"] = pick("path", "Min Path Efficiency", ["Off", "path_p15", "path_p10", "path_p5", "path_p2", "path_p1"],
                                ["Off"], format_func=lambda value: value.removeprefix("path_").upper() if value != "Off" else value)
     with risk:
         choices["stop"] = pick("stop", "Stop Loss", list(STOP_ANCHORS.values()), ["POC"])
         st.caption("Stop awal diambil dari profil setup. Pada Flow On, sentuhan POC tetap membatalkan konfirmasi.")
-        choices["hold"] = pick("hold", "Max Hold Duration", HOLD_HOURS, [24], format_func=lambda h: f"{h}H")
+        choices["hold"] = pick("hold", "Max Holding Period", HOLD_HOURS, [24], format_func=lambda h: f"{h}H")
         if any(f"{cutoff}-{name}" not in st.session_state for name in ("trailing", "partial", "presets")):
             sync_exit_controls(cutoff)
         trailing_slot, tp_slot = st.columns(2)
@@ -1592,9 +1654,14 @@ def burst_plan(mode):
         choices["exit_pairs"] = st.session_state[f"{cutoff}-exit-pairs"]
         st.caption(f"{len(choices['exit_pairs'])} pasangan exit. Pilihan manual menyilangkan Trailing dan Partial TP. "
                    "Klik preset untuk menambah atau melepas pasangannya. Stop Loss dan Max Hold wajib dipilih.")
+        choices["daily_entry_profile"] = pick(
+            "daily_entry_profile", "Batas trade harian", list(DAILY_ENTRY_PROFILES),
+            ["1x"], format_func=DAILY_ENTRY_LABELS.get,
+        )
     with size:
+        sizing_settings=sweep_position_sizing("burst_breakout",mode,cutoff)
         choices["sizing"] = pick("sizing", "Varian sizing", list(SIZING), ["Off"])
-        st.caption("Off memakai risiko standar 1% per trade untuk Backtest. Observe memakai risiko quote tetap dari CLI.")
+        st.caption("Off memakai risiko standar 1% per trade untuk Backtest. Isi risiko quote tetap di tab Position sizing.")
         active_sizing = {group for mode_name in choices["sizing"] for group in SIZING[mode_name]}
         for group, fields in SIZING_FIELDS.items():
             if group not in active_sizing:
@@ -1621,11 +1688,12 @@ def burst_plan(mode):
             )
     with period:
         settings, info = sweep_dataset("burst_breakout", mode, cutoff)
+        settings.update(sizing_settings)
 
     sweep_option_tooltips(cutoff, BURST_TIPS)
     required = {
         "candle": "Candle", "setup": "Varian setup", "lookback": "Lookback profil", "confirmation": "Flow confirmation",
-        "stop": "Stop Loss", "hold": "Max Hold Duration", "slope": "Slope Filter",
+        "stop": "Stop Loss", "hold": "Max Holding Period", "slope": "Slope Filter",
         "price_position": "Price Position Relative to Indicator",
         "distance": "Max risk distance", "fees": "Max fee/R", "path": "Min Path Efficiency",
         "sizing": "Varian sizing", "daily_entry_profile": "Batas trade harian",
@@ -1782,7 +1850,7 @@ def volume_profile_plan(mode):
             variant("pullback_rule", ["half_touch"], None if candles else ["half_touch"])
         else:
             choices["pullback_rule"] = ["half_touch"]
-        st.caption("50 bin · VA 70% · maksimum satu trade per sesi NY.")
+        st.caption("50 bin · VA 70% · sesi NY09:30 sampai NY09:30 berikutnya.")
     with flow:
         pick("flow_enabled", "Gunakan konfirmasi order flow", [False, True], [False],
              format_func=lambda value: "On" if value else "Off")
@@ -1803,6 +1871,8 @@ def volume_profile_plan(mode):
             labels = {option["value"]: option["label"] for option in field["alternatives"]}
             pick(name, field["gui_title"], list(labels), default, format_func=labels.get)
 
+        for name in ("max_fee_r", "max_fee_tp", "tp_atr_band", "ema_endpoint_filter"):
+            filter_pick(name, [VP_FILTER_FIELDS[name]["default"]])
         filter_pick("distance_filter", [1.0])
         filter_pick("location_filter", [False])
         if any(value is not None for value in choices["distance_filter"]) and True in choices["location_filter"]:
@@ -1811,12 +1881,18 @@ def volume_profile_plan(mode):
                        "Untuk membandingkan keduanya, gunakan Di dalam OR di luar VA di Setup.")
         else:
             choices["filter_operator"] = ["and"]
+        filter_pick("retry_failed_candidate", [False])
+        st.caption("Filter biaya, TP/ATR dan EMA yang aktif harus seluruhnya lolos. EMA memakai 200 titik terakhir candle 1H selesai.")
         st.caption("Lokasi di Setup disaring lebih dulu. Syarat lokasi di sini dapat digabung dengan jarak melalui AND atau OR.")
     with risk:
         pick("reward", "Reward:risk", VP_REWARDS, [1.0], format_func=lambda x: f"{x:g}:1",
              help="TP tetap di POC. Jarak SL sama dengan jarak ke POC dibagi rasio.")
+        field = VP_FILTER_FIELDS["session_entry_profile"]
+        labels = {option["value"]: option["label"] for option in field["alternatives"]}
+        pick("session_entry_profile", field["gui_title"], list(labels), ["1x"], format_func=labels.get)
         st.caption("Posisi yang masih terbuka ditutup pada print terakhir sebelum sesi NY berikutnya.")
     with size:
+        sizing_settings=sweep_position_sizing(VOLUME_PROFILE,mode,scope)
         pick("boost", "Kondisi boost", ["none"] if observe else list(VP_BOOSTS), ["none"],
              format_func=VP_BOOSTS.get)
         if any(value != "none" for value in choices["boost"]):
@@ -1828,6 +1904,7 @@ def volume_profile_plan(mode):
             st.caption("Observe mengukur hasil dengan risiko quote tetap.")
     with period:
         settings, info = sweep_dataset(VOLUME_PROFILE, mode, scope)
+        settings.update(sizing_settings)
     sweep_option_tooltips(scope, hover)
     finish_sweep(settings, info, choices, required, volume_profile_cases, scope)
 
@@ -1839,7 +1916,11 @@ def rolling_profile_plan(mode):
     stop_controls = {"stop_buffer_fraction": "profile", "reward_risk": "reward_risk",
                      "minimum_stop_to_target": "attempt_extreme_minimum",
                      "min_extreme_stop_to_target": "attempt_extreme"}
-    for field in ROLLING_CATALOGUE["fields"]:
+    fields=sorted(ROLLING_CATALOGUE["fields"],key=lambda f: (
+        SWEEP_TABS.index(f["tab"]),
+        (RISK_CONTROL_ORDER if f["tab"]=="Risk management" else
+         FILTER_CONTROL_ORDER if f["tab"]=="Filter entry" else {}).get(f["id"],50)))
+    for field in fields:
         modes = choices.get("entry_mode", ["touch"])
         extreme_only = modes == ["extreme"]
         if extreme_only and field["id"] in ("recent_bars", "confirmation_hours", "max_poc_distance", "horizon_hours"):
@@ -1877,10 +1958,13 @@ def rolling_profile_plan(mode):
     with tabs["Risk management"]:
         st.caption("Reward:Risk menghitung jarak stop dari entry ke target yang dipilih. TP dan SL tetap setelah entry.")
     with tabs["Position sizing"]:
+        sizing_settings=sweep_position_sizing(ROLLING_PROFILE,mode,scope)
         st.caption("Observe memakai risiko quote tetap. Backtest memakai persentase ekuitas berjalan dengan batas notional dari leverage maksimum.")
     with tabs["Dataset dan periode"]:
-        settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope, sizing_tab=tabs["Position sizing"])
-    finish_sweep(settings, info, choices, required, rolling_profile_cases, scope)
+        settings, info = sweep_dataset(ROLLING_PROFILE, mode, scope)
+        settings.update(sizing_settings)
+    expand = partial(rolling_profile_cases, catalogue=ROLLING_CATALOGUE)
+    finish_sweep(settings, info, choices, required, expand, scope)
 
 
 def vwap_plan(mode):
@@ -1915,9 +1999,11 @@ def vwap_plan(mode):
     with risk:
         st.caption("TP di VWAP saat sinyal · SL simetris 1:1.")
     with size:
+        sizing_settings=sweep_position_sizing(VWAP,mode,scope)
         st.caption("Risiko quote tetap pada Observe. Backtest memakai fraksi ekuitas dengan batas leverage.")
     with period:
         settings, info = sweep_dataset(VWAP, mode, scope)
+        settings.update(sizing_settings)
         st.caption("Runner memakai minggu UTC lengkap untuk anchor mingguan, atau bulan UTC lengkap untuk anchor bulanan dan harian.")
         if mode == "Observe" and settings["id_policy"] == "record":
             settings["vwap_segment_source"] = st.checkbox("Pisahkan sumber saat ada gap ID",

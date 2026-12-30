@@ -53,7 +53,7 @@ with their own allowed exit horizons without creating duplicate effective jobs.
 `--batch-layout folders` keeps the master `run.json`, ledger and equity image,
 plus a full result folder per deterministic job ID. Each child can retain its
 own strategy traces. The default `master` layout is unchanged. Asset caches use
-`--cache-dir/<instrument>` in batch mode; pass the shared cache root, not the
+`--cache-dir/<instrument>` in batch mode; pass the model's `runs/cache` root, not the
 already instrument-specific directory. A failed batch is retained, not resumed
 or silently overwritten.
 

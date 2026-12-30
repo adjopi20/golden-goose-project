@@ -2,6 +2,19 @@
 
 ## Pilihan aktif
 
+- SOLUSDC [CHECKPOINT-007](checkpoints/checkpoint_007_solusdc.json) (0049).
+  Previous NY24H, aggTrades, luar VA, favored, first touch/next_print,
+  minimum 0,5%, TP/ATR 0,5–<1, RR1, retry 60 menit, 1×. Observe 90 trade,
+  +23,94R, PF 1,768, DD 4,12R, rolling positif 13/13, fee 4 bps/sisi.
+  Biznet disarmed, alokasi 100 USDC, risiko 1%, leverage 5×.
+  Menunggu kesiapan dan preflight.
+
+- ETHUSDC CHECKPOINT-006 (0008). Previous NY24H, aggTrades, outside-inclusive,
+  favored, first touch/on_setup, minimum 0,5%, TP/ATR 0,5–<3, RR1,2, retry
+  60 menit, 1×. Observe 201 trade, +25,69R, PF 1,278, DD 9,12R, fee 4 bps/sisi.
+  Biznet disarmed, alokasi 100 USDC, risiko 1%, leverage 5×. UID berbeda dari Quiet ETH.
+  [Kontrak](checkpoints/checkpoint_006_ethusdc.json). Preflight dan aktivasi menunggu.
+
 - BNBUSDC CHECKPOINT-003. Previous NY24H, 50 bins/VA70%, aggTrades,
   both/first/first_touch/on_setup, minimum2% AND TP/ATR14_1H>=2, RR1.2,
   retry60min setelah gagal filter + inside-VA rearm, maksimum1 entry/sesi.
@@ -17,19 +30,23 @@
   closedDD11.4274% pada1000USDT/1%/5bps. Live100USDT/1%, UID terpisah dari Burst INJ.
   Kontrak `checkpoints/checkpoint_004_injusdt.json`; menggantikan001.
 
-## Operasional BNB/LTC
+## Operasional Daily MR
 
-Jurnal independen100USDC, risiko1.2% equity masing-masing, fee4bps/sisi,
-leverage maksimum5x. Saldo fisik bersama102USDC diterima pemilik.
-Coordinator v19 dan native full POC LIMIT/stop mirror/next NY deadline.
-Source terakhir dipublikasi e2ce50980d85b6b83b354c4d38b8e33fb1d261bf.
-Pemilik melaporkan sudah deploy di server. Receipt/image, ISOLATED/5x/auto-add,
-readiness warm-up dan status arming terbaru perlu dicocokkan dengan bukti Biznet.
+Biznet 29 Desember 2026 16:53 WIB. Akun khusus Daily MR, saldo fisik
+103,1063 USDC saat preflight. BNB/LTC armed, masing-masing 100 USDC dan 1,2%
+equity sendiri, ISOLATED 5×, auto-add off. ETH/SOL disarmed dari 4f88b01.
+Keempatnya memakai coordinator v19, fee 4 bps/sisi, native POC LIMIT, stop
+dan deadline NY. Pada 30 Desember 14:42 WIB, ETH/SOL sudah ISOLATED 5×,
+auto-add off dan ATR14 siap. Menunggu satu sesi NY penuh. Sebelum arming,
+terapkan roster tiga peer pada BNB/LTC dan
+verifikasi keempat jurnal, termasuk parity, margin dan preflight broker.
 [Runbook Daily MR](../../../live_trading/deploy/DAILY_MEAN_REVERSION.md).
 
 ## Research dan pekerjaan terbuka
 
-Maintained source `strategy.py`; rules/ITER-001 dan002 di [README](README.md).
+Maintained source `strategy.py`; aturan ITER-001 sampai 003 di [README](README.md).
+ITER-003 menambah TP/ATR 0,5–<3, 1–<3 dan 2–<3. Observe ETHUSDC selesai
+dengan 72 konfigurasi, pemilik memilih 0008.
 Fee/R,fee/TP,TP/ATR dan EMA endpoint tersedia di GUI/runner. Retry hanya
 setelah gagal filter dengan cooldown60min; quota1x/2x/4x,4x berhenti setelah
 2 net loss berturut-turut. Checkpoint dan evidence historis tetap di index/archive.

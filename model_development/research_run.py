@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
+from itertools import chain
 import json
 import math
 import os
@@ -33,13 +34,11 @@ VWAP = "mean_reversion_by_vwap"
 VWAP_MODEL = MODEL.parent.parent / VWAP / "monthly_sd_reversion.py"
 ROLLING_MODEL = MODEL.parent.parent / ROLLING_PROFILE / "strategy.py"
 SWEEP_STRATEGIES = ("burst_breakout", VOLUME_PROFILE, VWAP, ROLLING_PROFILE)
-VP_MODEL = MODEL.parent.parent / VOLUME_PROFILE / "frozen_sizing_v31" / "backtest.py"
-VP_RUNS = VP_MODEL.parent.parent / "runs"
+VP_MODEL = MODEL.parent.parent / VOLUME_PROFILE / "strategy.py"
+VP_RUNS = VP_MODEL.parent / "runs"
 VP_ORIGINAL = VP_RUNS / "frozen_sizing_v31_full"
 VP_PAIRS = ("LTCUSDC", "LTCUSDT")
 VP_REPLAY_FILES = ("config_snapshot.json", "sessions.csv", "trades.parquet", "summary.csv")
-JOBS = ROOT / "tmp" / "research_gui"
-CACHE = ROOT / "tmp" / "cache" / "observe"
 ACTIVE_STATES = {"queued", "running"}
 PILOT_SOURCE = dict(venue="binance", product="usd-m", symbol="BTCUSDC",
                     segment="oct-nov-2026-sequence", version=2)
@@ -116,9 +115,8 @@ def burst_warmup_notice(settings, cases, info):
             "Tidak ada candle atau data historis yang dibuat-buat.")
 
 
-
 def volume_profile_history(settings, cases, info):
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
 
     first, last = (date.fromisoformat(settings[key]) for key in ("first", "last"))
     start = min(backtest.bounds(first, case.get("profile_window", backtest.DEFAULT_PROFILE_WINDOW))[0]
@@ -130,6 +128,11 @@ def volume_profile_history(settings, cases, info):
     first_utc = (first - date(1970, 1, 1)).days * backtest.DAY
     if start >= first_utc:
         start = min(start, first_utc - backtest.DAY)
+    entry_start = backtest.bounds(first)[1] // backtest.HOUR * backtest.HOUR
+    if any(case.get("ema_endpoint_filter", False) for case in cases):
+        start = min(start, entry_start - 399 * backtest.HOUR)
+    if any(case.get("tp_atr_band", "off") != "off" for case in cases):
+        start = min(start, entry_start - 24 * backtest.HOUR)
     atr_required = settings["mode"] == "Backtest" and any(
         case.get("boost_condition", "none") in ("atr_high", "location_and_atr") for case in cases)
     if atr_required:
@@ -230,7 +233,7 @@ def validate_launch(settings, cases, info):
     end_ms = (last - date(1970, 1, 1)).days * 86_400_000 + 86_400_000
     strategy = settings.get("strategy", "burst_breakout")
     if strategy == VOLUME_PROFILE:
-        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import (
+        from model_development.models.mean_reversion_by_volume_profile.strategy import (
             DEFAULT_PROFILE_WINDOW, PROFILE_WINDOWS, entry_filter_preset, setup_rules, validate_setup_rules,
         )
         from utils.market_session import NY
@@ -240,6 +243,8 @@ def validate_launch(settings, cases, info):
         for case in cases:
             validate_setup_rules(setup_rules(case))
             entry_filter_preset(case)
+            from model_development.models.mean_reversion_by_volume_profile.strategy import validate_entry_filters
+            validate_entry_filters(case)
         left, right = [pd.Timestamp(info[name], unit="ms", tz="UTC").tz_convert(NY).date()
                        for name in ("first", "last")]
         if not left <= first <= last <= right:
@@ -345,15 +350,25 @@ def volume_profile_inputs(settings):
     return paths
 
 
+def model_runs(settings):
+    return {VOLUME_PROFILE: VP_RUNS, VWAP: VWAP_MODEL.parent / "runs",
+            ROLLING_PROFILE: ROLLING_MODEL.parent / "runs"}.get(settings.get("strategy"), RUNS)
+
+
 def job_output(job):
-    runs = {VOLUME_PROFILE: VP_RUNS, VWAP: VWAP_MODEL.parent / "runs",
-            ROLLING_PROFILE: ROLLING_MODEL.parent / "runs"}.get(
-        job["settings"].get("strategy"), RUNS)
-    return runs / job["id"]
+    return model_runs(job["settings"]) / job["id"]
+
+
+def job_directory(job):
+    return model_runs(job["settings"]) / ".jobs" / job["id"]
+
+
+def job_roots():
+    return {model_runs({"strategy": strategy}) / ".jobs" for strategy in SWEEP_STRATEGIES}
 
 
 def run_volume_profile(settings, paths, directory, output):
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
 
     if settings["input_mode"] == "raw":
         backtest.main(["--root", str(ROOT), "--output", str(output),
@@ -386,8 +401,10 @@ def run_volume_profile(settings, paths, directory, output):
 def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False):
     from indicator.trend import true_range
     from indicator.volume_profile import build_basic_volume_profile
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31 import backtest
+    from model_development.models.mean_reversion_by_volume_profile import strategy as backtest
     from model_development.phase_2.lifecycle_output import observation_metrics, observation_periods
+    from indicator.research import atr as entry_atr, moving_average as entry_ma, _common as entry_common
+    from utils import closed_candle_context
 
     observe = settings["mode"] == "Observe"
     first, last = (date.fromisoformat(settings[key]) for key in ("first", "last"))
@@ -401,7 +418,7 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
                     source_manifest={info["instrument"]: job["source"]},
                     dependencies={str(Path(module.__file__).resolve()): backtest.sha(module.__file__)
                                   for module in (backtest, sys.modules[__name__], sys.modules[BatchStore.__module__], sys.modules[true_range.__module__],
-                                                 sys.modules[build_basic_volume_profile.__module__])})
+                                                 sys.modules[build_basic_volume_profile.__module__], entry_atr, entry_ma, entry_common, closed_candle_context)})
     if job.get("research_data"):
         manifest["research_data"] = dict(job["research_data"])
         if "snapshot_cache" in manifest["research_data"]:
@@ -429,11 +446,16 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
                  backtest.setup_rules(case)) for case in cases]
         variants = list(dict.fromkeys(keys))
         include_flow = any(key[3] is not None and key[3].entry_timing == "flow" for key in variants)
+        use_atr = any(case.get("tp_atr_band", "off") != "off" for case in cases)
+        use_ema = any(case.get("ema_endpoint_filter", False) for case in cases)
         archive = backtest.Archive(paths=[Path(info["path"])], include_flow=include_flow)
         try:
             sessions, bars = backtest.raw_pass(
                 archive, output / (f"sessions-rescan-{uuid4().hex[:8]}.jsonl" if resume else "sessions.jsonl"), build_basic_volume_profile, False, variants=variants,
-                first_date=first, last_date=last, fee_bps=settings["fee_bps"])
+                first_date=first, last_date=last, fee_bps=settings["fee_bps"], hourly_features=use_atr or use_ema)
+            hours = bars.attrs.pop("entry_hours", None)
+            features = (backtest.entry_filter_features(hours, backtest.bounds(first)[1],
+                        atr=use_atr, ema=use_ema) if use_atr or use_ema else None)
             states = backtest.atr_states(bars, true_range)
             candidates = {}
             fields = ("entry_ms", "exit_ms", "entry_agg_trade_id", "exit_agg_trade_id", "entry",
@@ -457,11 +479,17 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
                 ident = item["job_id"]
                 trades = candidates[key].assign(distance=lambda d: d.distance_pct.ge(case["min_target_distance_pct"] or 0))
                 parent = backtest.entry_filter_preset(case)
+                selected = backtest.select_trades(trades, parent)
+                selected, filter_diagnostics = backtest.apply_entry_filters(selected, case, settings["fee_bps"], features)
+                if case.get("retry_failed_candidate", False) or case.get("session_entry_profile", "1x") != "1x":
+                    selected, filter_diagnostics = backtest.session_trades(
+                        sessions[key], archive, case, settings["fee_bps"], features)
+                    selected, _ = backtest.add_regimes(selected, states, source_start)
                 if observe:
-                    ledger = backtest.select_trades(trades, parent)
+                    ledger = selected
                     risk = settings["quote_risk"]
                 else:
-                    ledger = backtest.simulate(trades, parent, case["boost_condition"], case["risk_multiplier"],
+                    ledger = backtest.simulate(selected, "off", case["boost_condition"], case["risk_multiplier"],
                                                base_risk=execution["risk_fraction"], max_notional=execution["max_leverage"])
                     risk = ledger.actual_risk_fraction * ledger.equity_before * execution["initial_equity"]
                 ledger = ledger.rename(columns={"entry_ms": "entry_timestamp_ms", "exit_ms": "exit_timestamp_ms",
@@ -499,7 +527,7 @@ def run_volume_profile_sweep(settings, info, cases, output, job, *, resume=False
                     fill_policy=case.get("entry_timing", "Observed crossing print, v31"),
                     atr=dict(days=30, quantile=2/3, months=8, step_months=2,
                              missing="normal sizing"),
-                    fixed_risk=settings.get("quote_risk"))
+                    fixed_risk=settings.get("quote_risk"), entry_filters=filter_diagnostics)
                 item.update(status="complete", finished_at=datetime.now(timezone.utc).isoformat())
                 store.add(item, pa.Table.from_pandas(ledger, preserve_index=False))
                 print(f"{ident}: {len(ledger):,} trades", flush=True)
@@ -579,7 +607,7 @@ def runner_args(settings, info, grid, output):
     symbol, quote = info["instrument"], info["quote"]
     common = [
         "--batch", "--model", str(model_path(settings)), "--grid-file", str(grid), "--input", info["path"],
-        "--output", str(output), "--cache-dir", str(CACHE), f"--iteration={settings['iteration'].strip()}",
+        "--output", str(output), "--cache-dir", str(output.parent / "cache"), f"--iteration={settings['iteration'].strip()}",
         "--inspection-status", settings["inspection"], "--venue", settings["venue"], "--id-policy", settings["id_policy"],
     ]
     fee = str(settings["fee_bps"])
@@ -610,7 +638,8 @@ def save_job(directory, job):
 
 
 def recent_jobs():
-    for path in sorted(JOBS.glob("*/job.json"), reverse=True):
+    paths = (path for root in job_roots() for path in root.glob("gui_*/job.json"))
+    for path in sorted(paths, key=lambda path: path.parent.name, reverse=True):
         job = read_json(path)
         if job:
             yield job
@@ -618,22 +647,21 @@ def recent_jobs():
 
 def run_status():
     """Return the latest status and whether a GUI batch can accept a new request."""
-    job = next(recent_jobs(), None)
+    jobs = recent_jobs()
+    job = next(jobs, None)
     if job is None:
         return None, False
-    active = JOBS / "active.lock"
-    locked = False
-    if active.is_file():
-        try:
-            with exclusive_lock(active):
-                pass
-        except RunBusy:
-            locked = True
-    if locked:
-        active_job = next((entry for entry in recent_jobs() if entry["status"] == "running"), job)
-        return active_job, True
-    if job["status"] == "queued" and (datetime.now(timezone.utc) - datetime.fromisoformat(job["created"])).total_seconds() < 45:
-        return job, True
+    for entry in chain([job], jobs):
+        if entry["status"] == "queued" and (datetime.now(timezone.utc) - datetime.fromisoformat(entry["created"])).total_seconds() < 45:
+            return entry, True
+        if entry["status"] == "running":
+            active = job_directory(entry).parent / "active.lock"
+            if active.is_file():
+                try:
+                    with exclusive_lock(active):
+                        pass
+                except RunBusy:
+                    return entry, True
     if job["status"] in ACTIVE_STATES:
         return {**job, "status": "interrupted"}, False
     return job, False
@@ -650,7 +678,7 @@ def launch_run(settings, cases):
         raise ValueError("Sumber katalog bulanan hanya mendukung Burst dan kedua Volume Profile; "
                          "PostgreSQL pilot hanya mendukung Burst.")
     if is_v31_replay(settings):
-        from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import scenarios
+        from model_development.models.mean_reversion_by_volume_profile.strategy import scenarios
 
         paths = volume_profile_inputs(settings)
         cases = [dict(scenario=scenario, parent=parent, condition=condition, multiplier=multiplier)
@@ -668,12 +696,13 @@ def launch_run(settings, cases):
         instrument = info["instrument"]
         resolved_grid = make_grid(settings, cases)
         total = len(cases)
-    with exclusive_lock(JOBS / "dispatch.lock"):
+    jobs = physical_path(model_runs(settings) / ".jobs")
+    with exclusive_lock(jobs / "dispatch.lock"):
         if run_status()[1]:
             raise RunBusy("Satu batch GUI sedang aktif. Tunggu sampai selesai.")
         created = datetime.now(timezone.utc)
         run_id = f"gui_{created:%Y%m%d_%H%M%S_%f}_{uuid4().hex[:8]}"
-        directory = JOBS / run_id
+        directory = jobs / run_id
         directory.mkdir()
         grid = directory / "grid.json"
         grid_text = json.dumps(resolved_grid, indent=2, allow_nan=False)
@@ -726,7 +755,7 @@ def rolling_monthly_snapshot(job, name, *, backend):
             raise ValueError("Volume Profile history plan/window mismatch")
         identity["volume_profile_history"] = job["volume_profile_history"]
     key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-    folder = physical_path(CACHE / "monthly_snapshots" / key)
+    folder = physical_path(model_runs(job["settings"]) / "cache" / "monthly_snapshots" / key)
     path, receipt = folder / name, folder / "snapshot.json"
     with exclusive_lock(folder / "writer.lock"):
         if source_identity(paths) != expected:
@@ -757,22 +786,66 @@ def rolling_monthly_snapshot(job, name, *, backend):
                       **({'event_contract':saved['event_contract']} if 'event_contract' in saved else {}))
 
 
+def resume_prepared_observe(job, info, grid, output):
+    """Recover a prepared GUI sweep using the exact pinned lifecycle and input."""
+    from model_development.phase_1.observe import parser as observe_parser
+    from model_development.phase_2.batch import run_batch
+    from model_development.phase_2.model import parser as lifecycle_parser
+
+    module, argv = runner_args(job["settings"], info, grid, output)
+    if module != "model_development.phase_1.observe" or "--prepared" not in argv:
+        raise ValueError("Checkpoint resume requires a prepared Observe sweep")
+    saved = read_json_file(output / "plan.json")
+    if (saved.get("phase") != "observation" or saved.get("batch_layout") != "master"
+            or saved.get("storage_format") != "research_checkpoints_v1"
+            or saved.get("command", [])[1:] != argv):
+        raise ValueError("Resume requires the original prepared Observe command and plan")
+    observed = observe_parser().parse_args(argv)
+    model_config = json.loads(observed.model_config)
+    model_config.update(start_date=observed.start,
+                        end_date=str(date.fromisoformat(observed.end) - timedelta(days=1)))
+    options = ["--batch", "--resume", "--model", str(observed.model), "--input", str(observed.input[0]),
+               "--output", str(output), "--cache-dir", str(observed.cache_dir), "--grid-file", str(grid),
+               "--model-config", json.dumps(model_config), "--iteration", observed.iteration,
+               "--inspection-status", observed.inspection_status, "--id-policy", observed.id_policy,
+               "--fee-bps", str(observed.entry_fee_bps), "--shared-core", str(observed.shared_core)]
+    args = lifecycle_parser().parse_args(options)
+    args.fixed_risk = observed.risk
+    args.train_months = observed.train_months
+    args.train_step_months = observed.train_step_months
+    args.prepared_grid = read_json_file(grid)
+    symbol, quote = info["instrument"], info["quote"]
+    args.prepared_grid.setdefault("assets", {}).setdefault(symbol, dict(
+        venue=observed.venue, product="linear_quote_margined", quantity_unit=symbol[:-len(quote)], pnl_unit=quote))
+    # BatchStore validates the entire plan, including code and source identities,
+    # before restoring committed jobs. Only an uncommitted shard can be replaced.
+    return run_batch(args)
+
+
 def worker(run_id, *, resume=False):
     if Path(run_id).name != run_id or not run_id.startswith("gui_"):
         raise ValueError("Invalid GUI run ID.")
-    directory = JOBS / run_id
+    matches = [root / run_id for root in job_roots() if (root / run_id / "job.json").is_file()]
+    if len(matches) != 1:
+        raise ValueError("GUI run request is missing or ambiguous.")
+    directory = physical_path(matches[0])
     job = read_json(directory / "job.json")
-    if not job or job["id"] != run_id or (not resume and job["status"] != "queued"):
+    if (not job or job["id"] != run_id or job_directory(job) != directory
+            or (not resume and job["status"] != "queued")):
         raise ValueError("GUI run request is missing or already started.")
     try:
-        with exclusive_lock(JOBS / "active.lock"):
+        with exclusive_lock(directory.parent / "active.lock"):
             # Lock ownership and a fresh receipt prevent a duplicate invocation of this worker.
             job = read_json(directory / "job.json")
             if not job or (not resume and job["status"] != "queued"):
                 return
-            if resume and (job["status"] == "complete" or is_v31_replay(job["settings"])
-                           or job["settings"].get("strategy") != VOLUME_PROFILE):
-                raise ValueError("--resume supports interrupted checkpointed Volume Profile sweeps only")
+            settings = job["settings"]
+            prepared_resume = (resume and settings.get("strategy", "burst_breakout") == "burst_breakout"
+                               and settings["mode"] == "Observe")
+            if resume and (job["status"] not in ("failed", "running", "interrupted")
+                           or is_v31_replay(settings)
+                           or (not prepared_resume and settings.get("strategy") != VOLUME_PROFILE)):
+                raise ValueError("--resume supports interrupted checkpointed VP and prepared Burst Observe sweeps")
             if resume and not (job_output(job)/"plan.json").is_file():
                 raise ValueError("Legacy attempt has no verified checkpoint plan; preserve it and use a new run")
             job.pop("error", None)
@@ -788,7 +861,12 @@ def worker(run_id, *, resume=False):
                 if (sha256(model.read_bytes()).hexdigest() != job["model_sha"]
                         or sha256(grid.read_bytes()).hexdigest() != job["grid_sha"]):
                     raise ValueError("Grid atau strategi berubah sejak Run ditekan.")
-                if pilot:
+                if pilot and prepared_resume:
+                    path = directory / f"{pilot['symbol']}-aggTrades-snapshot.parquet"
+                    if source_identity([path]) != job["source"]:
+                        raise ValueError("Original snapshot missing or changed; cannot resume")
+                    info = dataset_info(path, root=directory)
+                elif pilot:
                     job["preparing_data"] = True
                     save_job(directory, job)
                     first, last = (pd.Timestamp(ms, unit="ms", tz="UTC").isoformat()
@@ -845,7 +923,10 @@ def worker(run_id, *, resume=False):
                         from model_development.phase_1.observe import main
                     else:
                         from model_development.phase_2.backtest import main
-                    main(args)
+                    if prepared_resume:
+                        resume_prepared_observe(job, info, grid, output)
+                    else:
+                        main(args)
                     if settings.get("strategy") == VWAP and settings["mode"] == "Observe":
                         summarize_vwap_observe(output, settings, job)
                     receipt = read_json(output / "run.json")

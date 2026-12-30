@@ -18,7 +18,7 @@ def parser():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--task',nargs='+',choices=['kelly','monte-carlo'],required=True)
     p.add_argument('--run',type=Path,required=True,help='An explicitly selected completed Phase 1 or Phase 2 run')
-    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--output',type=Path,required=True,help='New evaluation under the source model runs directory')
     for flag in ('model-id','instrument','configuration','submodel','portfolio'):
         p.add_argument('--'+flag)
     p.add_argument('--resamples',type=int,default=2000)

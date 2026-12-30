@@ -18,8 +18,8 @@ Harga yang bergerak dari dalam Value Area ke salah satu sisinya dapat kembali ke
 
 - TP selalu POC profil panjang yang dibekukan saat setup. Pada harga fill, tentukan jarak reward dari entry ke POC, lalu tentukan SL.
 - `stop_mode=profile` memilih low seluruh profil untuk long atau high seluruh profil untuk short. `stop_buffer_fraction=0` tepat pada ekstrem, `0.001` di luar ekstrem sejauh 0,1%. Entry harus berada di sisi yang valid dari SL dan POC, dengan jarak risk positif.
-- `stop_mode=reward_risk` memakai `abs(POC-entry)/reward_risk` sebagai jarak SL. Long: SL = entry - jarak SL. Short: SL = entry + jarak SL. Pilihan `1`, `1.5`, `2/3` berlabel Reward:Risk `1:1`, `1.5:1`, `1:1.5`. Rasio dihitung sebelum biaya dan perbedaan fill exit. Ekstrem profil tidak membatalkan konfirmasi pada metode ini; sebelum entry hanya POC dan batas waktu yang mengakhiri konfirmasi.
-- Kedua metode dapat dipilih bersama. Dua buffer hanya berlaku untuk profile; tiga rasio hanya berlaku untuk reward_risk. Semua pilihan menghasilkan lima metode efektif, bukan perkalian buffer dan rasio. Filter jarak POC tetap memakai POC/harga calon fill.
+- `stop_mode=reward_risk` memakai `abs(POC-entry)/reward_risk` sebagai jarak SL. Long mengurangi jarak SL dari entry dan short menambahkannya. Pilihan Reward:Risk mencakup 1:1, 1,2:1, 1,5:1, 1:1,2 dan 1:1,5. Rasio dihitung sebelum biaya dan perbedaan fill exit. Ekstrem profil tidak membatalkan konfirmasi pada metode ini. Sebelum entry hanya POC dan batas waktu yang mengakhiri konfirmasi.
+- Kedua metode dapat dipilih bersama. Dua buffer berlaku untuk profile dan lima rasio berlaku untuk reward_risk. Semua pilihan menghasilkan tujuh varian stop. Filter jarak POC tetap memakai POC/harga calon fill.
 - Diagnosis stop metode reward_risk dimulai setelah harga calon fill diketahui, dengan SL diturunkan dari POC dan harga tersebut. Config historis eksplisit `target_mode=1r` masih bisa dibaca dan direplay sesuai aturan lamanya, sedangkan konfigurasi baru GUI/grid memakai TP POC.
 - GUI memiliki enam tab standar. Setup menampung profil, pemicu, konfirmasi, kuota dan horizon diagnosis; Filter entry menampung filter jarak; Risk management menampung Stop loss beserta buffer/rasio. Order Flow dan Position sizing saat ini kosong. Dataset dan periode memuat sumber, tanggal dan parameter run.
 
@@ -114,7 +114,7 @@ Laporkan jumlah trade, alasan exit, dan expectancy kotor serta net per arah dan 
 - Jalur pertama: close bar pemicu berada di VA profil yang berlaku selama bar tersebut. Long `VAL <= close < VAH`; short `VAL < close <= VAH`. Fill memakai print pertama bar berikutnya dan profil yang sudah diperbarui.
 - Jalur kedua: pada bar sesudah pemicu, long melintas dari bawah VAL ke dalam VA, short dari atas VAH ke dalam VA. Kedua harga dibandingkan dengan batas profil terbaru yang sama, sehingga perpindahan batas saja tidak mengonfirmasi. Fill memakai aggTrade berikutnya menurut ID, termasuk timestamp yang sama. Konfirmasi pada print terakhir bar memakai print pertama bar berikutnya dan profil terbaru.
 - `target_mode=poc` memilih POC; `opposite_va` memilih VAH long/VAL short. Untuk Extreme sumbernya profil yang berlaku saat fill. Mekanisme touch/reentry tetap memakai profil setup. Default GUI Extreme adalah opposite_va, mekanisme lama poc. TP/SL tetap setelah entry. Fill yang sudah melewati target atau kembali ke ekstrem percobaan dilewati.
-- `stop_mode=attempt_extreme` memakai minimum long/maksimum short sejak print pemicu hingga sebelum fill, tanpa buffer. Hanya tersedia untuk Extreme. `reward_risk` memakai jarak fill ke TP dibagi rasio `1`, `1.5`, `2/3`; rasio sebelum fee dan slippage. Stop `profile` hanya untuk mekanisme lama. Target 1R historis tetap terbaca pada konfigurasi historis.
+- `stop_mode=attempt_extreme` memakai minimum long/maksimum short sejak print pemicu hingga sebelum fill, tanpa buffer. Hanya tersedia untuk Extreme. `reward_risk` memakai jarak fill ke TP dibagi rasio terpilih sebelum fee dan slippage. Stop `profile` hanya untuk mekanisme lama. Target 1R historis tetap terbaca pada konfigurasi historis.
 - Enam tab GUI tetap. Setup dimulai dengan Mekanisme Harga, Interval bar, lalu Jendela rolling (24/100/200). Take profit dan Stop loss di Risk management. Pilihan bisa disweep secara independen pada kombinasi sah. Saat hanya Extreme, profil diagnostik pendek, batas konfirmasi lama, horizon diagnosis dan filter jarak POC disembunyikan dan tidak menambah job. Mekanisme campuran menampilkan kontrol terkait dan melaporkan kombinasi tidak sah di preview.
 - Kuota 24 jam, net-loss streak dan maksimum satu posisi mengikuti mekanisme keluarga yang ada. Jendela kuota dimulai saat pemicu ekstrem pertama, fill yang melampaui akhir jendela dilewati. Kandidat yang diblokir posisi dikonsumsi. Posisi terbuka pada akhir data dicatat sebagai tidak selesai, tanpa time exit.
 
@@ -226,7 +226,7 @@ $output = Join-Path $model 'runs/checkpoint_002_btcusdc_reproduction_001'
 $observeArgs = @(
     '-B', '-m', 'model_development.phase_1.observe', '--batch',
     '--model', "$model/strategy.py", '--grid-file', "$model/observe_btcusdc_checkpoint_002.json",
-    '--input', $snapshot, '--output', $output, '--cache-dir', 'tmp/cache/observe',
+    '--input', $snapshot, '--output', $output, '--cache-dir', "$model/runs/cache",
     '--start', '2024-02-01', '--end', '2026-11-30', '--venue', 'binance', '--id-policy', 'error',
     '--risk', '1.0', '--entry-fee-bps', '4.0', '--exit-fee-bps', '4.0',
     '--iteration', 'ITER-017', '--checkpoint', 'CHECKPOINT-002', '--inspection-status', 'development'
@@ -293,7 +293,7 @@ $output = Join-Path $model 'runs/checkpoint_003_injusdt_reproduction_001'
 $observeArgs = @(
     '-B', '-m', 'model_development.phase_1.observe', '--batch',
     '--model', "$model/strategy.py", '--grid-file', "$model/observe_injusdt_checkpoint_003.json",
-    '--input', $snapshot, '--output', $output, '--cache-dir', 'tmp/cache/observe',
+    '--input', $snapshot, '--output', $output, '--cache-dir', "$model/runs/cache",
     '--start', '2024-01-01', '--end', '2026-11-30', '--venue', 'binance', '--id-policy', 'error',
     '--risk', '1.0', '--entry-fee-bps', '5.0', '--exit-fee-bps', '5.0',
     '--iteration', 'ITER-017', '--checkpoint', 'CHECKPOINT-003', '--inspection-status', 'development'
@@ -308,6 +308,11 @@ execution. GUI Backtest mengekspor format ini. Ekuitas, risiko per trade dan
 leverage ditentukan untuk eksperimen Backtest yang bersangkutan.
 
 ## Riwayat iterasi
+
+### ITER-019 — 2026-12-26
+
+- Parent ITER-018. Observe dan Backtest menawarkan `stop_mode=reward_risk` dengan `reward_risk=1.2` dan `tp_atr_band="0.5-3"`. Jarak SL adalah 5/6 jarak TP dari fill. Filter menerima jarak TP minimal 0,5 dan kurang dari 3 kali ATR Wilder(14) dari candle 1H terakhir yang selesai.
+- Hipotesis pengujian ETHUSDC. Rentang lebih luas dapat menambah trade dengan target POC lebih jauh. Bandingkan jumlah trade, expectancy net dan kestabilan periode terhadap varian lama. Opsi ini belum diuji pada data pasar.
 
 ### ITER-018 — 2026-12-15
 

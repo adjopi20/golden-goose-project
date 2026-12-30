@@ -201,8 +201,9 @@ This is an engine repair; strategy rules and research iteration ID are unchanged
 
 ## Multi-asset parameter grid and reusable cache — 2026-10-31
 
-Global entrypoint: `research/observe.py --batch --model <script> --input <files...>
---grid-file <json> --cache-dir <shared cache> ...`. Batch selects the model dynamically,
+Global entrypoint: `model_development/phase_1/observe.py --batch --model <script> --input <files...>
+--grid-file <json> --output model_development/models/<model>/runs/<run_id> ...`.
+The cache defaults to the model's `runs/cache`. Batch selects the model dynamically,
 groups source paths by inferred instrument and expands the parameter grid. It does
 not mix instruments into one price/volume series or combine their capital. Each
 asset/configuration/submodel is independent. The full grid is preregistered output,

@@ -26,7 +26,10 @@ DAY = 24 * HOUR
 DISTANCE_ATR_BARS = 14
 EMA_SLOPE_BARS = 200
 SUPPORTS_RAW_BACKTEST = True
-TP_ATR_BANDS = {"0.5-1": (0.5, 1.0), "0.5-1.5": (0.5, 1.5), "0.5-2": (0.5, 2.0), "1-2": (1.0, 2.0)}
+TP_ATR_BANDS = {
+    "0.5-1": (0.5, 1.0), "0.5-1.5": (0.5, 1.5), "0.5-2": (0.5, 2.0),
+    "0.5-3": (0.5, 3.0), "1-2": (1.0, 2.0),
+}
 SL_ATR_BANDS = {"1-2": (1.0, 2.0), "1+": (1.0, float("inf"))}
 LANE = "rolling_volume_profile"
 DAILY_ENTRY_LIMITS = {"1x": 1, "2x": 2, "4x": 4, "unlimited": None}

@@ -216,6 +216,9 @@ def test_extreme_stop_geometry_and_hourly_atr_at_fill(direction):
         ("attempt_extreme", dict(tp_atr_band="0.5-2", sl_atr_band="off"), 2., 4.01, False, None),
         ("attempt_extreme", dict(tp_atr_band="0.5-2", sl_atr_band="off"), 2., 2/1.5, True, 2.),
         ("attempt_extreme", dict(tp_atr_band="0.5-2", sl_atr_band="off"), 2., 1., False, None),
+        ("reward_risk", dict(reward_risk=1.2, tp_atr_band="0.5-3", sl_atr_band="off"), 9., 4., True, 2/1.2),
+        ("reward_risk", dict(reward_risk=1.2, tp_atr_band="0.5-3", sl_atr_band="off"), 9., .8, True, 2/1.2),
+        ("reward_risk", dict(reward_risk=1.2, tp_atr_band="0.5-3", sl_atr_band="off"), 9., 2/3, False, None),
     ]:
         defaults = dict(minimum_stop_to_target=1.2, tp_atr_band="1-2", sl_atr_band="1-2")
         model = extreme_model(stop_mode=mode, calculation_timeframe="15m", max_holding_hours=24,

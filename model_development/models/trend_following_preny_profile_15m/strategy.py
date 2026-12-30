@@ -577,7 +577,7 @@ def prepare_backtest(a):
         metadata['strategy_config']['delta_gate'] = False
         metadata['timeframes'].pop('c1_atr')
     print('Phase 2: validating/reusing raw-derived minute data', flush=True)
-    cache_root = a.cache_dir or Path(__file__).resolve().parents[3] / 'tmp/cache/observe/HYPEUSDT'
+    cache_root = a.cache_dir or Path(__file__).resolve().parent / 'runs/cache/HYPEUSDT'
     minutes, cache = candle_cache([source_path], cache_root, id_policy=a.id_policy)
     if not {'buy_volume', 'sell_volume', 'delta'}.issubset(minutes):
         raise ValueError('C1 needs measured aggressor-side volume')

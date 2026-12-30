@@ -1,0 +1,22 @@
+{
+  "profile_mode": ["rolling", "anchored"],
+  "rolling_days": [7],
+  "range_days": [14],
+  "range_max_efficiency": [0.30],
+  "range_max_width_atr": [6.0],
+  "atr_days": [14],
+  "breakout_buffer_atr": [0.10],
+  "acceptance_days": [2],
+  "acceptance_volume_fraction": [0.50],
+  "ema_days": [50],
+  "ema_slope_days": [5],
+  "exit_days": [10],
+  "stop_buffer_atr": [0.10],
+  "profile_bins": [50],
+  "value_area_fraction": [0.70],
+  "directions": ["both"],
+  "variants": ["BCT"],
+  "base_timeframe": ["1d"],
+  "calculation_timeframe": ["1d"],
+  "evaluation_timeframe": ["1d"]
+}

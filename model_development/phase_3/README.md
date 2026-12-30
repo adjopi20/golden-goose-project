@@ -134,7 +134,8 @@ There is no fitted stress severity, threshold search, automatic chosen sizing, o
 ## Commands (PowerShell, repository root)
 
 ```powershell
-cd C:\Users\adjop\OneDrive\Documents\golden-goose-project
+cd C:\Users\adjop\Projects\golden-goose-project
+$runs = 'model_development/models/<model>/runs'
 $env:PYTHONPATH="."
 
 # Optional quick unit checks (no real-data study):
@@ -143,13 +144,13 @@ if ($LASTEXITCODE -ne 0) { throw "Unit checks failed." }
 
 .\.venv\Scripts\python.exe model_development/phase_3/evaluate.py --task kelly -- `
   --config model_development/phase_3/configs/three_shortlists_four_exits.json `
-  --output-dir reports/risk_research/three_shortlists_four_exits_v01/kelly `
+  --output-dir "$runs/three_shortlists_four_exits_v01/kelly" `
   --resamples 2000 --block-days 7 --seed 20260927
 if ($LASTEXITCODE -ne 0) { throw "Kelly failed; do not analyze incomplete output." }
 
 .\.venv\Scripts\python.exe model_development/phase_3/evaluate.py --task monte-carlo -- `
   --config model_development/phase_3/configs/three_shortlists_four_exits.json `
-  --output-dir reports/risk_research/three_shortlists_four_exits_v01/stress `
+  --output-dir "$runs/three_shortlists_four_exits_v01/stress" `
   --simulations 5000 --seed 20260927
 if ($LASTEXITCODE -ne 0) { throw "Stress failed; do not analyze incomplete output." }
 ```
@@ -204,7 +205,7 @@ Dates refer to eligible ENTRY sessions; final next-day exit may fall after end_d
 ## Selected-run trade-order shuffle
 
 Use the existing public runner with `--task monte-carlo --run <completed-run-folder>
---output <new-evaluation-folder> --mc-method trade-shuffle --simulations 500 --seed 20261106`.
+--output model_development/models/<model>/runs/<new-evaluation-folder> --mc-method trade-shuffle --simulations 500 --seed 20261106`.
 The default method remains `calendar-bootstrap`.
 
 Trade shuffle permutes all selected closed trades without replacement. Each trade,

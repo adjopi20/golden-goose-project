@@ -1,0 +1,13 @@
+{
+  "profile_window": "previous_ny_24h",
+  "setup": {
+    "candle_timeframe": "aggtrades",
+    "open_location": "both",
+    "outside_route": "wait",
+    "boundary_selection": "first",
+    "setup_pattern": "first_touch",
+    "entry_timing": "on_setup"
+  },
+  "reward_risk": 1.0,
+  "fee_bps": 5.0
+}

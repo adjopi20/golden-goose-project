@@ -2,7 +2,7 @@
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_with_rolling_volume_profile",
   "strategy_title": "Mean Reversion with Rolling Volume Profile",
-  "updated": "2026-12-15",
+  "updated": "2026-12-26",
   "source": [
     "model_development/models/mean_reversion_with_rolling_volume profile/strategy.py",
     "model_development/models/mean_reversion_with_rolling_volume profile/RULES.md"
@@ -113,7 +113,7 @@
     {
       "id": "target_mode",
       "runner_key": "target_mode",
-      "gui_title": "Take profit",
+      "gui_title": "Take Profit",
       "default": "poc",
       "supported": true,
       "alternatives": [
@@ -132,7 +132,7 @@
     {
       "id": "stop_mode",
       "runner_key": "stop_mode",
-      "gui_title": "Stop loss",
+      "gui_title": "Stop Loss",
       "default": "profile",
       "supported": true,
       "alternatives": [
@@ -185,6 +185,10 @@
         {
           "value": 1.0,
           "label": "1:1 · SL 1× TP"
+        },
+        {
+          "value": 1.2,
+          "label": "1,2:1 · SL ⅚× TP"
         },
         {
           "value": 1.5,
@@ -259,7 +263,7 @@
     {
       "id": "max_holding_hours",
       "runner_key": "max_holding_hours",
-      "gui_title": "Maksimum holding",
+      "gui_title": "Max Holding Period",
       "default": null,
       "supported": true,
       "alternatives": [
@@ -304,7 +308,7 @@
         }
       ],
       "help": "Setiap jendela 24 jam dimulai dari setup valid pertama dan menghitung entry yang terisi. Mode 4× berhenti menerima entry setelah dua rugi net berturut-turut dalam jendela tersebut.",
-      "tab": "Setup"
+      "tab": "Risk management"
     },
     {
       "id": "max_poc_distance",
@@ -397,6 +401,10 @@
         {
           "value": "0.5-2",
           "label": "0,5–<2 ATR"
+        },
+        {
+          "value": "0.5-3",
+          "label": "0,5–<3 ATR"
         },
         {
           "value": "1-2",
@@ -575,8 +583,8 @@
       "horizon_hours"
     ],
     "pending": [],
-    "last_sync": "2026-12-15",
-    "verification": "Observe and Backtest share catalogue fields and conditional sweep. Backtest dispatch uses Phase2 raw-print lifecycle, independent equity-risk accounts and leverage caps. Synthetic GUI/CLI, fills, diagnostics and monthly source checks accompany ITER-018."
+    "last_sync": "2026-12-26",
+    "verification": "Observe and Backtest share the 1.2:1 reward:risk stop and [0.5, 3) TP/ATR band. Synthetic GUI, grid and fill checks accompany ITER-019."
   },
-  "iteration": "ITER-018"
+  "iteration": "ITER-019"
 }

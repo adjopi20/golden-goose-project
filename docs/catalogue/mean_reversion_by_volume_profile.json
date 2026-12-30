@@ -1,11 +1,11 @@
 {
   "schema": "catalogue_v1",
   "strategy": "mean_reversion_by_volume_profile",
-  "updated": "2026-11-30",
+  "updated": "2026-12-19",
   "source": [
-    "model_development/models/mean_reversion_by_volume_profile/frozen_sizing_v31/backtest.py"
+    "model_development/models/mean_reversion_by_volume_profile/strategy.py"
   ],
-  "scope": "Independent entry-filter controls approved in this conversation. Existing setup catalogue remains pending.",
+  "scope": "Maintained strategy.py entry filters and NY session entry policy.",
   "fields": [
     {
       "id": "distance_filter",
@@ -84,6 +84,191 @@
           "help": "Cukup jarak minimum ATAU lokasi open lolos. Setup tetap berlaku."
         }
       ]
+    },
+    {
+      "id": "max_fee_r",
+      "runner_key": "max_fee_r",
+      "gui_title": "Maksimum fee/R",
+      "default": null,
+      "group": "Filter entry",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off",
+          "help": "Estimasi round-trip pada harga entry dibagi risiko awal; tepat ambang lolos."
+        },
+        {
+          "value": 0.1,
+          "label": "0,10R",
+          "help": "Estimasi round-trip pada harga entry dibagi risiko awal; tepat ambang lolos."
+        },
+        {
+          "value": 0.2,
+          "label": "0,20R",
+          "help": "Estimasi round-trip pada harga entry dibagi risiko awal; tepat ambang lolos."
+        },
+        {
+          "value": 0.5,
+          "label": "0,50R",
+          "help": "Estimasi round-trip pada harga entry dibagi risiko awal; tepat ambang lolos."
+        }
+      ]
+    },
+    {
+      "id": "max_fee_tp",
+      "runner_key": "max_fee_tp",
+      "gui_title": "Maksimum fee/TP",
+      "default": null,
+      "group": "Filter entry",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": null,
+          "label": "Off",
+          "help": "Estimasi fee entry dan exit di TP dibagi potensi profit gross; tepat ambang lolos."
+        },
+        {
+          "value": 0.1,
+          "label": "10%",
+          "help": "Estimasi fee entry dan exit di TP dibagi potensi profit gross; tepat ambang lolos."
+        },
+        {
+          "value": 0.2,
+          "label": "20%",
+          "help": "Estimasi fee entry dan exit di TP dibagi potensi profit gross; tepat ambang lolos."
+        },
+        {
+          "value": 0.5,
+          "label": "50%",
+          "help": "Estimasi fee entry dan exit di TP dibagi potensi profit gross; tepat ambang lolos."
+        }
+      ]
+    },
+    {
+      "id": "tp_atr_band",
+      "runner_key": "tp_atr_band",
+      "gui_title": "Jarak TP / ATR 1H",
+      "default": "off",
+      "group": "Filter entry",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": "off",
+          "label": "Off",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "0.5-1",
+          "label": "0,5–<1 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "0.5-2",
+          "label": "0,5–<2 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "1-2",
+          "label": "1–<2 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "0.5-3",
+          "label": "0,5–<3 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "1-3",
+          "label": "1–<3 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "2-3",
+          "label": "2–<3 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "0.5+",
+          "label": "≥0,5 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "1+",
+          "label": "≥1 ATR",
+          "help": "Jarak calon entry ke POC dibagi Wilder ATR(14) candle 1H selesai; batas bawah inklusif, atas eksklusif."
+        },
+        {
+          "value": "2+",
+          "label": ">=2 ATR",
+          "help": "Jarak entry ke POC minimal dua Wilder ATR14 candle 1H selesai."
+        }
+      ]
+    },
+    {
+      "id": "ema_endpoint_filter",
+      "runner_key": "ema_endpoint_filter",
+      "gui_title": "EMA200 1H endpoint slope",
+      "default": false,
+      "group": "Filter entry",
+      "supported": true,
+      "alternatives": [
+        {
+          "value": false,
+          "label": "Off",
+          "help": "Bandingkan titik terakhir dan pertama dari 200 titik EMA200 1H selesai (lag 199 jam). Long slope ≥0, short ≤0, datar lolos. Memerlukan 399 candle 1H; tidak menunggu candle baru."
+        },
+        {
+          "value": true,
+          "label": "On",
+          "help": "Bandingkan titik terakhir dan pertama dari 200 titik EMA200 1H selesai (lag 199 jam). Long slope ≥0, short ≤0, datar lolos. Memerlukan 399 candle 1H; tidak menunggu candle baru."
+        }
+      ]
+    },
+    {
+      "id": "retry_failed_candidate",
+      "runner_key": "retry_failed_candidate",
+      "gui_title": "Cari ulang kandidat gagal",
+      "group": "Filter entry",
+      "supported": true,
+      "default": false,
+      "alternatives": [
+        {
+          "value": false,
+          "label": "Off",
+          "help": "Kandidat gagal mengakhiri kesempatan sesi."
+        },
+        {
+          "value": true,
+          "label": "On - cooldown 60 menit",
+          "help": "Setelah gagal filter, tunggu 60 menit dari kandidat tersebut dan harga kembali ketat ke dalam VA. Ambil touch baru setelah keduanya terpenuhi. Kandidat gagal berikutnya memulai ulang cooldown."
+        }
+      ]
+    },
+    {
+      "id": "session_entry_profile",
+      "runner_key": "session_entry_profile",
+      "gui_title": "Maksimum entry per sesi NY",
+      "group": "Risk management",
+      "supported": true,
+      "default": "1x",
+      "alternatives": [
+        {
+          "value": "1x",
+          "label": "1x",
+          "help": "Maksimal satu entry terisi per sesi NY."
+        },
+        {
+          "value": "2x",
+          "label": "2x",
+          "help": "Maksimal dua entry terisi per sesi NY."
+        },
+        {
+          "value": "4x",
+          "label": "4x - stop dua net loss berturut-turut",
+          "help": "Maksimal empat entry terisi, berhenti sesudah dua trade rugi net berturut-turut pada sesi NY yang sama. Net nol atau positif mereset streak. Satu posisi aktif. Sesudah exit, wajib kembali ke dalam VA dan touch baru tanpa cooldown."
+        }
+      ]
     }
   ],
   "resolution": {
@@ -97,12 +282,18 @@
       "distance_filter",
       "location_filter",
       "filter_operator",
-      "monthly_dataset"
+      "monthly_dataset",
+      "max_fee_r",
+      "max_fee_tp",
+      "tp_atr_band",
+      "ema_endpoint_filter",
+      "retry_failed_candidate",
+      "session_entry_profile"
     ],
     "pending": [
       "Existing setup catalogue"
     ],
-    "last_sync": "2026-12-14",
-    "verification": "Monthly asset AppTest and synthetic archive/monthly Observe/Backtest parity passed, including native repair, NY DST and warm cache."
+    "last_sync": "2026-12-19",
+    "verification": "Observe/Backtest AppTest, synthetic session chronology and normal runner verification; see session log."
   }
 }

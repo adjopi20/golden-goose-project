@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def environment(tmp_path, monkeypatch):
+    # Tests switch catalogue roots; Streamlit cache survives separate AppTest instances.
+    import streamlit as st
+    st.cache_data.clear()
     monkeypatch.setenv("GG_DATASET_ROOT", str(tmp_path / "datasets"))
     if hasattr(run, "JOBS"):
         monkeypatch.setattr(run, "JOBS", tmp_path / "jobs")
@@ -25,7 +28,7 @@ def environment(tmp_path, monkeypatch):
     model = tmp_path / plan.ROLLING_PROFILE / "strategy.py"
     model.parent.mkdir()
     model.write_bytes(run.ROLLING_MODEL.read_bytes())
-    for name, value in dict(STORAGE=storage, JOBS=tmp_path / "jobs", CACHE=tmp_path / "cache",
+    for name, value in dict(STORAGE=storage,
                             ROLLING_MODEL=model, VP_RUNS=tmp_path / "vp").items():
         monkeypatch.setattr(run, name, value)
     monkeypatch.setattr(results, "MODELS", tmp_path)
@@ -77,8 +80,8 @@ def test_extreme_controls_and_independent_sweep(environment):
     window_widget.set_value(["200x1h", "24x1h", "64x15m"]).run()
     assert not app.exception
     assert any("Long close > open, short close < open" in caption.value for caption in app.caption)
-    assert input_by_label(app.button_group, "Take profit").value == ["opposite_va"]
-    assert input_by_label(app.button_group, "Stop loss").value == ["attempt_extreme"]
+    assert input_by_label(app.button_group, "Take Profit").value == ["opposite_va"]
+    assert input_by_label(app.button_group, "Stop Loss").value == ["attempt_extreme"]
     choices = defaults()
     choices.update(entry_mode=["extreme"], rolling_window=["24x1h", "64x15m"],
                    target_mode=["poc", "opposite_va"], stop_mode=["attempt_extreme", "reward_risk"],
@@ -122,18 +125,56 @@ def test_extreme_controls_and_independent_sweep(environment):
     assert variation_value("max_fee_tp", .10) == "10%"
 
 
+@pytest.mark.parametrize("mode", ["Observe", "Backtest"])
+def test_extreme_gui_reward_risk_and_wide_tp_atr(environment, mode):
+    _, dataset, _ = environment
+    app = open_app(environment)
+    app.radio[0].set_value(mode).run()
+    input_by_label(app.selectbox, "Sumber data").select("Arsip Parquet").run()
+    input_by_label(app.button_group, "Mekanisme Harga").set_value(["extreme"]).run()
+    input_by_label(app.button_group, "Jendela rolling").set_value(["24x1h"])
+    input_by_label(app.button_group, "Take Profit").set_value(["poc"])
+    input_by_label(app.button_group, "Stop Loss").set_value(["reward_risk"]).run()
+    reward = input_by_label(app.button_group, "Reward:Risk")
+    band = input_by_label(app.button_group, "Jarak TP / ATR 1H")
+    assert "1,2:1 · SL ⅚× TP" in reward.options
+    assert "0,5–<3 ATR" in band.options
+    reward.set_value([1.2])
+    band.set_value(["0.5-3"])
+    if mode == "Observe":
+        input_by_label(app.number_input, "Risiko tetap per trade (quote)").set_value(1.)
+    input_by_label(app.selectbox, "Dataset dari storage").select(dataset.name).run()
+    for widget in app.date_input:
+        widget.set_value(date(2025, 1, 20))
+    input_by_label(app.toggle, "Pratinjau kombinasi").set_value(True).run()
+    assert not app.exception and any("1 siap" in e.value for e in app.subheader)
+    input_by_label(app.button, "Run").click().run()
+    request, = (run.ROLLING_MODEL.parent / "runs" / ".jobs").glob("*/job.json")
+    grid = run.read_json(request.with_name("grid.json"))
+    case, = grid if mode == "Observe" else grid["model_cases"]
+    assert case["reward_risk"] == 1.2 and case["tp_atr_band"] == "0.5-3"
+    assert case["stop_mode"] == "reward_risk" and case["target_mode"] == "poc"
+    run.worker(request.parent.name)
+    saved = run.read_json(request)
+    assert saved["status"] == "complete", saved.get("error")
+    receipt = read_batch(run.job_output(saved) / "run.json", verify=True)
+    job, = receipt["jobs"]
+    config = job["configuration"] if mode == "Observe" else job["model_config"]
+    assert config["reward_risk"] == 1.2 and config["tp_atr_band"] == "0.5-3"
+
+
 def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environment):
     _, dataset, _ = environment
     app = open_app(environment)
     input_by_label(app.button_group, "Mekanisme Harga").set_value(["extreme"]).run()
     input_by_label(app.button_group, "Jendela rolling").set_value(["24x1h", "64x15m"])
     input_by_label(app.button_group, "Batas trade harian").set_value(["4x"])
-    input_by_label(app.button_group, "Take profit").set_value(["poc"])
-    input_by_label(app.button_group, "Stop loss").set_value([
+    input_by_label(app.button_group, "Take Profit").set_value(["poc"])
+    input_by_label(app.button_group, "Stop Loss").set_value([
         "attempt_extreme", "attempt_extreme_minimum", "reward_risk"]).run()
     selection = {"Jarak TP / ATR 1H": ["off", "0.5-1", "1-2"], "Jarak SL / ATR 1H": ["off", "1-2"],
                  "Jarak minimum SL terhadap TP": [1., 1.2], "Syarat jarak SL ekstrem terhadap TP": [None, 1.2, 1.5],
-                 "Reward:Risk": [2/3], "Maksimum holding": [None, 24, 48], "Maksimum fee/R": [None, .05],
+                 "Reward:Risk": [2/3], "Max Holding Period": [None, 24, 48], "Maksimum fee/R": [None, .05],
                  "Maksimum fee/TP": [None, .15, .25]}
     for label, values in selection.items():
         input_by_label(app.button_group, label).set_value(values)
@@ -164,10 +205,10 @@ def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environm
     # Dispatch a small real sweep on the synthetic data.
     bands = ["0.5-1.5", "0.5-2"]
     minimum_rewards = [None, 1/1.5, .5, .4]
-    for label, value in {"Jendela rolling": ["64x15m"], "Stop loss": ["attempt_extreme_minimum"],
+    for label, value in {"Jendela rolling": ["64x15m"], "Stop Loss": ["attempt_extreme_minimum"],
                          "Jarak TP / ATR 1H": bands, "Jarak SL / ATR 1H": ["1+"],
                          "Maksimum jarak SL terhadap TP": minimum_rewards,
-                         "Jarak minimum SL terhadap TP": [.8], "Maksimum holding": [24, 48],
+                         "Jarak minimum SL terhadap TP": [.8], "Max Holding Period": [24, 48],
                          "Maksimum fee/R": [None], "Maksimum fee/TP": [.25]}.items():
         input_by_label(app.button_group, label).set_value(value)
     app.run()
@@ -175,7 +216,8 @@ def test_extreme_gui_dispatches_new_conditions_and_old_ratio_comparison(environm
     button = input_by_label(app.button, "Run")
     assert not button.proto.disabled, [e.value for e in app.info]
     button.click().run()
-    request = next(run.JOBS.glob("*/job.json"))
+    request = next(((run.ROLLING_MODEL.parent / "runs" / ".jobs")
+                    if hasattr(run, "job_directory") else run.JOBS).glob("*/job.json"))
     grid = json.loads(request.with_name("grid.json").read_text())
     axes = {(h, band, ratio) for h in (24, 48) for band in bands for ratio in minimum_rewards}
     assert {(c["max_holding_hours"], c["tp_atr_band"], c["min_reward_risk"]) for c in grid} == axes
@@ -274,16 +316,16 @@ def test_apptest_run_baseline_matches_cli_and_preserves_receipt(environment):
             continue
         assert input_by_label(app.button_group,field["gui_title"]).value == [field["default"]]
     assert [tab.label for tab in app.tabs[:6]] == ["Setup", "Order Flow", "Filter entry", "Risk management", "Position sizing", "Dataset dan periode"]
-    assert input_by_label(app.button_group,"Take profit").value == ["poc"]
+    assert input_by_label(app.button_group,"Take Profit").value == ["poc"]
     input_by_label(app.selectbox,"Dataset dari storage").select(dataset.name).run()
-    for label in ["Tanggal mulai UTC", "Tanggal terakhir UTC (inklusif)"]:
+    for label in ["Tanggal mulai", "Tanggal terakhir (inklusif)"]:
         input_by_label(app.date_input,label).set_value(date(2025,1,20))
     input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
     input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True).run()
     assert any("1 siap" in e.value for e in app.subheader)
     input_by_label(app.button,"Run").click().run()
     assert not app.exception and len(calls)==1
-    request=next(run.JOBS.glob("*/job.json"))
+    request=next((run.ROLLING_MODEL.parent / "runs" / ".jobs").glob("*/job.json"))
     run_id=request.parent.name
     saved=run.read_json(request)
     assert saved["settings"]==settings(dataset)
@@ -360,7 +402,8 @@ def test_backtest_gui_sweep_dispatches_geometric_runner(environment, monkeypatch
     button = input_by_label(app.button, "Run")
     assert not button.proto.disabled, [e.value for e in app.info]
     button.click().run()
-    request = next(run.JOBS.glob("*/job.json"))
+    request = next(((run.ROLLING_MODEL.parent / "runs" / ".jobs")
+                    if hasattr(run, "job_directory") else run.JOBS).glob("*/job.json"))
     saved = run.read_json(request)
     grid = run.read_json(request.with_name("grid.json"))
     assert grid["execution"] == {"risk_fraction": [.01]}
@@ -455,15 +498,16 @@ def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeyp
     assert assets.options==["TESTUSDT · terakhir 2025-02"]
     assets.select(assets.options[0]).run()
     assert any("Data tersedia" in caption.value for caption in app.caption)
-    for label in ["Tanggal mulai UTC","Tanggal terakhir UTC (inklusif)"]:
+    for label in ["Tanggal mulai","Tanggal terakhir (inklusif)"]:
         input_by_label(app.date_input,label).set_value(date(2025,2,1))
     input_by_label(app.number_input,"Risiko tetap per trade (quote)").set_value(10.)
     input_by_label(app.toggle,"Pratinjau kombinasi").set_value(True)
     app.run()
     assert not app.exception
+    assert not input_by_label(app.button,"Run").disabled, ([message.value for message in app.info], [(item.label, item.value) for item in app.date_input])
     input_by_label(app.button,"Run").click().run()
     assert not app.exception and len(calls)==1
-    request=next(run.JOBS.glob("*/job.json"))
+    request=next((run.ROLLING_MODEL.parent / "runs" / ".jobs").glob("*/job.json"))
     monthly=run.read_json(request)
     assert monthly["settings"]["pilot"]["segment"]=="main"
     assert {part["month"] for part in monthly["monthly_parts"]}=={"2025-01","2025-02"}
@@ -475,10 +519,11 @@ def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeyp
     cases,_,_=plan.rolling_profile_cases(defaults())
     monthly_id = run.launch_run(monthly["settings"], cases)
     run.worker(monthly_id)
-    warm_job = run.read_json(run.JOBS/monthly_id/"job.json")
+    warm_job = run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/monthly_id/"job.json")
     assert warm_job["status"] == "complete"
     first_job = run.read_json(request)
     assert first_job["source"] == warm_job["source"]
+    assert Path(first_job["source"][0]["path"]).is_relative_to(run.ROLLING_MODEL.parent / "runs" / "cache")
     assert not first_job["research_data"]["snapshot_cache"]["reused"]
     assert warm_job["research_data"]["snapshot_cache"]["reused"]
     warm = read_batch(run.job_output(warm_job)/"run.json", verify=True)
@@ -489,7 +534,7 @@ def test_monthly_asset_runs_same_rolling_observe_as_archive(environment, monkeyp
 
     archive_id=run.launch_run({**settings(dataset),"first":"2025-02-01","last":"2025-02-01"},cases)
     run.worker(archive_id)
-    archive=run.read_json(run.JOBS/archive_id/"job.json")
+    archive=run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/archive_id/"job.json")
     assert archive["status"]=="complete"
     archive_ledger=pd.read_parquet(run.job_output(archive)/"trades.parquet").drop(columns="run_id")
     fields=["entry_timestamp_ms","exit_timestamp_ms","entry_price","exit_price",
@@ -515,7 +560,7 @@ def test_apptest_multiple_values_preview_and_worker_jobs(environment):
     input_by_label(app.button_group,"Jendela rolling").set_value(["200x1h"])
     input_by_label(app.button_group,"Profil volume terbaru (bar)").set_value([24,48])
     input_by_label(app.button_group,"Batas trade harian").set_value(["1x", "2x"])
-    input_by_label(app.button_group,"Stop loss").set_value(["profile", "reward_risk"]).run()
+    input_by_label(app.button_group,"Stop Loss").set_value(["profile", "reward_risk"]).run()
     input_by_label(app.button_group,"Buffer stop").set_value([0., .001])
     input_by_label(app.button_group,"Reward:Risk").set_value([1., 1.5, 2/3])
     input_by_label(app.button_group,"Maksimum jarak POC ke entry").set_value([0., .03])
@@ -528,7 +573,7 @@ def test_apptest_multiple_values_preview_and_worker_jobs(environment):
     assert not app.exception
     assert any("80 siap" in e.value for e in app.subheader)
     input_by_label(app.button,"Run").click().run()
-    request=next(run.JOBS.glob("*/job.json"))
+    request=next((run.ROLLING_MODEL.parent / "runs" / ".jobs").glob("*/job.json"))
     grid = json.loads(request.with_name("grid.json").read_text())
     assert len(grid)==80
     assert all(case["target_mode"] == "poc" for case in grid)
@@ -547,13 +592,13 @@ def test_worker_requires_final_ledger(environment, monkeypatch):
     _, dataset, _ = environment
     cases, _, _ = plan.rolling_profile_cases(defaults())
     run_id = run.launch_run(settings(dataset), cases)
-    output = run.job_output(run.read_json(run.JOBS / run_id / "job.json"))
+    output = run.job_output(run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs") / run_id / "job.json"))
     def incomplete_runner(args):
         output.mkdir(parents=True)
         run.write_json_atomic(output / "run.json", {"status": "complete"})
     monkeypatch.setattr("model_development.phase_1.observe.main", incomplete_runner)
     run.worker(run_id)
-    saved = run.read_json(run.JOBS / run_id / "job.json")
+    saved = run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs") / run_id / "job.json")
     assert saved["status"] == "failed"
     assert not (output / "trades.parquet").exists()
 
@@ -588,7 +633,7 @@ def test_native_repair_reads_through_existing_observe_entry(environment,monkeypa
     cases,_,_=plan.rolling_profile_cases(defaults())
     selected={**settings(dataset),'dataset':None,'pilot':dict(backend='monthly',venue='binance',product='usd-m',symbol='TESTUSDT',segment='main')}
     run_id=run.launch_run(selected,cases);run.worker(run_id)
-    job=run.read_json(run.JOBS/run_id/'job.json')
+    job=run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/run_id/'job.json')
     assert job['status']=='complete',job.get('error')
     result=read_batch(run.job_output(job)/'run.json',verify=True)
     contract=result['research_data']['event_contract']
@@ -601,7 +646,7 @@ def test_native_repair_reads_through_existing_observe_entry(environment,monkeypa
     # A compatible repeat pins/reuses the same repaired snapshot, not the old source.
     repeat=run.launch_run(selected,cases)
     run.worker(repeat)
-    second=run.read_json(run.JOBS/repeat/'job.json')
+    second=run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/repeat/'job.json')
     assert second['status']=='complete',second.get('error')
     assert second['research_data']['snapshot_cache']['reused']
     assert second['research_data']['event_contract']==contract
@@ -631,7 +676,7 @@ def test_18_raw_observe_jobs_survive_locked_staging(environment,monkeypatch):
         held.setattr(Path,'unlink',denied)
         run_id=run.launch_run(settings(dataset),cases)
         run.worker(run_id)
-        request=run.read_json(run.JOBS/run_id/'job.json')
+        request=run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/run_id/'job.json')
         assert request['status']=='complete',request.get('error')
         output=run.job_output(request)
         records=list(storage.checkpoint_records(output))
@@ -658,7 +703,7 @@ def test_observe_keeps_primary_error_when_failure_recording_fails(environment,mo
     monkeypatch.setattr(storage.BatchStore,'add',primary)
     monkeypatch.setattr(storage.BatchStore,'fail',secondary)
     run_id=run.launch_run(settings(dataset),cases);run.worker(run_id)
-    request=run.read_json(run.JOBS/run_id/'job.json')
+    request=run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/run_id/'job.json')
     assert request['status']=='failed' and 'primary Observe checkpoint failure' in request['error']
     assert 'primary Observe checkpoint failure' in capsys.readouterr().err
     assert 'secondary failure recording' in caplog.text
@@ -678,7 +723,43 @@ def test_gui_status_failure_keeps_primary_traceback(environment,monkeypatch,caps
     run.worker(run_id)
     assert 'primary runner failure' in capsys.readouterr().err
     assert 'secondary GUI status failure' in caplog.text
-    assert run.read_json(run.JOBS/run_id/'job.json')['status']!='complete'
+    assert run.read_json((run.ROLLING_MODEL.parent / "runs" / ".jobs")/run_id/'job.json')['status']!='complete'
+
+
+@pytest.mark.parametrize("planner",["burst_plan","volume_profile_plan","rolling_profile_plan"])
+@pytest.mark.parametrize("mode",["Observe","Backtest"])
+def test_shared_gui_titles_locations_order_and_dispatch(environment,monkeypatch,planner,mode):
+    from model_development import research_gui as gui
+    captured=[]
+    monkeypatch.setattr(gui,"finish_sweep",lambda settings,*a:captured.append(dict(settings)))
+    app=AppTest.from_string(
+        f"from model_development.research_gui import {planner}\n{planner}({mode!r})",
+        default_timeout=30).run()
+    assert not app.exception
+    assert [tab.label for tab in app.tabs]==gui.SWEEP_TABS
+    tabs={tab.label:tab for tab in app.tabs}
+    size=tabs["Position sizing"]
+    dataset=tabs["Dataset dan periode"]
+    names=[n.label for n in size.number_input]
+    if mode=="Observe":
+        assert names[0]=="Risiko tetap per trade (quote)"
+        assert "Risiko tetap per trade (quote)" not in [n.label for n in dataset.number_input]
+        input_by_label(size.number_input,"Risiko tetap per trade (quote)").set_value(12.).run()
+        assert captured[-1]["quote_risk"]==12.
+    else:
+        assert names[:3]==["Ekuitas awal","Risiko per trade (%)","Leverage maksimum"]
+        input_by_label(size.number_input,"Risiko per trade (%)").set_value(1.25).run()
+        assert captured[-1]["risk_pct"]==1.25
+    assert "Fee per sisi (bps)" in [n.label for n in dataset.number_input]
+    labels=[w.label for w in tabs["Filter entry"].button_group]
+    assert labels[0]=="Maksimum fee/R"
+    risklabels=[w.label for w in tabs["Risk management"].button_group]
+    if planner!="volume_profile_plan":
+        assert "Stop Loss" in risklabels and "Max Holding Period" in risklabels
+        assert risklabels.index("Stop Loss")<risklabels.index("Max Holding Period")
+        assert "Batas trade harian" in risklabels
+        assert "Batas trade harian" not in [w.label for w in tabs["Setup"].button_group]
+    assert not app.exception
 
 
 @pytest.mark.parametrize("mode", ["Observe", "Backtest"])
@@ -709,7 +790,7 @@ def test_available_history_cli_gui_parity(environment, mode, cold):
     ident = run.launch_run(chosen, cases)
     run.worker(ident)
     request = run.read_json((run.job_directory(dict(settings=chosen,id=ident))
-                             if hasattr(run, "job_directory") else run.JOBS/ident)/"job.json")
+                             if hasattr(run, "job_directory") else run.RUNS/ident)/"job.json")
     assert request["status"] == "complete", request.get("error")
     gui = run.job_output(request)
     receipt = read_batch(gui/"run.json", verify=True)

@@ -1,0 +1,11 @@
+[
+  {
+    "ema_days": 20,
+    "slope_days": 5,
+    "breakout_days": 20,
+    "pullback_days": 3,
+    "profile_bins": 50,
+    "value_area_fraction": 0.70,
+    "stop_buffer": 0.01
+  }
+]

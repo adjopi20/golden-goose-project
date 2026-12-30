@@ -192,6 +192,7 @@ class Lane:
         self.pending_fills = {}
         self.record_trade_outcome = getattr(model, "record_trade_outcome", None)
         self.record_observation_exit = getattr(model, "record_observation_exit", None)
+        self.decision_exit_reason = getattr(model, "decision_exit_reason", None)
         self.cursor = None
         self.closed = self.blocks = 0
 
@@ -279,6 +280,15 @@ class Lane:
         self.model.position_blocks.clear()
         for key,portfolio in self.portfolios.items():
             if portfolio.position is not None:
+                # A pending crossing already owns this print. Otherwise a newly
+                # closed candle may request an exit before processing this print.
+                if self.decision_exit_reason is not None and key not in self.pending_fills:
+                    reason = self.decision_exit_reason(key)
+                    if reason:
+                        from utils.engine.adapters.paper_execution import Config, close_position
+                        close_position(portfolio, tick, reason, Config(fee_bps=self.args.exit_fee_bps))
+                        self.exit(key, tick)
+                        continue
                 self.on_print(key,ref)
                 continue
             if key not in self.model.pending:

@@ -1,12 +1,265 @@
-# Current BNBUSDC and LTCUSDC checkpoints
+# CHECKPOINT-007 — SOLUSDC 0049 — 2026-12-29
 
-BNBUSDC CHECKPOINT-003 and LTCUSDC CHECKPOINT-005 are the owner-selected frozen
-configurations. See [checkpoint index](checkpoints/index.json), the exact
-checkpoint contracts, and [live deployment instructions](../../../live_trading/deploy/README.md).
-Research run artifacts remain local; frozen source dependency pins are in archive/pinned_sources.
-The older LTC v31 selection is superseded.
+Pemilik memilih SOLUSDC_0049 dari `gui_20261228_173516_756863_4d095669`.
+[Checkpoint](checkpoints/checkpoint_007_solusdc.json) mengikat konfigurasi,
+ledger, sumber dan hasil analisis. Observe 1 Februari 2024–29 November 2026
+memakai risiko tetap 1 USDC dan fee 4 bps per sisi. Dari 90 trade, WR 67,78%,
+PF 1,768, gross +32,49R, fee 8,55R, net +23,94R, expectancy +0,266R, max DD
+4,12R dan loss streak 2. Seluruh 13 jendela rolling 8 bulan positif, terburuk
++1,54R. Periode ini dipakai untuk seleksi pengembangan.
 
-# Selected research reference — 2026-11-02
+Previous NY24H, 50 bin, VA70%, aggTrades. NY open di luar VA termasuk batas.
+Tunggu first touch di sisi open (favored), lalu nilai transaksi berikutnya
+berdasarkan urutan ID, termasuk jika waktunya sama. Jarak ke POC minimal
+0,5% dan TP/ATR14 1H dari candle selesai dalam rentang 0,5–<1. Filter biaya,
+lokasi tambahan, EMA dan Order Flow off. Jika gagal filter, tunggu 60 menit
+dari next print dan minta harga kembali ke dalam VA sebelum sentuhan berikutnya.
+Maksimum 1 trade per sesi, RR 1:1, target POC, exit paling lambat NY09:30 berikutnya.
+
+[Paket live lokal](../../../live_trading/live_model/mean_reversion_by_volume_profile/solusdc/contract.json)
+menyimpan touch dalam jurnal. Kedua print harus fresh, dengan batas eksekusi
+10 detik setelah next print dan sebelum akhir sesi. Entry market, TP LIMIT
+penuh, SL native berdasarkan harga fill. Periksa ulang jarak dan ATR pada
+quote dan fill. Usulan 100 USDC, risiko 1% equity jurnal sendiri dan leverage
+maksimal 5× menunggu persetujuan. Preflight, warm-up dan aktivasi masih terbuka.
+
+# CHECKPOINT-006 — ETHUSDC 0008 — 2026-12-26
+
+Pemilik memilih ETHUSDC_0008 dari `ethusdc_finalized_20261225_095434_a0f5077f`.
+[Kontrak](checkpoints/checkpoint_006_ethusdc.json) mengikat konfigurasi, sumber
+Observe, bukti finalisasi dari 37 checkpoint dan hasil analisis.
+Previous NY24H, 50 bin, VA70%, aggTrades, outside-inclusive, wait, favored,
+first touch/on_setup, minimum 0,5% dan TP/ATR14 1H 0,5–<3, RR1,2.
+Retry 60 menit setelah gagal filter dan rearm dari dalam VA. Maksimum satu
+entry per sesi. Target POC, SL sesuai RR, time exit sebelum NY09:30.
+
+Observe 1 Februari 2024–29 November 2026, risiko tetap 1 USDC dan fee 4 bps/sisi.
+201 trade, WR 56,22%, PF 1,278, gross +43,88R, fee 18,18R, net +25,69R,
+expectancy +0,128R, DD 9,12R, loss streak 7. Rolling 8 bulan positif 8/13.
+Hasil untuk seleksi pengembangan. Paket live lokal memakai risiko 1% dari
+equity jurnal ETH, dengan modal awal usulan 100 USDC dan batas leverage 5×.
+
+# CHECKPOINT-005 — LTCUSDC 0002 — 2026-12-21
+
+The owner selected LTCUSDC_0002 from `gui_20261221_140652_191426_bee8e630`.
+[CHECKPOINT-005](checkpoints/checkpoint_005_ltcusdc.json) supersedes the LTC v31
+reference as the active selection. Previous NY24H, 50 bins/VA70%, aggTrades,
+outside-inclusive/favored/first_touch/on_setup, minimum distance 1%, RR1.0,
+retry after failed filter (60min + inside-VA rearm), one filled trade/session.
+All fee caps, ATR, EMA and order-flow filters Off. POC target and NY deadline.
+Fixed-risk Observe: 120 trades, WR62.50%, PF1.7300, net27.8024R, expectancy
+0.2317R, maxDD2.4095R, loss streak3, fee4bps/side. All 12 rolling8m positive.
+Approved live allocation100USDC/1.2% risk/4bps/max5 leverage. Local package at
+`live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc/`.
+Historical v31 contract remains indexed. Account and deployment checks pending.
+
+# CHECKPOINT-004 — INJUSDT 0025 — 2026-12-20
+
+The owner selected INJUSDT_0025 from `gui_20261220_125059_788012_d0c234bf`.
+[CHECKPOINT-004](checkpoints/checkpoint_004_injusdt.json) supersedes INJ CHECKPOINT-001.
+Previous NY09:30 profile,50 bins/VA70%, inside/favored/first_touch/next_print,
+RR1.2, 1x per NY session, retry Off, all optional entry filters/boost Off.
+POC target and full next-NY time exit. Fee5bps/sisi.
+Backtest Feb2024-Nov2026 uses1000USDT/1% risk:505 trades, net44.333656R,
+PF(R)1.1878, WR53.0693%, expectancy0.087789R, closedDD11.4274%,
+longest loss streak6, return51.24015%, all13 rolling8m windows positive.
+Live allocation approved100USDT/1% risk/5bps, max5 leverage as research cap.
+Live package `live_trading/live_model/mean_reversion_by_volume_profile/injusdt/`
+uses market after next distinct aggregate print, native full POC LIMIT and
+RR1.2 stop, fresh journal, v18 engine. Existing Burst INJ requires distinct
+account UID. Research evidence and the previous checkpoint remain immutable.
+
+# CHECKPOINT-003 — BNBUSDC RR1.2 / retry On / 1x — 2026-12-20
+
+The owner selected job BNBUSDC_0003 from
+`gui_20261220_071414_965506_aaa84233`. This is the current BNB selection and
+supersedes CHECKPOINT-002. The previous contract remains indexed as historical.
+The frozen [CHECKPOINT-003 contract](checkpoints/checkpoint_003_bnbusdc.json)
+binds the full setup, source snapshot, committed ledger, results and code pins.
+
+Previous NY24H/50 bins/VA70%, both/first/first_touch/on_setup, minimum2% AND
+TP/ATR14_1H>=2, RR1.2, retry rejected candidates after60min and inside-VA rearm,
+one filled position per NY session. Fee/EMA/order-flow filters Off. No reentry
+after closing a filled trade in that session. Full POC target and next-NY09:30 exit.
+
+Research evidence uses1000USDC/1% risk/4bps:94 trades, net15.246557R,
+expectancy0.162197R, WR57.4468%, PF(R)1.598312, loss streak4, final1160.958550USDC,
+return16.095855%, max closed drawdown4.752989%. Evidence is development selection.
+The approved live allocation uses100USDC/1.2% risk and maximum5 leverage.
+The live package is `live_trading/live_model/mean_reversion_by_volume_profile/bnbusdc/`.
+
+# ITER-003 — TP/ATR dengan batas atas 3 — 2026-12-24
+
+Observe dan Backtest mendukung `0.5-3`, `1-3` dan `2-3` pada kontrol Jarak TP / ATR 1H.
+Rasio memakai jarak absolut dari calon entry ke POC dibagi Wilder ATR(14) dari
+candle 1H terakhir yang sudah selesai. Batas bawah inklusif dan 3 eksklusif.
+ATR yang belum tersedia menggugurkan kandidat saat filter aktif. Default Off.
+
+Riset ETHUSDC `distance_atr_study/runs/ethusdc_reference_01` menunjukkan
++7,11R pada 43 kandidat di 2–<3 ATR dan −3,53R pada 20 kandidat di ≥3 ATR
+dengan jarak minimum 0,5%, RR1,2, fee 4 bps per sisi dan retry Off.
+Uji ulang dengan retry Off dan On untuk melihat apakah tambahan 2–<3 ATR
+memperbaiki net dan drawdown dibanding batas atas 2 pada setup yang sama.
+
+# Maintained strategy and NY session entry policy — ITER-002
+
+Parent ITER-001. The owner approved repeated first-touch opportunities on
+aggTrades and consolidated all maintained decisions in `strategy.py`.
+The GUI, launcher, Observe and Backtest import this source. Shared indicators
+and accounting stay in their existing modules.
+
+- `retry_failed_candidate` defaults Off. On allows a fresh candidate at least
+  60 minutes after the previous candidate failed an entry filter. Every further
+  failure restarts the clock. The clock uses trade timestamps.
+- Rearming requires a later print strictly inside the frozen VA. Subsequent
+  candidates use a fresh inside-to-boundary touch after the cooldown deadline.
+  Returning inside during cooldown is allowed. If price is outside when the
+  deadline arrives, it must return inside and touch again.
+- `session_entry_profile` selects 1x, 2x or 4x filled entries per NY09:30 session.
+  Mode 4x stops entries after two consecutive net losses, including fees. A zero
+  or positive net outcome resets the streak. Rejections do not consume fills.
+  Session counters reset at the next NY09:30 boundary.
+- At most one position is active. After exit, a later inside-VA print and fresh
+  touch rearm entry immediately. Only failed filters trigger the hourly cooldown.
+- These new modes support first_touch with outside_route=wait. The planner
+  records incompatible setup combinations as unsupported. Other setup modes
+  keep their established single-candidate behavior.
+- TP/ATR now supports `2+`, inclusive >=2 using the last completed UTC hourly
+  Wilder ATR14. Existing historical grids resolve absent new fields to Off/1x.
+
+Market results for ITER-002 are pending. The existing selected checkpoint
+results describe their original one-candidate rules.
+
+## Source and checkpoint inventory
+
+Root files are `strategy.py`, `README.md` and `BRIEF.md`. The `checkpoints/`
+index selects INJ004, BNB003 and LTC005 and retains their superseded contracts. INJ's single-case grid is alongside
+its contract. `distance_atr_study/` retains the separate approved experiment.
+
+`archive/legacy/` contains the previous root scripts, tests and configurations.
+`archive/index.json` records each old/current path and SHA-256, plus exact pinned
+checkpoint source snapshots. Historical `frozen_sizing_v31/`, `kelly_mc_v32/`,
+`paper_v33/` and `runs/` retain their original paths for pinned evidence and
+existing frozen callers. Historical scripts use the archived layout or their
+original recorded source layout when reproducing an old workflow.
+The LTC reference retains its original/corrected v31 source hashes. Matching
+source bytes for those two versions were not found in the inspected local/Git
+file history. Its saved settings, results, audits and config snapshots are
+retained; exact historical source reproduction remains unverified.
+
+# CHECKPOINT-002 — BNBUSDC distance >=2% AND TP/ATR >=2 — 2026-12-19
+
+Superseded as the BNB selection by CHECKPOINT-003 on2026-12-20.
+
+Owner-selected research configuration and contract are frozen separately in
+[checkpoints/checkpoint_002_bnbusdc.json](checkpoints/checkpoint_002_bnbusdc.json).
+72 trades at5bps/sisi: net+11.121373R, PF1.631648, expectancy+0.154464R,
+closedDD3.654310R, maximum net loss streak3. RR1, both/first/first_touch/on_setup;
+all fee/EMA/order-flow filters Off. See the [study handoff](distance_atr_study/README.md)
+for the exact ATR/entry/exit contract and evidence. ITER-002 now supports the >=2 ATR band.
+Live intent is recorded; sizing, operational implementation and activation remain pending.
+
+# CHECKPOINT-001 — INJUSDT D-2929 — 2026-12-19
+
+Superseded as the INJ allocation selection by CHECKPOINT-004 on2026-12-20.
+
+Owner selected D-2929 from `gui_20261218_172322_291553_f4eab831`.
+Parent ITER-001; historical source iteration label `4inj` is retained.
+This checkpoint freezes the research decision flow and its inspected Observe
+evidence. Backtest market evidence and FINAL OOS are pending.
+
+- [Complete machine-readable contract, results and source pins](checkpoints/checkpoint_001_injusdt.json).
+- [Single-case replay grid](checkpoints/observe_injusdt_checkpoint_001.json), in the existing
+  `research_run.make_grid` format with `settings` and `model_cases`.
+
+| Setting | Frozen value |
+|---|---|
+| Market | Binance USD-M INJUSDT, long and short |
+| Profile | Previous NY 09:30 to current NY 09:30, 50 bins, VA70% |
+| Setup | AggTrades, opening strictly inside VA, wait, favored, first touch |
+| Entry | Next print after setup; order flow Off; POC-before-entry Allow |
+| Minimum entry-to-POC distance | 0.5% |
+| Additional opening-location filter | Off; inactive operator AND |
+| Max fee/R | 0.20R, using candidate entry and initial SL |
+| Max fee/TP, TP/ATR, EMA endpoint | Off |
+| Target / stop | Frozen POC; SL distance = target distance / 1.2 |
+| Position exit | Observed TP/SL trigger print, otherwise last print before next NY09:30 |
+| Session policy | At most one trade per NY session; rejected candidate ends that opportunity |
+| Observe sizing | Fixed1USDT risk; boost None, multiplier1 |
+| Fees | 5bps on each side |
+
+The source receipt's legacy `stop_anchor="Symmetric"` label is preserved.
+The effective RR1.2 formula above owns stop placement.
+
+Evidence period: NY sessions January1,2024 through November29,2026 inclusive.
+503 closed trades,267 winners,236 losers, WR53.0815%, PF1.20354489,
+expectancy+0.09442386R. Gross winners+299.67580361R, gross losers-217.82176150R,
+gross P&L+81.85404211R, fees34.35884097R, net+47.49520114R.
+Closed DD11.94627540R, longest net loss streak7; net after removing five largest
+winners+41.58722903R. Net2024/2025/2026 +13.59323665/+18.95246702/+14.94949747R.
+All23 overlapping full rolling12month windows are positive; worst+13.57373146R.
+Rolling groups entries by UTC month and excludes partial November2026.
+Year2026 is partial. Results are fixed-risk development-selection evidence.
+
+The selected job is in `checkpoints/00000205.parquet` (503 of3472 rows).
+Its SHA-256 is `ec727a87c4aba7f4161f8ca903d200a7f28eefabf7de032d31f19955b531e10e`.
+The master ledger hash is `91af726b088317f1422b95cc7bd411974e5e2ee521bdb487b7fb464c3850f765`.
+The complete223,780,282-row source snapshot was rehashed at freeze:
+`220ed353de9b3a7bae4b01e10df12e378edf73cf9b757822ab1b1d1115075134`.
+The JSON contract preserves the receipt, plan,37 monthly-part pins, dependency
+hashes and source provenance. Historical ledger ID aliases refer to replay ordinals.
+
+Exact historical replay requires matching source and dependency pins. The source
+base is Git commit `a46a318cefe550c045adc28d0a7e11faa019e1b5`; the pinned strategy
+and `research_run.py` changes are currently local and have no published exact
+commit. The contract records those files explicitly. Preserve their pinned
+versions and publish a verified exact commit before operational packaging.
+
+For a future Backtest, load the single-case grid through the existing research
+launcher, retain its strategy parameters, and supply initial equity, risk_pct,
+leverage and requested dates in settings with mode Backtest. Check the pinned
+data identities before reuse. A changed source/period is recorded as a new study.
+Backtest capital/leverage and live account sizing remain decisions for that phase.
+A future INJ live package must bind this checkpoint, verify research/execution
+timing and order-lifecycle parity, and satisfy the shared engine/account/deployment
+gates listed in the JSON contract. The current LTC operational package has its own
+research reference and contract.
+
+# ITER-001 — Optional research entry filters — 2026-12-19
+
+Parent: existing v31-derived GUI setup/RR sweep. Owner approved optional fee,
+ATR distance and EMA endpoint gates in Observe and Backtest. Hypothesis: reject
+expensive/tightly spaced candidates and align reversal direction with hourly trend.
+Market evidence for these new gates is not-run. No checkpoint selected.
+
+All new filters default Off and combine with AND after the existing distance/location
+expression. They evaluate the existing candidate entry without waiting or searching
+for a later replacement within that session. Candidate geometry uses entry E,
+target T (POC), stop S, and per-side fee fractions f_entry/f_exit from the run.
+
+- Max fee/R: Off, 0.10R, 0.20R, 0.50R. Estimate E*(f_entry+f_exit)/abs(E-S).
+- Max fee/TP: Off, 10%, 20%, 50%. Estimate
+  (E*f_entry+T*f_exit)/abs(T-E). Equality passes both cost gates.
+- TP/ATR: Off, [0.5,1), [0.5,2), [1,2), >=0.5, >=1.
+  Distance abs(T-E) divided by standard SMA-seeded Wilder ATR(14) on completed
+  UTC 1H candles. Percent distance can be Off for an ATR-only distance condition.
+- EMA endpoint: Off/On. SMA-seeded EMA200 of completed 1H closes. Compare the
+  last and first of the latest 200 EMA points (199-hour lag), slope difference/199.
+  Long accepts slope >=0; short accepts <=0. Equality at relative tolerance 1e-12
+  is recorded as flat and accepts either direction. Initial readiness requires
+  399 consecutive hourly price candles. The latest completed hour at candidate
+  entry is used immediately. Missing history or gaps leave the gate unready.
+
+Hourly bars are measured during the existing raw scan. CandleContext and canonical
+research indicators enforce close availability and seed conventions. The fixed
+feature origin is 399 hours before the first NY opening for EMA and 24 hours for
+ATR, independent of longer mixed-sweep history. Empty hours reset indicator seeds.
+Monthly snapshots include required history; insufficient source history leaves
+affected entry features unavailable. Accepted ledgers retain features and hourly
+availability; receipts retain per-gate counts and rejected candidate reasons.
+New dependency hashes include the indicator implementations and candle context.
+
+# Historical research reference — 2026-11-02 (superseded by CHECKPOINT-005)
 
 At the user's request to choose the latest historically profitable supported
 entry model, select LTCUSDC frozen_sizing_v31 baseline_intersection as the research
@@ -35,9 +288,9 @@ Historical definitions, result artifacts and commands below remain historical;
 new protocol work must reuse the global phase runners rather than create scripts.
 
 ---
-# Active backtest: frozen LTC sizing — v31
+# Historical backtest: frozen LTC sizing — v31
 
-Current model: [rules and commands](frozen_sizing_v31/README.md).
+Historical model: [rules and commands](frozen_sizing_v31/README.md).
 Artifact map: [ARTIFACTS.md](ARTIFACTS.md).
 
 Full-history LTCUSDC + LTCUSDT; fixed outside-VA location, fixed distance >=1%,

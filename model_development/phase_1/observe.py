@@ -398,7 +398,7 @@ def parser():
     p.add_argument('--train-months',type=int,default=8,help='Prepared observation: complete calendar months per rolling train')
     p.add_argument('--train-step-months',type=int,default=1,help='Prepared observation: calendar-month step')
     p.add_argument('--grid-file',type=Path)
-    p.add_argument('--cache-dir',type=Path)
+    p.add_argument('--cache-dir',type=Path,help='Batch cache under the model runs directory (default: runs/cache)')
     p.add_argument('--model',type=Path,required=True)
     p.add_argument('--shared-core',type=Path,default=Path(__file__).resolve().parents[2], help='Default: main project research clock; explicit legacy checkout remains supported')
     p.add_argument('--input',type=Path,nargs='+',required=True,help='Chronological, non-overlapping files for one instrument')
@@ -414,12 +414,14 @@ def parser():
     p.add_argument('--baseline-run')
     p.add_argument('--inspection-status',required=True,choices=('uninspected','development','unknown'))
     p.add_argument('--model-config',default='{}')
-    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--output',type=Path,required=True,help='New output under model_development/models/<model>/runs/')
     return p
 
 
 def main(argv=None):
     args=parser().parse_args(argv)
+    if args.batch and args.cache_dir is None:
+        args.cache_dir = args.model.parent / 'runs' / 'cache'
     if args.prepared:
         from model_development.phase_1.observe_batch import run_prepared_batch
         return run_prepared_batch(args)

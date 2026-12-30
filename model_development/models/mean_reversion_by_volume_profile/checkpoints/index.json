@@ -1,6 +1,12 @@
 {
   "checkpoints": [
     {
+      "file": "checkpoint_001_injusdt.json",
+      "sha256": "a20446117cab498b56966e303959d9113c033e70e0db757dae85027206e354d6",
+      "status": "superseded",
+      "superseded_by": "checkpoint_004_injusdt.json"
+    },
+    {
       "file": "checkpoint_002_bnbusdc.json",
       "sha256": "3e257b8ec34ca72fc260badc6a78409831ab3df5db9fa792153096e14b1095f1",
       "status": "superseded",
@@ -13,8 +19,17 @@
       "superseded_by": "checkpoint_005_ltcusdc.json"
     },
     {
+      "file": "observe_injusdt_checkpoint_001.json",
+      "sha256": "d9532e771f9eb4843ac08f899c1c7c35d76dbd8f66bce77221e6a62f4452e913"
+    },
+    {
       "file": "checkpoint_003_bnbusdc.json",
       "sha256": "896b47845b848f5b41f32a35574928cf329e487773292fb432ca5414d3dbf908",
+      "status": "active_selection"
+    },
+    {
+      "file": "checkpoint_004_injusdt.json",
+      "sha256": "f1870e38cf76b7a82d85fc04a95e353fbe2e6dda261183fd56dfe0cd5623e94f",
       "status": "active_selection"
     },
     {
@@ -36,6 +51,7 @@
   "historical_sources": "../archive/index.json",
   "active_by_instrument": {
     "BNBUSDC": "checkpoint_003_bnbusdc.json",
+    "INJUSDT": "checkpoint_004_injusdt.json",
     "LTCUSDC": "checkpoint_005_ltcusdc.json",
     "ETHUSDC": "checkpoint_006_ethusdc.json",
     "SOLUSDC": "checkpoint_007_solusdc.json"

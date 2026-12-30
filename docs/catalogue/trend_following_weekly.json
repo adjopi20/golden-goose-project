@@ -1,0 +1,40 @@
+{
+  "schema": "catalogue_v1",
+  "strategy": "trend_following_weekly",
+  "strategy_title": "Trend Following Weekly",
+  "updated": "2026-12-28",
+  "source": [
+    "model_development/models/trend_following_weekly/strategy.py",
+    "model_development/models/trend_following_weekly/RULES.md"
+  ],
+  "scope": "Phase 1 batch; BTCUSDC Binance USD-M linear futures; independent B/C/T accounts, each trading both directions with one position. No GUI registration or Phase 2 support declared.",
+  "fields": [
+    {"id":"context_mode","runner_key":"context_mode","gui_title":"Detektor konteks","default":"fixed_range","supported":true,"alternatives":[{"value":"fixed_range","label":"Baseline ITER-002"},{"value":"adaptive","label":"Konsolidasi lokal adaptif ITER-003"}],"help":"Adaptive: base 3-10 candle selesai, tanpa cooldown14. Range high/low base dibekukan; profile rolling dipotong ke awal base."},
+    {"id":"consolidation_min_days","runner_key":"consolidation_min_days","gui_title":"Minimum candle konsolidasi","default":3,"supported":true,"help":"Integer >=3; juga jumlah candle pengukuran ekspansi saat base aktif."},
+    {"id":"consolidation_max_days","runner_key":"consolidation_max_days","gui_title":"Maksimum kandidat konsolidasi","default":10,"supported":true,"help":"Integer >= minimum; pilih suffix terpanjang yang lolos dan lebih baru dari anchor sebelumnya."},
+    {"id":"consolidation_mean_tr_atr","runner_key":"consolidation_mean_tr_atr","gui_title":"Maksimum mean TR / ATR referensi","default":0.75,"supported":true,"help":"ATR14 tepat sebelum awal kandidat; bukan ATR yang diperbesar oleh kandidat itu sendiri."},
+    {"id":"consolidation_max_tr_atr","runner_key":"consolidation_max_tr_atr","gui_title":"Maksimum individual TR / ATR referensi","default":1.0,"supported":true,"help":"Mengecualikan impuls besar dari base baru; >= mean ratio."},
+    {"id":"consolidation_min_overlap","runner_key":"consolidation_min_overlap","gui_title":"Minimum overlap harga bersama","default":0.25,"supported":true,"help":"max(0,min(high)-max(low))/(max(high)-min(low)); rentang nol belum eligible."},
+    {"id":"consolidation_release_tr_atr","runner_key":"consolidation_release_tr_atr","gui_title":"Batas ekspansi base / ATR referensi","default":1.0,"supported":true,"help":"Jika belum breakout valid dan mean TR tiga candle terakhir melewati batas ini, release base. >= max TR ratio."},
+    {"id": "profile_mode", "runner_key": "profile_mode", "gui_title": "Konstruksi profil", "default": "rolling", "supported": true, "alternatives": [{"value": "rolling", "label": "Rolling N hari"}, {"value": "anchored", "label": "Anchor range sampai invalidasi"}], "help": "Profil raw qty sebelum D0; batas dibekukan selama percobaan breakout."},
+    {"id": "rolling_days", "runner_key": "rolling_days", "gui_title": "Hari rolling", "default": 7, "supported": true, "help": "Integer positif; dipakai untuk mode rolling."},
+    {"id": "range_days", "runner_key": "range_days", "gui_title": "Candle pembentukan range", "default": 14, "supported": true, "help": "Minimal 2; candle selesai sebelum D0. Setelah reset harus seluruhnya baru."},
+    {"id": "range_max_efficiency", "runner_key": "range_max_efficiency", "gui_title": "Maksimum efisiensi range", "default": 0.30, "supported": true, "help": "Perpindahan absolut close pertama-terakhir / total perubahan close; (0,1]."},
+    {"id": "range_max_width_atr", "runner_key": "range_max_width_atr", "gui_title": "Lebar maksimum range / ATR", "default": 6.0, "supported": true, "help": "Positif; range high-low dibanding ATR sebelum D0."},
+    {"id": "atr_days", "runner_key": "atr_days", "gui_title": "ATR daily", "default": 14, "supported": true, "help": "Wilder ATR research bersama; integer positif."},
+    {"id": "breakout_buffer_atr", "runner_key": "breakout_buffer_atr", "gui_title": "Buffer breakout / ATR", "default": 0.10, "supported": true, "help": "Nonnegatif; ATR sebelum D0 dibekukan untuk seluruh percobaan."},
+    {"id": "acceptance_days", "runner_key": "acceptance_days", "gui_title": "Penutupan berturut-turut", "default": 2, "supported": true, "help": "Minimal 2, termasuk D0. Gagal satu penutupan membatalkan konfirmasi."},
+    {"id": "acceptance_volume_fraction", "runner_key": "acceptance_volume_fraction", "gui_title": "Minimum volume di luar value area", "default": 0.50, "supported": true, "help": "Qty D0-konfirmasi di atas frozen VAH (long) / di bawah frozen VAL (short), dibagi seluruh qty periode. (0,1]. Seluruh bin POC periode juga harus berada di luar batas value tersebut."},
+    {"id": "ema_days", "runner_key": "ema_days", "gui_title": "EMA konteks panjang", "default": 50, "supported": true, "help": "Close daily, SMA-seeded EMA research bersama. Filter hanya varian T."},
+    {"id": "ema_slope_days", "runner_key": "ema_slope_days", "gui_title": "Jarak slope EMA", "default": 5, "supported": true, "help": "T membandingkan EMA saat konfirmasi dengan EMA N hari sebelumnya."},
+    {"id": "exit_days", "runner_key": "exit_days", "gui_title": "Channel exit daily", "default": 10, "supported": true, "help": "Long keluar jika close di bawah minimum low N hari sebelumnya; short sebaliknya. Tidak memasukkan candle keputusan."},
+    {"id": "stop_buffer_atr", "runner_key": "stop_buffer_atr", "gui_title": "Buffer initial stop / ATR", "default": 0.10, "supported": true, "help": "Positif; ATR sebelum D0. Stop fixed dari ekstrem candle D0 sampai sinyal dan tepi breakout."},
+    {"id": "profile_bins", "runner_key": "profile_bins", "gui_title": "Bin volume profile", "default": 50, "supported": true, "help": "Integer positif; builder basic volume profile existing, rentang relatif setiap profil."},
+    {"id": "value_area_fraction", "runner_key": "value_area_fraction", "gui_title": "Fraksi value area", "default": 0.70, "supported": true, "help": "(0,1]; rumus ekspansi dan tie-break mengikuti builder existing."},
+    {"id": "directions", "runner_key": "directions", "gui_title": "Arah transaksi", "default": "both", "supported": true, "alternatives": [{"value": "both", "label": "Long dan short"}, {"value": "long", "label": "Long"}, {"value": "short", "label": "Short"}], "help": "Filter arah trade; lifecycle anchor tetap mengamati kedua arah."},
+    {"id": "variants", "runner_key": "variants", "gui_title": "Varian pembanding", "default": "BCT", "supported": true, "help": "Karakter unik dari B/C/T: breakout langsung / konfirmasi harga-volume / konfirmasi plus tren panjang."},
+    {"id": "base_timeframe", "runner_key": "base_timeframe", "gui_title": "Base candle", "default": "1d", "supported": true, "help": "Hanya 1d UTC; sumber raw trades melalui cache candle shared."},
+    {"id": "calculation_timeframe", "runner_key": "calculation_timeframe", "gui_title": "Candle indikator", "default": "1d", "supported": true, "help": "Hanya 1d UTC; profil memakai distribusi raw qty pada jendela multi-hari."},
+    {"id": "evaluation_timeframe", "runner_key": "evaluation_timeframe", "gui_title": "Candle keputusan", "default": "1d", "supported": true, "help": "Hanya penutupan 1d UTC. Entry pada print pertama yang tersedia setelah candle selesai."}
+  ]
+}

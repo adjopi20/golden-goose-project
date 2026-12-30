@@ -28,6 +28,100 @@ DAY = 86_400_000
 COLUMNS = ("timestamp", "price", "qty", "agg_trade_id")
 MAKER = "is_buyer_maker"
 ACTIVE = ("tp_first", "sl_first", "time_exit")
+HOUR = 3_600_000
+TP_ATR_BANDS = {"0.5-1": (.5, 1.), "0.5-2": (.5, 2.), "1-2": (1., 2.),
+                "0.5+": (.5, float("inf")), "1+": (1., float("inf"))}
+
+
+def validate_entry_filters(case):
+    for name in ("max_fee_r", "max_fee_tp"):
+        value = case.get(name)
+        if value is not None and (type(value) not in (int, float) or not np.isfinite(value) or value < 0):
+            raise ValueError(f"{name} must be finite and nonnegative, or Off")
+    if case.get("tp_atr_band", "off") not in ("off", *TP_ATR_BANDS):
+        raise ValueError("Unsupported TP/ATR band")
+    if type(case.get("ema_endpoint_filter", False)) is not bool:
+        raise ValueError("EMA endpoint filter must be boolean")
+
+
+def entry_filter_features(hours, start_ms, *, atr=False, ema=False):
+    """Causal hourly features, with fixed seeds independent of mixed sweep history."""
+    from indicator.research.atr import average_true_range
+    from indicator.research.moving_average import moving_average
+    from utils.closed_candle_context import CandleContext
+
+    first = start_ms // HOUR * HOUR
+    result = hours.copy().set_index("timestamp_ms").sort_index()
+    result = result.reindex(np.arange(first - (399 if ema else 24)*HOUR,
+                                     int(result.index.max()) + HOUR, HOUR))
+    for name, enabled, history in (("atr14_1h", atr, 24), ("ema200_1h", ema, 399)):
+        if not enabled:
+            continue
+        result[name] = np.nan
+        if ema and name == "ema200_1h":
+            result["ema200_first"] = np.nan
+        selected = result.loc[result.index >= first-history*HOUR]
+        valid = selected.open.notna()
+        for _, run in selected[valid].groupby((~valid).cumsum()[valid]):
+            frame = run.reset_index()
+            context = CandleContext(frame, as_of_ms=int(run.index[-1])+HOUR, base_timeframe="1h")
+            bars = context.candles("1h")
+            values = (average_true_range(bars.high, bars.low, bars.close, 14) if name == "atr14_1h"
+                      else moving_average(bars.close, 200, method="ema"))
+            result.loc[run.index, name] = values.to_numpy()
+            if name == "ema200_1h":
+                result.loc[run.index, "ema200_first"] = values.shift(199).to_numpy()
+    result["feature_as_of_ms"] = result.index + HOUR
+    return result.reset_index(drop=True)
+
+
+def apply_entry_filters(trades, case, fee_bps, features=None):
+    """Apply independent AND gates using candidate geometry before sizing/outcomes."""
+    validate_entry_filters(case)
+    d = trades.copy()
+    d["estimated_fee_r"] = 2 * fee_bps * .0001 * d.entry / d.risk_price
+    d["estimated_fee_tp"] = fee_bps * .0001 * (d.entry + d.tp) / (d.tp-d.entry).abs()
+    hourly = case.get("tp_atr_band", "off") != "off" or case.get("ema_endpoint_filter", False)
+    if hourly:
+        if features is None:
+            raise ValueError("Hourly entry filters require prepared features")
+        d["entry_ms"] = d.entry_ms.astype("int64")
+        d = pd.merge_asof(d.sort_values("entry_ms"), features.sort_values("feature_as_of_ms"),
+                          left_on="entry_ms", right_on="feature_as_of_ms", direction="backward", tolerance=HOUR-1)
+    mask = pd.Series(True, index=d.index)
+    diagnostics = {}
+    gates = {}
+    for field, metric in (("max_fee_r", "estimated_fee_r"), ("max_fee_tp", "estimated_fee_tp")):
+        threshold = case.get(field)
+        if threshold is not None:
+            passed = d[metric].le(threshold) | np.isclose(d[metric], threshold, rtol=1e-12, atol=0)
+            diagnostics[field] = dict(evaluated=len(d), rejected=int((~passed).sum()))
+            gates[field] = passed
+            mask &= passed
+    band = case.get("tp_atr_band", "off")
+    if band != "off":
+        d["tp_distance_atr"] = (d.tp-d.entry).abs() / d.atr14_1h.where(d.atr14_1h > 0)
+        lower, upper = TP_ATR_BANDS[band]
+        passed = d.tp_distance_atr.ge(lower) & d.tp_distance_atr.lt(upper)
+        diagnostics["tp_atr_band"] = dict(evaluated=len(d), rejected=int((~passed).sum()),
+                                          not_ready=int(d.tp_distance_atr.isna().sum()))
+        gates["tp_atr_band"] = passed
+        mask &= passed
+    if case.get("ema_endpoint_filter", False):
+        delta = d.ema200_1h-d.ema200_first
+        flat = pd.Series(np.isclose(d.ema200_1h, d.ema200_first, rtol=1e-12, atol=0), index=d.index)
+        delta = delta.mask(flat, 0.)
+        d["ema200_endpoint_slope"] = delta / 199
+        passed = delta.notna() & ((d.side * delta >= 0) | flat)
+        diagnostics["ema_endpoint_filter"] = dict(evaluated=len(d), rejected=int((~passed).sum()),
+            not_ready=int(delta.isna().sum()), period=200, points=200, lag_hours=199, timeframe="1h", flat="allow")
+        gates["ema_endpoint_filter"] = passed
+        mask &= passed
+    diagnostics["accepted"] = int(mask.sum())
+    diagnostics["rejected_entries"] = [dict(entry_ms=int(d.loc[index, "entry_ms"]),
+        side=int(d.loc[index, "side"]), reasons=[name for name, passed in gates.items() if not passed.loc[index]])
+        for index in d.index[~mask]]
+    return d.loc[mask].reset_index(drop=True), diagnostics
 CANDLE_MINUTES = {"aggtrades": 0, "30m": 30, "1h": 60, "2h": 120, "4h": 240}
 
 
@@ -565,7 +659,7 @@ def read_checkpoint(path, resume):
     return rows
 
 
-def raw_pass(archive, path, builder, resume, *, variants=None, first_date=None, last_date=None, fee_bps=4.):
+def raw_pass(archive, path, builder, resume, *, variants=None, first_date=None, last_date=None, fee_bps=4., hourly_features=False):
     if variants is not None and resume:
         raise ValueError("Sweep uses a fresh session scan")
     by_window = {}
@@ -581,6 +675,7 @@ def raw_pass(archive, path, builder, resume, *, variants=None, first_date=None, 
         raise ValueError("Checkpoint does not start at the archive's first UTC day")
     buffer = deque(maxlen=3)
     previous_id = None
+    hours = []
     if rows:
         previous_id = next((r["daily"]["last_id"] for r in reversed(rows) if "last_id" in r["daily"]), None)
     for d in range(max(first, begin-2*DAY), begin, DAY):
@@ -598,6 +693,18 @@ def raw_pass(archive, path, builder, resume, *, variants=None, first_date=None, 
         for d in range(begin, last+1, DAY):
             raw = archive.window(d, d+DAY)
             a, dropped = unique_trades(raw)
+            if hourly_features and len(a[0]):
+                frame = pd.DataFrame(dict(timestamp_ms=a[0]//HOUR*HOUR, price=a[1], volume=a[2]))
+                measured = frame.groupby("timestamp_ms", sort=False).agg(open=("price", "first"), high=("price", "max"),
+                    low=("price", "min"), close=("price", "last"), volume=("volume", "sum")).reset_index()
+                bad = np.flatnonzero(np.diff(a[3]) != 1)
+                bad_hours = set(a[0][bad]//HOUR*HOUR) | set(a[0][bad+1]//HOUR*HOUR)
+                if previous_id is not None and a[3][0] != previous_id+1:
+                    bad_hours.add(int(a[0][0]//HOUR*HOUR))
+                invalid = measured.timestamp_ms.isin(bad_hours) | (measured.timestamp_ms < archive.first_ms) | (
+                    measured.timestamp_ms+HOUR > archive.last_ms+1)
+                measured.loc[invalid, ["open", "high", "low", "close", "volume"]] = np.nan
+                hours.append(measured)
             bar = daily_bar(a[:4], d, archive.first_ms, archive.last_ms, previous_id)
             bar.update(raw_observations=len(raw[0]), exact_duplicates_removed=dropped)
             if dropped:
@@ -636,7 +743,10 @@ def raw_pass(archive, path, builder, resume, *, variants=None, first_date=None, 
     else:
         keys = [(window, *variant) for window, cases in by_window.items() for variant in cases]
         sessions = {key: pd.DataFrame([row[i] for row in selected]) for i, key in enumerate(keys)}
-    return sessions, pd.DataFrame([r["daily"] for r in rows])
+    daily = pd.DataFrame([r["daily"] for r in rows])
+    if hourly_features:
+        daily.attrs["entry_hours"] = pd.concat(hours, ignore_index=True)
+    return sessions, daily
 
 
 def atr_states(bars, true_range):

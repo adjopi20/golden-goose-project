@@ -278,8 +278,8 @@ def vp_filter_choices(choices):
 
 
 def volume_profile_cases(choices, *, observe):
-    from model_development.models.mean_reversion_by_volume_profile.frozen_sizing_v31.backtest import (
-        setup_rules, validate_setup_rules,
+    from model_development.models.mean_reversion_by_volume_profile.strategy import (
+        setup_rules, validate_setup_rules, validate_entry_filters,
     )
 
     ready, blocked = [], Counter()
@@ -312,7 +312,19 @@ def volume_profile_cases(choices, *, observe):
                     continue
             ready.append(dict(profile_window=profile_window, **setup, **filters,
                               reward_risk=reward, boost_condition=boost, risk_multiplier=multiple))
-    return ready, sum(blocked.values()), blocked
+    expanded = []
+    fields = ("max_fee_r", "max_fee_tp", "tp_atr_band", "ema_endpoint_filter",
+              "retry_failed_candidate", "session_entry_profile")
+    for case in ready:
+        for values in product(*(choices.get(name, [VP_FILTER_FIELDS[name]["default"]]) for name in fields)):
+            resolved = dict(case, **dict(zip(fields, values)))
+            try:
+                validate_entry_filters(resolved)
+            except ValueError as error:
+                blocked[str(error)] += 1
+                continue
+            expanded.append(resolved)
+    return expanded, sum(blocked.values()), blocked
 
 
 def vwap_cases(choices, *, observe):
@@ -339,8 +351,12 @@ def vwap_cases(choices, *, observe):
     return ready, sum(blocked.values()), blocked
 
 
-ROLLING_CATALOGUE = json.loads((Path(__file__).resolve().parents[1] /
-    "docs/catalogue/mean_reversion_with_rolling_volume_profile.json").read_text(encoding="utf-8"))
+def load_rolling_catalogue():
+    path = Path(__file__).resolve().parents[1] / "docs/catalogue/mean_reversion_with_rolling_volume_profile.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+ROLLING_CATALOGUE = load_rolling_catalogue()
 ROLLING_PROFILE = Path(ROLLING_CATALOGUE["source"][0]).parent.name
 
 
@@ -352,10 +368,10 @@ def rolling_profile_warmup_start(cases, start_ms):
     return min(config_type(**case).warmup_start_ms(start_ms) for case in cases)
 
 
-def rolling_profile_cases(choices, *, observe=True):
+def rolling_profile_cases(choices, *, observe=True, catalogue=None):
     from model_development.phase_1.observe import load_model
 
-    fields = ROLLING_CATALOGUE["fields"]
+    fields = (catalogue if catalogue is not None else load_rolling_catalogue())["fields"]
     windows = next(field for field in fields if field["id"] == "rolling_window")
     window_values = {option["value"]: option["runner_values"] for option in windows["alternatives"]}
     for field in fields:

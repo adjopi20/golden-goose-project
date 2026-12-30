@@ -76,9 +76,10 @@ def parser():
     p.add_argument('--grid-file',type=Path,help='Versioned model/execution/assets JSON grid; batch only')
     p.add_argument('--batch-layout',choices=['master','folders'],default='master',
                    help='Batch: compact master only, or master plus a full result folder per configuration')
-    p.add_argument('--output-dir', '--output', dest='output_dir', type=Path, required=True)
+    p.add_argument('--output-dir', '--output', dest='output_dir', type=Path, required=True,
+                   help='New output under model_development/models/<model>/runs/')
     p.add_argument('--shared-core', type=Path, default=ROOT, help='Default: main project; explicit legacy clock remains supported')
-    p.add_argument('--cache-dir', type=Path)
+    p.add_argument('--cache-dir', type=Path, help='Model-local cache (default: runs/cache)')
     p.add_argument('--id-policy', choices=['error', 'record'],
                    help='Prepared development records chronological ID discontinuities; other runs default to error')
     p.add_argument('--resume', action='store_true', help='Batch only: recover verified checkpoints with the identical plan')
@@ -127,7 +128,7 @@ def run_model(args, *, owner=None):
     bind_clock(args.shared_core)
     instrument = infer_instrument([args.input])
     identity = source_identity([args.input])
-    cache_dir = args.cache_dir or ROOT/'tmp/cache/observe'/instrument
+    cache_dir = args.cache_dir or args.model.parent / "runs" / "cache" / instrument
     if (cache_dir.resolve().is_relative_to(args.output_dir.resolve())
             or args.output_dir.resolve().is_relative_to(cache_dir.resolve())):
         raise ValueError('Cache and run output must be separate directories')

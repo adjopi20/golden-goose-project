@@ -1,8 +1,543 @@
 {
   "schema_version": 1,
-  "reason": "Frozen research sources for BNBUSDC and LTCUSDC selections",
-  "relocations": [],
+  "reason": "Owner-approved consolidation into strategy.py; historical bytes retained",
+  "relocations": [
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/checkpoint_001_injusdt.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/checkpoints/checkpoint_001_injusdt.json",
+      "sha256": "a20446117cab498b56966e303959d9113c033e70e0db757dae85027206e354d6"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/distance_atr_study/checkpoint_002_bnbusdc.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/checkpoints/checkpoint_002_bnbusdc.json",
+      "sha256": "3e257b8ec34ca72fc260badc6a78409831ab3df5db9fa792153096e14b1095f1"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_injusdt_checkpoint_001.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/checkpoints/observe_injusdt_checkpoint_001.json",
+      "sha256": "d9532e771f9eb4843ac08f899c1c7c35d76dbd8f66bce77221e6a62f4452e913"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/audit_edge_context.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/audit_edge_context.py",
+      "sha256": "88af5d0be025a92c98b80c4f76716991617ba5c5f445fbb522d7e5597940e725"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/backtest_poc_rr.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/backtest_poc_rr.py",
+      "sha256": "f64b888bbe42923abbfeba20c3b237cb5f8036281e7a7b9b467a0063cfcdb99d"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/combine_va_adx_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/combine_va_adx_sizing.py",
+      "sha256": "ac7c15be5336848d1264124e4338489f44b553961f3762294763caf5dc1e1bb6"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/compare_adx_quality.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/compare_adx_quality.py",
+      "sha256": "124bfc00ef62c0fcc40557c90cf7eb0e4b4c23c34db3b35d617866ee2b919899"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/config.json",
+      "sha256": "22b5260bf7599ff10cde14001b77701f5814fddeaa00ce43e987f7c98f6c602e"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/crypto_universe_config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/crypto_universe_config.json",
+      "sha256": "5ea762b96449b35be863d8f8c63550678b14cf3ae43480715202a1af54d69d4c"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/four_profiles_config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/four_profiles_config.json",
+      "sha256": "b67f927476ab6683357a67107fc37227bffcda5c1ff56e8f86b21683f4d164d4"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe.py",
+      "sha256": "b7fc5712bac7a30632fdf3750e0b240f53214c59c89aacc5e9dcf28465c6f934"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_conditional_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_conditional_sizing.py",
+      "sha256": "e2ba538b3346c335a7ab4909396eb3c3a88f3cf1d2cdb27258ab98e2f2d145d0"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_delta_divergence.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_delta_divergence.py",
+      "sha256": "d909bffcf72f41e5454dea6db140348539d130e6ea3186b0b555e4a5213d25e5"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_edge_context.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_edge_context.py",
+      "sha256": "1b6a7ffedd219694747614cbd358c52701270a7bd12abc297cbd1de50e2d597b"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_edge_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_edge_sizing.py",
+      "sha256": "c3ed62087f308669e26afb51d4fc3caaf46d6181fe95a54e51f634769d4d3dad"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_filter_sets.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_filter_sets.py",
+      "sha256": "441fb1d7d67b04b523c3f837ce1a17ac24d66d68f5aa2fed02576df325e20611"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_fixed_distance.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_fixed_distance.py",
+      "sha256": "b77c3c579f2ed2eb1ef7dde8d55352e9a12a64505f5a9b01803d9af05e4614b7"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_four_profiles.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_four_profiles.py",
+      "sha256": "9bffc21c2d0668c8fca41dbe68cb57cd79726e2948c511ecd468d22c850142f8"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_frozen_vwap_bands.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_frozen_vwap_bands.py",
+      "sha256": "93a8d385c28a85b63738b7f64ca00594641cb9994433f160b86c56f614fc3b0f"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_half_pullback.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_half_pullback.py",
+      "sha256": "400a9f65c0aaf488ed06369735fcd86c5bd548dc725f5372471d9d8dd02767bb"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_macro_volatility.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_macro_volatility.py",
+      "sha256": "0e98e74f3e850d857ac3b953be0b337cdf397d3f2f03a0dc6d06e5ebd142d0d4"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_open_poc_touch.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_open_poc_touch.py",
+      "sha256": "1a1fc6bab3a4324a9a3928b54c5fbe5e301d1844013017d42c617e2146c78891"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_profile_end_stop.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_profile_end_stop.py",
+      "sha256": "164dc5b06e727ead52f6c95232097532ff3de505924789006185c8e817942592"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_push_orderflow.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_push_orderflow.py",
+      "sha256": "d1423e11063e1710cf00e7f36c6871d63dcca18a120ae5ab403cf6d8918dd7f9"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_rolling_vwap_bands.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_rolling_vwap_bands.py",
+      "sha256": "f408ec819490e0b36bb40b5e4dd5493c6c27bc5b14dbba54f4709788c890d3d1"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_rr_checkpoint.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_rr_checkpoint.py",
+      "sha256": "ef35e6ffa5a536bcd02bc85adf4175c52de3649b20c303f5cf1b49b38472e93c"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_second_push.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_second_push.py",
+      "sha256": "28bd4acbe853c86826a1e89742cd64c95e3f3a3d1598805129be88c4c2f3517b"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_second_push_regimes.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_second_push_regimes.py",
+      "sha256": "dc6d7707c20a4b0ff155e98ab6375238eeef8d027c59d7c72f44ab17b145e7e3"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_second_touch.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_second_touch.py",
+      "sha256": "e0b93a4adaefddd91c59af223c11f22fa3f94bd815f30a3236cb7f47a47a3a41"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_simple_base_filters.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_simple_base_filters.py",
+      "sha256": "269eb1e345db4009e5f86a10a68356e99daf793edb1148aa31c2806463c4bb7d"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_va_open_inside.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_va_open_inside.py",
+      "sha256": "3fb617921c413110731d078ae7f9c20e425d6ef1eda011e4306c24a7d661e1e9"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_va_orderflow.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_va_orderflow.py",
+      "sha256": "2a37960764879df80a9480e5a02e4c82ef723525c4e3ee4294170dcbb8ccc645"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_volatility_context.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_volatility_context.py",
+      "sha256": "3536612524e81b01dfb7d2fbb231ff04ef89aff188117ce3cee4be4b99b7a001"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/observe_vwap_filters.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/observe_vwap_filters.py",
+      "sha256": "f3b5f382b10084d6a27fd8aef5f70691b757c98da669935d0eb14c959f11fbee"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/performance_poc_rr.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/performance_poc_rr.py",
+      "sha256": "6205c7a9be313ffdab47dae5a4eb0976f3e84a6653df6cc4e3f4a33bb88390f7"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/plot_results.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/plot_results.py",
+      "sha256": "9aab088e3f4e059060caa58d0ea7f31264cf1c13323fc7638a3a26fca85f77f6"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/plot_va_adx_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/plot_va_adx_sizing.py",
+      "sha256": "985889ab436e5cf5498e34538b26c75adc6c34a2e89f30d31e40f4b1b313f84a"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/previous_value_area_config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/previous_value_area_config.json",
+      "sha256": "a848081c2623ce608bb04c4d943710700dfb172b079aa3cc5bcff394bac7cedf"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/previous_value_area_reversal.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/previous_value_area_reversal.py",
+      "sha256": "e11e08e7eb55a73f917c6e6e6736884ea1dc22e100cacd788cad5f410f4704ac"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/report_edge_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/report_edge_sizing.py",
+      "sha256": "471e67a500a008cc305020e56f754fff550e616ba8e48d54ce844ac90a4f2337"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/rr_report.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/rr_report.py",
+      "sha256": "74426629fc12eff8f54a6ff8e5572ea1e19be278d266cfb476ca81e437b27029"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/screen_crypto_vwap.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/screen_crypto_vwap.py",
+      "sha256": "d0627112c1431d34a5dff629926c26400e20c87e680bee9841800e39051de4f6"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/second_push_config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/second_push_config.json",
+      "sha256": "2411f0b043ed507a1912f278879aeb116a172ce323c81d28239d6d9fb1750657"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/SECOND_PUSH_PREPARATION.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/SECOND_PUSH_PREPARATION.json",
+      "sha256": "3d95cab1bffaee18859f2af35ae2f5e33ee7b82164a60f5691f6329f287a59cb"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/second_push_regimes_config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/second_push_regimes_config.json",
+      "sha256": "7dd9a9817f36d0bb9b5b52f3b08eed1a3556202ee442ff907e1d3610de5f4dba"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_conditional_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_conditional_sizing.py",
+      "sha256": "da4371870c76f26a81798feb67ee097ac76544ac37ca71ec13b6dd8e7b9cdc96"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_delta_divergence.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_delta_divergence.py",
+      "sha256": "f47d5c6b05623a1442d8ebd6d0839bfa0064247f6a5b84face384bc77b6bc1f8"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_filter_sets.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_filter_sets.py",
+      "sha256": "7a596e7915551257ff28c104a876e0ab4bd957a6c565ba967c3a1e5eaa07ba87"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_fixed_distance.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_fixed_distance.py",
+      "sha256": "98f9c684beea02385c630a82cef1b7c57fe119a8e298bac3cbb0063e89b5b250"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_macro_volatility.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_macro_volatility.py",
+      "sha256": "4e87bf5b80e319b0bde06e8a25660fbf93ebacdb772ade0c5cf6d06e2c3279e8"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_profile_end_stop.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_profile_end_stop.py",
+      "sha256": "b0eef88cc3ec75c25d6545843b355ac08663a3a58d087998aeb39b2b27552d8a"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_rr_checkpoint.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_rr_checkpoint.py",
+      "sha256": "c161f105be97614f1384aa02b0d9b35486bf263897459e38b6865e25ea6f0cb8"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_second_touch.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_second_touch.py",
+      "sha256": "9aa69f6490ee4d269b1582952b1074a1162265fd81d7da9a3e918cb0c964fcd2"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/summarize_simple_base_filters.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/summarize_simple_base_filters.py",
+      "sha256": "611ec7d6fc3bcf8050db0585351b34e0b377a772338e4af3e2d07da170a95abf"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_adx_quality.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_adx_quality.py",
+      "sha256": "5123ba09559f057113809a9142b515db4a289887ca72c15a0e124a4b7f5b0de5"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_conditional_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_conditional_sizing.py",
+      "sha256": "9f696ec34ed636b13bb819099a9e331039ae4f069abaec17b36f3129af83c5d1"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_delta_divergence.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_delta_divergence.py",
+      "sha256": "471fbfd90bbfeba315b6f2a0b36fe915146efe4c5ec3ff190cbd191e1d9aa8bf"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_edge_context.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_edge_context.py",
+      "sha256": "2b4f1edfe2454f31fb14065271d3434c77575bd66b7064bcb799aba9837af833"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_edge_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_edge_sizing.py",
+      "sha256": "f4c0faf034f845709025eaa3962c208b51d7ebe7f55e60791e9a4e89406ddee1"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_filter_sets.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_filter_sets.py",
+      "sha256": "dc873b988e72339bc2f3897ca08bd63ec11902f6b6387bf11381e0ca8c8672e2"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_fixed_distance.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_fixed_distance.py",
+      "sha256": "a8eb9d8ee2ef216b2c86f86714c8668e58d4df3a3e5e3863a6afb3c539e8495d"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_four_profiles.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_four_profiles.py",
+      "sha256": "585120bd2293fdffa1408939abf4fc2debd337d4f408c7cf72730297a825b388"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_frozen_vwap_bands.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_frozen_vwap_bands.py",
+      "sha256": "866458963afbe01ad2ceb6a9cf24138a8797e0f99e15bca97393feab4f605d3b"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_half_pullback.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_half_pullback.py",
+      "sha256": "a6ca30395c4e882122d94b320a6ac510152a68876b84a8cd87cfc64eb90ac65e"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_macro_volatility.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_macro_volatility.py",
+      "sha256": "9124b84a5a7af8bc98e444c14d18abbcd52797f86adb62b774162a46bbfa7f78"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_observe.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_observe.py",
+      "sha256": "ef5bc71046d05d46ef9dbb891b563a6a31240ac95cecf29fed53df642e63af0a"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_open_poc_touch.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_open_poc_touch.py",
+      "sha256": "addcc694b35b3c4b97325edad3fb0a1950905ee2a1b9539ce6c424ce2e1fa304"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_performance_checks.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_performance_checks.py",
+      "sha256": "a8eb01dc54d803c8f3f2789877f5ec79bdbb6a8994a7315a6ec7bbb7a1513b5e"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_poc_rr_checks.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_poc_rr_checks.py",
+      "sha256": "71317a9e2dd33a91b95978d01913fdbfe45f449618d969e10577c41717165793"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_previous_value_area_reversal.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_previous_value_area_reversal.py",
+      "sha256": "9dacc9b7786f3eba494985b56cf117c32c5612b70dd537a812d142a102b867c2"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_profile_end_stop.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_profile_end_stop.py",
+      "sha256": "6173bade0c89e301297235cf70f163c16858c0d7c441bad6a7d974afed54b96d"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_push_orderflow.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_push_orderflow.py",
+      "sha256": "417768a7fc0d9236fb0738c3c436edd00042f733fda1a2e4e2296a98fa57ce89"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_rolling_vwap_bands.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_rolling_vwap_bands.py",
+      "sha256": "7554a4e420a9acad31f56dfa74fee91c397d25fd34690813b25acf9f8b5e195a"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_rr_checkpoint.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_rr_checkpoint.py",
+      "sha256": "25230cc5feb6c7671ddbbf40315a9534fa587cc88bfcde4c71678ef24e12d763"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_second_push.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_second_push.py",
+      "sha256": "8bec87fd41fd852cec7914fe00ffcb13156b648fd3186c4601da3e536898866e"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_second_push_regimes.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_second_push_regimes.py",
+      "sha256": "2c55557459d76f3b8ada0c4b8c76ada38bbd40c7a4be9b4d803da2a6c2203518"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_second_touch.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_second_touch.py",
+      "sha256": "9c6492de0a38cd591cdae8f03af0d6cf6438328727c3a2ba8e8dd0b8de08679a"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_simple_base_filters.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_simple_base_filters.py",
+      "sha256": "970e930123570ad6a6c33c92aecb5eb9e6ef4ae76925dbb0a1bb958a35e3e7a8"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_va_adx_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_va_adx_sizing.py",
+      "sha256": "3f0fb9043134cb68c744e5838524a326b99da67488c029ae4adc354ad62e9f1f"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_va_open_inside.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_va_open_inside.py",
+      "sha256": "1f0b785bcaab57d350d2d6f4db7d752b7dd9f2a0eb4dd71143395238b937f73f"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_va_orderflow.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_va_orderflow.py",
+      "sha256": "5013d4c8fa592e5b262afd1e4e9fca4e8c70551ce34b6667e7930b90a65d846c"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_volatility_context.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_volatility_context.py",
+      "sha256": "3fcec7b88038023448e75813e85c3be46810b127a845e205fa84d14b6f036eff"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/test_vwap_checks.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/test_vwap_checks.py",
+      "sha256": "687ce89c2076dc2fdd095c83c8b502fae0630e47585f1212b8a55bebab9c57b4"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_conditional_sizing.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_conditional_sizing.py",
+      "sha256": "859567344e2d36519edc2fa5236b67b98abeac3a0deb2ebbdb080552647cef47"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_delta_divergence.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_delta_divergence.py",
+      "sha256": "7dfa47b99a66025c2cccd01c24c5fdbdf2b7dafdbc6e4727e32a540408f6315f"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_filter_sets.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_filter_sets.py",
+      "sha256": "ea84a8f0a17e43de21c0fa7d7eeb1b881e14238c8cd3560d6dafed67ce902b93"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_fixed_distance.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_fixed_distance.py",
+      "sha256": "49520ef99a3fb9930483123ed1a74c6ab6afee10b361493f1d2ae41addead473"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_half_pullback.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_half_pullback.py",
+      "sha256": "6c5648bc219cdfe275d4ab2d17008fa70658136d5a02f9a6f01e6d101dcdc873"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_macro_volatility.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_macro_volatility.py",
+      "sha256": "6cdc6b2f1dc309bb3c2c5fd0ba2f6e9d4dc95a419c7c937aa62451490f815052"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_push_orderflow.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_push_orderflow.py",
+      "sha256": "a9fc6b8a15171adcaca2b0d0a449313b1f76fa5f94c698afc4559828f6e6c350"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_rr_checkpoint.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_rr_checkpoint.py",
+      "sha256": "2d6b9dfa6a66f24c684ab2a9aa4a90b8842651373f336467076c9f58fe8cfa2a"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_second_push_regimes.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_second_push_regimes.py",
+      "sha256": "8ce6e0b9fbb84d71bffddc33c784ba9a6ac66f5d0576a6df2d88ff6dcaf62c3d"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_second_touch.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_second_touch.py",
+      "sha256": "6e9bbeba4008cdd044b768b0ea4d32affa3d37791e9e6cb6b78792f02a31867f"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/validate_simple_base_filters.py",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/validate_simple_base_filters.py",
+      "sha256": "6a5ad763b7d91a7a268baea4ccf83502841b3598f769a64c30474ef667feb410"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/VA_TOUCH_PREPARATION.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/VA_TOUCH_PREPARATION.json",
+      "sha256": "0980b1df543074300a3350f8bdab925fe9f545fa94fe5c7681d618eba8dc480d"
+    },
+    {
+      "original": "model_development/models/mean_reversion_by_volume_profile/vwap_candles_config.json",
+      "current": "model_development/models/mean_reversion_by_volume_profile/archive/legacy/vwap_candles_config.json",
+      "sha256": "b13732dc9f557a3f1939c7bea3a80a4943d554d35f3ed502ba114e87a156c89e"
+    }
+  ],
   "pinned_sources": [
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "model_development/models/mean_reversion_by_volume_profile/frozen_sizing_v31/backtest.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/d28f5b65d83b19ea48046601003acd6b9998b2fe2063f1d2d31343038fed577f/backtest.py",
+      "sha256": "d28f5b65d83b19ea48046601003acd6b9998b2fe2063f1d2d31343038fed577f"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "model_development/research_run.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/6627b1e21401dfee900c84d98669b13f7985421ae9f83d82735f9520831fb2ea/research_run.py",
+      "sha256": "6627b1e21401dfee900c84d98669b13f7985421ae9f83d82735f9520831fb2ea"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "model_development/research_storage.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/968aef77b390f12089586a7f06960d6a6a0079490f2bc0af5494c7d2b6a3535e/research_storage.py",
+      "sha256": "968aef77b390f12089586a7f06960d6a6a0079490f2bc0af5494c7d2b6a3535e"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "indicator/trend.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad/trend.py",
+      "sha256": "74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "indicator/volume_profile.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075/volume_profile.py",
+      "sha256": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "indicator/research/atr.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024/atr.py",
+      "sha256": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "indicator/research/moving_average.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691/moving_average.py",
+      "sha256": "0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "indicator/research/_common.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca/_common.py",
+      "sha256": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca"
+    },
+    {
+      "checkpoint": "CHECKPOINT-001",
+      "original": "utils/closed_candle_context.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d/closed_candle_context.py",
+      "sha256": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"
+    },
     {
       "checkpoint": "CHECKPOINT-002",
       "original": "model_development/models/mean_reversion_by_volume_profile/frozen_sizing_v31/backtest.py",
@@ -112,6 +647,60 @@
       "sha256": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"
     },
     {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "model_development/models/mean_reversion_by_volume_profile/strategy.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/86747386cad652316e0cfe536c64bf9eca4f268e13bd492153a6e02136b7b7b5/strategy.py",
+      "sha256": "86747386cad652316e0cfe536c64bf9eca4f268e13bd492153a6e02136b7b7b5"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "model_development/research_run.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03/research_run.py",
+      "sha256": "708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "model_development/research_storage.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0/research_storage.py",
+      "sha256": "d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "indicator/trend.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad/trend.py",
+      "sha256": "74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "indicator/volume_profile.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075/volume_profile.py",
+      "sha256": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "indicator/research/atr.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024/atr.py",
+      "sha256": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "indicator/research/moving_average.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691/moving_average.py",
+      "sha256": "0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "indicator/research/_common.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca/_common.py",
+      "sha256": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca"
+    },
+    {
+      "checkpoint": "CHECKPOINT-004",
+      "original": "utils/closed_candle_context.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d/closed_candle_context.py",
+      "sha256": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"
+    },
+    {
       "checkpoint": "CHECKPOINT-005",
       "original": "model_development/models/mean_reversion_by_volume_profile/strategy.py",
       "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/86747386cad652316e0cfe536c64bf9eca4f268e13bd492153a6e02136b7b7b5/strategy.py",
@@ -161,6 +750,60 @@
     },
     {
       "checkpoint": "CHECKPOINT-005",
+      "original": "utils/closed_candle_context.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d/closed_candle_context.py",
+      "sha256": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "model_development/models/mean_reversion_by_volume_profile/strategy.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/193fb16aedf39bd90af5d8ce0b9e65f30fbe2080824290ba109ce16cdd8bbd85/strategy.py",
+      "sha256": "193fb16aedf39bd90af5d8ce0b9e65f30fbe2080824290ba109ce16cdd8bbd85"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "model_development/research_run.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03/research_run.py",
+      "sha256": "708e2bcde74afeb6f4b8ce143c442168c2e00c535ce050fa1d324abd6f09bb03"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "model_development/research_storage.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0/research_storage.py",
+      "sha256": "d93e50b63ca0eb3a65eadff414e975b50d857a06cf27745db3381a930e1431c0"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "indicator/trend.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad/trend.py",
+      "sha256": "74ecc6cf07f93a6ff671893dc733ef1ab0e0e5b887a272896a633b89d5bcb8ad"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "indicator/volume_profile.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075/volume_profile.py",
+      "sha256": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "indicator/research/atr.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024/atr.py",
+      "sha256": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "indicator/research/moving_average.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691/moving_average.py",
+      "sha256": "0bbb70b5799ce992cbae453be105c79195e175d1c38b7eef9f69bbe970377691"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
+      "original": "indicator/research/_common.py",
+      "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca/_common.py",
+      "sha256": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca"
+    },
+    {
+      "checkpoint": "CHECKPOINT-006",
       "original": "utils/closed_candle_context.py",
       "archived": "model_development/models/mean_reversion_by_volume_profile/archive/pinned_sources/21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d/closed_candle_context.py",
       "sha256": "21cbbc8023bc432dbf2fa4ec6d3f63eea3ea7dcced143068efe1091a4f09e64d"

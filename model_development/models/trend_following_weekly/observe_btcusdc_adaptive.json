@@ -1,0 +1,21 @@
+{
+  "context_mode": ["adaptive"],
+  "profile_mode": ["rolling", "anchored"],
+  "variants": ["C"],
+  "directions": ["both"],
+  "consolidation_min_days": [3],
+  "consolidation_max_days": [10],
+  "consolidation_mean_tr_atr": [0.75],
+  "consolidation_max_tr_atr": [1.0],
+  "consolidation_min_overlap": [0.25],
+  "consolidation_release_tr_atr": [1.0],
+  "rolling_days": [7],
+  "atr_days": [14],
+  "breakout_buffer_atr": [0.10],
+  "acceptance_days": [2],
+  "acceptance_volume_fraction": [0.50],
+  "exit_days": [10],
+  "stop_buffer_atr": [0.10],
+  "profile_bins": [50],
+  "value_area_fraction": [0.70]
+}

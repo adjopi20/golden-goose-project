@@ -1,0 +1,5 @@
+{
+  "variants": ["B"],
+  "atr_days": [14],
+  "pullback_tolerance_atr": [0.0, 0.15, 0.30]
+}

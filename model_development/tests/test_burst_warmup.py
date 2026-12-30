@@ -128,7 +128,7 @@ def test_cold_start_runs_through_real_worker_and_records_readiness(tmp_path, mon
     assert research_run.pilot_window(chosen, cases, info) == [info["first"], info["last"] + 1]
     ident = research_run.launch_run(chosen, cases)
     research_run.worker(ident)
-    job = research_run.read_json((research_run.RUNS / ".jobs" / ident / "job.json") if hasattr(research_run, "job_directory") else (research_run.JOBS / ident / "job.json"))
+    job = research_run.read_json(research_run.RUNS / ".jobs" / ident / "job.json")
     assert job["status"] == "complete", job.get("error")
     receipt = research_run.read_json(research_run.job_output(job) / "run.json")
     assert len(receipt["jobs"]) == 3

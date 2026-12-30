@@ -344,12 +344,11 @@ def test_partial_resume_reads_immutable_grid_without_progress_polling_it(tmp_pat
 
 def test_legacy_resume_rejection_preserves_original_request(tmp_path,monkeypatch):
     from model_development import research_run
-    jobs=tmp_path/"jobs";directory=jobs/"gui_legacy";directory.mkdir(parents=True)
+    jobs=tmp_path/"results"/".jobs";directory=jobs/"gui_legacy";directory.mkdir(parents=True)
     original={"id":"gui_legacy","status":"failed","error":"original evidence",
               "settings":{"strategy":research_run.VOLUME_PROFILE,"mode":"Observe"}}
     storage.write_json_atomic(directory/"job.json",original)
     before=(directory/"job.json").read_bytes()
-    monkeypatch.setattr(research_run,"JOBS",jobs)
     monkeypatch.setattr(research_run,"VP_RUNS",tmp_path/"results")
     with pytest.raises(ValueError,match="Legacy attempt"):
         research_run.worker("gui_legacy",resume=True)
