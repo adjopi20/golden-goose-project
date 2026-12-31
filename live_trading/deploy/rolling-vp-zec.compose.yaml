@@ -1,0 +1,25 @@
+# Apply with zecusdc-m1.live.compose.yaml. Keep the existing main-account authorization.
+x-zec-peer: &zec-peer
+  entrypoint: [python, -m, live_trading.rolling_vp_runtime]
+  command:
+    - --portfolio-model
+    - burst_zecusdc_24h_b_5m10m_rm_e24_baseline
+    - --database
+    - /data/burst_zecusdc_24h_b_5m10m_rm_e24_baseline.sqlite
+    - --account-settings
+    - /run/account-secrets/rolling-vp.json
+    - --zec-settings
+    - /run/account-secrets/zecusdc.json
+    - --api-key-file
+    - /run/account-secrets/api-key
+    - --private-key-file
+    - /run/account-secrets/ed25519.pem
+    - --passphrase-file
+    - /run/account-secrets/passphrase
+    - --market-nats-url
+    - nats://nats:4222
+    - --armed
+
+services:
+  zecusdc-m1-live:
+    <<: *zec-peer

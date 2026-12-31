@@ -94,17 +94,39 @@ Use [the INJ overlay](rolling-vp-inj.compose.yaml) with the existing
 workers disarmed. Use the same portfolio state and REST budget as the Quiet
 workers. Each existing Quiet secrets directory needs an external
 `rolling-vp.json` with `account_group`, `expected_account_uid` and `rolling_vp_id`.
-Bind `quiet-core` to `mr_rolling_vp_inj_2_injusdt` and `quiet-tail` to
-`mr_rolling_vp_inj_3_injusdt`. Keep Quiet Tail in manage-only mode.
+For INJ alone, bind `quiet-core` to `mr_rolling_vp_inj_2_injusdt` and `quiet-tail`
+to `mr_rolling_vp_inj_3_injusdt`. Keep Quiet Tail in manage-only mode.
 
 Use [the notifier overlay](rolling-vp.alerts.compose.yaml) after the Daily MR
 overlay with `ROLLING_VP_STATE` pointing to the same directory as
 `HYPE_BURST_STATE`. Check both journal identities and the current P99 profiles
-before activation. Each Quiet worker must publish a fresh matching peer roster.
-The INJ entry guard checks these heartbeats at admission. Existing positions
+before activation. Each incumbent must publish a fresh matching peer roster.
+The Rolling VP entry guard checks these heartbeats at admission. Existing positions
 retain their reconciliation and exit path during peer outages. Require 24
 complete hourly candles and fresh prints for entry. Verify UID, isolated 5×,
 auto-add off, equity, collateral and ownership again at preflight.
+
+### Rolling VP BTCUSDC
+
+For all four variants, add [the BTC overlay](rolling-vp-btc.compose.yaml) to
+the INJ stack and use [the ZEC overlay](rolling-vp-zec.compose.yaml) with the
+existing ZEC live project. Keep the main-account ZEC authorization and existing
+live journal. Keep Burst INJ in manage-only mode. Confirm the signing method
+and the shared journal path for the main account before replacing workers.
+The BTC profile starts disarmed. The collector must publish fresh BTCUSDC
+aggregate trades before warm-up. Preserve its journal and existing subjects.
+
+Each group uses its own external `rolling-vp.json` with the verified
+`expected_account_uid`, `account_group` and a `rolling_vp_ids` array.
+Use both IDs on `quiet-core` so that every worker there sees the same roster.
+
+- `quiet-core` uses `mr_rolling_vp_btc_1_btcusdc` and `mr_rolling_vp_inj_2_injusdt`.
+- `quiet-tail` uses `mr_rolling_vp_inj_3_injusdt`.
+- `burst` uses `mr_rolling_vp_btc_2_btcusdc`.
+
+Check the four journal identities and all incumbent roster heartbeats before
+arming. The central notifier candidate includes 20 targets and 16 profiles.
+Use the verified BTC replay and retain the historical pins in the contract.
 
 ## Release order and secrets
 

@@ -16,7 +16,7 @@ DEPLOY=ROOT/"live_trading/deploy"
 
 def test_collector_keeps_all_existing_subscriptions_and_adds_zec_once():
     cfg=read_config(ROOT/"utils/engine/deploy/market_feed/burst-binance.json")
-    assert cfg["symbols"]==["ETHUSDC","HYPEUSDT","INJUSDT","UNIUSDC","BNBUSDC","LTCUSDC","ZECUSDC","SOLUSDC"]
+    assert cfg["symbols"]==["ETHUSDC","HYPEUSDT","INJUSDT","UNIUSDC","BNBUSDC","LTCUSDC","ZECUSDC","SOLUSDC","BTCUSDC"]
     assert cfg["venue"]=="binance" and cfg["nats_url"]=="nats://nats:4222"
     assert not any(k in cfg for k in ["api_key","secret"])
 

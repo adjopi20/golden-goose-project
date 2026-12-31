@@ -6,8 +6,8 @@ tidak perlu catatan. BRIEF/iterasi/runbook/bukti menyimpan konteks domain.
 
 ## Rolling VP — serah-terima persiapan live
 
-[INJ](../../live_trading/deploy/README.md#rolling-vp-injusdt) siap untuk review lokal dengan koordinasi Quiet dua arah dan notifier kandidat. Margin keempat pasangan terverifikasi isolated 5×. Tunggu persetujuan rilis, preflight, warm-up dan arming.
-BTC menunggu verifikasi Observe baru `checkpoint_002_btcusdc_selected_4e97cdca2fc3` terhadap CHECKPOINT-002. Setelah cocok, pin bukti baru, integrasikan BTCUSDC ke collector, roster Quiet dan Burst serta notifier.
+[INJ](../../live_trading/deploy/README.md#rolling-vp-injusdt) dan [BTC](../../live_trading/deploy/README.md#rolling-vp-btcusdc) siap review lokal. Observe BTC `4e97cdca2fc3` cocok dengan CHECKPOINT-002. Koordinasi Quiet, Burst, ZEC dan notifier kandidat sudah disiapkan. Margin keempat pasangan terverifikasi isolated 5×.
+Tunggu persetujuan rilis. Periksa roster dan setting eksternal tiga akun, collector BTC, preflight, warm-up dan notifier sebelum meminta arming terpisah.
 
 ## Daily MR ETH006/SOL007 — menunggu readiness dan arming
 

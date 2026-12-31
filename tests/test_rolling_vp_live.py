@@ -37,7 +37,8 @@ def test_exact_selection_and_independent_policy(identifier):
     assert lane is not module.create_model(identifier)
     assert variant["initial_equity"] == 100
     assert variant["journal"] == identifier + ".sqlite"
-    assert (identifier in verify_release()["models"]) == (module is not btc)
+    assert identifier in verify_release()["models"]
+    assert load_model(identifier) is module
 
 
 def ticks(symbol="INJUSDT", side=1):
@@ -150,9 +151,9 @@ def test_account_rosters_and_authorized_mapping(tmp_path):
             assert key[1] not in worker.incumbent_journals(tmp_path, key[0], 12345)
     assert len(seen) == 4
     assert "INJUSDT" in worker.incumbent_journals(tmp_path, "burst", 12345)
-    with pytest.raises(ValueError, match="evidence incomplete"):
+    with pytest.raises(ValueError, match="allocation account mismatch"):
         btc.create_live_worker(BTC1, tmp_path / (BTC1 + ".sqlite"), Venue(),
-                               dict(account_group="quiet-core", expected_account_uid=12345))
+                               dict(account_group="burst", expected_account_uid=12345))
     with pytest.raises(ValueError, match="allocation account mismatch"):
         inj.create_live_worker(INJ2, tmp_path / (INJ2 + ".sqlite"), Venue(),
                                dict(account_group="quiet-tail", expected_account_uid=12345))
@@ -268,26 +269,22 @@ def test_window_quota_after_reconciled_closures(tmp_path, monkeypatch, wins, lim
         assert sum(role == "ENTRY" for role, _ in venue.posts) == limit
 
 
-def test_collector_candidate_preserves_existing_symbols():
-    base = notify.read_config(ROOT / "utils/engine/deploy/market_feed/burst-binance.json")
-    candidate = notify.collector_config()
-    assert candidate["symbols"] == base["symbols"] + ["BTCUSDC"]
-    assert candidate["symbols"].count("INJUSDT") == 1
-
-
-@pytest.mark.parametrize("number,identifier,group", [(2, INJ2, "quiet-core"), (3, INJ3, "quiet-tail")])
-def test_disarmed_compose_worker(tmp_path, monkeypatch, number, identifier, group):
+@pytest.mark.parametrize("asset,number,identifier,group", [
+    ("inj", 2, INJ2, "quiet-core"), ("inj", 3, INJ3, "quiet-tail"),
+    ("btc", 1, BTC1, "quiet-core"), ("btc", 2, BTC2, "burst"),
+])
+def test_disarmed_compose_worker(tmp_path, monkeypatch, asset, number, identifier, group):
     base = yaml.safe_load((notify.DEPLOY / "hype-burst.compose.yaml").read_text())["services"]
-    overlay = yaml.safe_load((notify.DEPLOY / "rolling-vp-inj.compose.yaml").read_text())["services"]
-    service = overlay[f"rolling-vp-inj-{number}"]
+    overlay = yaml.safe_load((notify.DEPLOY / f"rolling-vp-{asset}.compose.yaml").read_text())["services"]
+    service = overlay[f"rolling-vp-{asset}-{number}"]
     assert service["environment"]["BINANCE_REST_ACCOUNT"] == group
     assert "--armed" not in service["command"]
     assert "env_file" not in service and service["read_only"]
     assert service["volumes"][0]["target"] == "/data"
     assert service["volumes"][2]["read_only"]
-    assert "--manage-only" in overlay["hype-quiet-tail"]["entrypoint"]
+    assert "--manage-only" in overlay["hype-quiet-tail" if asset == "inj" else "inj-burst-live"]["entrypoint"]
     assert all(set(overlay[name]) == {"entrypoint"} for name in overlay.keys() & base.keys())
-    assert set(overlay) - set(base) == {"rolling-vp-inj-2", "rolling-vp-inj-3"}
+    assert set(overlay) - set(base) == {f"rolling-vp-{asset}-{n}" for n in ([2, 3] if asset == "inj" else [1, 2])}
     account = dict(expected_account_uid=12345, account_group=group, rolling_vp_id=identifier)
     settings = tmp_path / "settings.json"
     settings.write_text(json.dumps(account))
@@ -298,11 +295,11 @@ def test_disarmed_compose_worker(tmp_path, monkeypatch, number, identifier, grou
     monkeypatch.setenv("BINANCE_REST_BUDGET_DB", str(tmp_path / "budget.sqlite"))
 
     def stream(models, venue, market, **kwargs):
-        model = models["INJUSDT"]
+        model = models["INJUSDT" if asset == "inj" else "BTCUSDC"]
         assert not venue.armed and not model.executor.c["accept_new_entries"]
         assert model.store.meta("allocation_id") == identifier
         assert market.model is model
-        for tick in ticks():
+        for tick in ticks(symbol=model.executor.symbol):
             model.ingest(tick, tick["timestamp_ms"], allow_entry=True)
         assert model.store.active() is None
         assert model.policy.profile is not None
@@ -315,14 +312,14 @@ def test_disarmed_compose_worker(tmp_path, monkeypatch, number, identifier, grou
 
 
 def test_generated_notifier_matches_verified_ledgers():
-    config, profiles = notify.prepare([INJ2, INJ3])
+    config, profiles = notify.prepare([INJ2, INJ3, BTC1, BTC2])
     previous = alerts.load_config(notify.DEPLOY / "daily-mr-alerts.live.json")
-    assert config["targets"][:-2] == previous["targets"]
+    assert config["targets"][:-4] == previous["targets"]
     assert config == alerts.load_config(notify.DEPLOY / "rolling-vp-alerts.live.json")
     assert profiles == json.loads((notify.DEPLOY / "rolling-vp-performance.json").read_bytes())
     assert {t["performance_contract"] for t in config["targets"] if "performance_contract" in t} == set(
         profiles["profiles"])
-    for target, count in zip(config["targets"][-2:], [100, 124]):
+    for target, count in zip(config["targets"][-4:], [100, 124, 75, 206]):
         profile = profiles["profiles"][target["performance_contract"]]
         assert profile["source_closed_trades"] == count
         assert profile["risk_fraction"] == 0.01
@@ -346,8 +343,6 @@ def test_single_central_warning_reminder_recovery(tmp_path, identifier, name):
     target["path"] = str(tmp_path / variant["journal"])
     config = alerts.load_config(notify.DEPLOY / "rolling-vp-alerts.live.json")
     profiles = json.loads((notify.DEPLOY / "rolling-vp-performance.json").read_bytes())["profiles"]
-    if module is btc:
-        profiles[name] = notify.performance([1.0, -1.0] * 20, variant["risk_fraction"])
     store = BurstFuturesStore(target["path"], {})
     outbox = tmp_path / "alerts.sqlite"
     day = 86_400_000

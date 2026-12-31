@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from live_trading.live_model import ROOT, verify_release
+from utils.model_registry import verify_model
 from utils.engine.contracts import canonical_json, content_hash
 from utils.engine.execution.burst_futures import BurstFuturesStore
 from utils.engine.execution.coordinated_account import CoordinatedAccount
@@ -30,17 +32,28 @@ def incumbent_journals(directory, group, uid):
     return journals
 
 
-def quiet_journals(directory, group, uid, package):
-    """The same manifest drives Quiet and Rolling VP admission on each account."""
-    journals = incumbent_journals(directory, group, uid)
-    account = dict(account_group=group, expected_account_uid=uid)
-    for identifier, variant in package["variants"].items():
-        if variant["account_group"] != group:
-            continue
+def account_journals(directory, account):
+    """Build one account roster from pinned, explicitly selected Rolling VP IDs."""
+    group = account["account_group"]
+    if group not in {"quiet-core", "quiet-tail", "burst"}:
+        raise ValueError("Invalid Rolling VP account group")
+    ids = account.get("rolling_vp_ids")
+    if ids is None:
+        ids = [account["rolling_vp_id"]]
+    if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+        raise ValueError("Invalid Rolling VP roster")
+    registry = verify_release()["models"]
+    journals = incumbent_journals(directory, group, account["expected_account_uid"])
+    for identifier in ids:
+        package = verify_model(ROOT / registry[identifier] / "strategy.py")
+        if package["model"] != "mean_reversion_with_rolling_volume_profile":
+            raise ValueError("Unexpected Rolling VP model")
+        variant = package["variants"][identifier]
         config = execution_config(package, identifier, account, armed=False)
-        if config["symbol"] in journals or variant["journal"] in {p.name for p, _ in journals.values()}:
+        symbol = config["symbol"]
+        if symbol in journals or variant["journal"] in {p.name for p, _ in journals.values()}:
             raise ValueError("Rolling VP duplicate account writer")
-        journals[config["symbol"]] = directory / variant["journal"], config
+        journals[symbol] = directory / variant["journal"], config
     return journals
 
 
@@ -50,15 +63,21 @@ def roster_hash(journals):
                          for symbol, (path, config) in journals.items()})
 
 
-def require_quiet_peers(journals, symbol, now_ms):
+def require_account_peers(journals, symbol, now_ms):
     """An armed Rolling VP lane needs live, matching peers on the new roster."""
     expected = roster_hash(journals)
     for peer_symbol, (path, config) in journals.items():
         if peer_symbol == symbol:
             continue
+        if not path.is_file():
+            raise ValueError("Rolling VP missing peer journal")
         with closing(BurstFuturesStore(path, config, read_only=True)) as peer:
             heartbeat = peer.meta("worker_heartbeat_ms", "0")
             age = now_ms - int(heartbeat)
+            if config["allocation_id"].startswith("mr_rolling_vp_"):
+                if peer.meta("allocation_id") != config["allocation_id"] or peer.meta("worker_symbol") != peer_symbol:
+                    raise ValueError("Rolling VP peer identity mismatch")
+                continue
             if (peer.meta("rolling_peer_roster") != expected or peer.meta("worker_armed") != "1"
                     or peer.meta("rolling_peer_heartbeat_ms") != heartbeat
                     or peer.meta("worker_symbol") != peer_symbol
@@ -161,21 +180,23 @@ def create_worker(package, identifier, policy, database, venue, account):
     if getattr(venue, "budget", None) and venue.budget.account != group:
         raise ValueError("REST budget must match the account group")
     peers = account["peer_journals"]
-    quiet = group in {"quiet-core", "quiet-tail"}
-    if quiet:
+    coordinated = group in {"quiet-core", "quiet-tail", "burst"}
+    if coordinated:
         if peers:
-            raise ValueError("Quiet peers must use the pinned roster")
-        journals = quiet_journals(path.parent, group, config["expected_account_uid"], package)
-        if journals.pop(package["symbol"])[0] != path:
+            raise ValueError("Use the pinned account roster")
+        settings = account if "rolling_vp_ids" in account or "rolling_vp_id" in account else dict(
+            account, rolling_vp_id=identifier)
+        journals = account_journals(path.parent, settings)
+        selected = journals.pop(package["symbol"], None)
+        if selected is None or selected[0] != path or selected[1]["allocation_id"] != identifier:
             raise ValueError("Rolling VP journal mismatch")
     else:
         journals = incumbent_journals(path.parent, group, config["expected_account_uid"])
     if package["symbol"] in journals or journals.keys() & peers.keys():
         raise ValueError("Rolling VP incumbent symbol conflict")
-    if any(not peer.is_file() for peer, _ in journals.values()):
+    if any(not peer.is_file() for peer, cfg in journals.values()
+           if not cfg["allocation_id"].startswith("mr_rolling_vp_")):
         raise ValueError("Rolling VP requires existing peer journals")
-    if group == "burst" and venue.armed:
-        raise ValueError("Burst reciprocal peer coordination is pending")
     if package["symbol"] in peers or any(
         data["config"]["symbol"] != symbol or data["config"]["portfolio_group"] != group
         or str(data["config"].get("expected_account_uid", config["expected_account_uid"])) != config["expected_account_uid"]
@@ -187,7 +208,7 @@ def create_worker(package, identifier, policy, database, venue, account):
     store = BurstFuturesStore(path, config)
     try:
         store.acquire_writer()
-        executor = Executor(store, venue, config, policy, peer_check=require_quiet_peers if quiet else None)
+        executor = Executor(store, venue, config, policy, peer_check=require_account_peers if coordinated else None)
         CoordinatedAccount(executor, journals, group=group)
         with store.transaction():
             for key in ("allocation_id", "configuration_id"):

@@ -9,7 +9,6 @@ from live_trading.live_model import ROOT, verify_release
 from model_development.phase_3.monte_carlo import shuffle_trade_paths, shuffled_performance_metrics
 from utils.engine.monitoring.alerts import load_config
 from utils.model_registry import sha256, verify_model
-from utils.engine.collectors.market_data.run import read_config
 
 DEPLOY = Path(__file__).parent
 
@@ -95,11 +94,3 @@ def prepare(identifiers):
         profiles["profiles"][key] = profile(package, variant, variant["risk_fraction"])
         config["targets"].append(subscription)
     return config, profiles
-
-
-def collector_config():
-    """Candidate only. Keep the existing feed configuration until BTC is verified."""
-    current = read_config(ROOT / "utils/engine/deploy/market_feed/burst-binance.json")
-    if "BTCUSDC" not in current["symbols"]:
-        current["symbols"].append("BTCUSDC")
-    return current

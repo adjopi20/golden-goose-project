@@ -6,7 +6,7 @@
   "product": "linear_quote_margined",
   "pnl_unit": "USDC",
   "quantity_unit": "BTC",
-  "status": "draft_missing_source_receipt_and_ledgers",
+  "status": "prepared_offline_not_activated",
   "engine_release": {
     "path": "utils/engine/releases/shared_engine_20261231_v20.json",
     "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
@@ -15,13 +15,14 @@
   "dependencies": {
     "live_trading/live_model/mean_reversion_with_rolling_volume_profile/policy.py": "5327fd18d1d768d2800021cc9739258097045bcc23f555b860a739d41726bbc2",
     "live_trading/live_model/mean_reversion_with_rolling_volume_profile/execution.py": "ac98264d361e1e15c2b031072ae4450a76d88c5ed621c82fb8e5e57b93931894",
-    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "6ff67ce8c0a86ada61530eca2a927354475ae728c1a3dcceb35b54ecc4fca6cc",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "16e4a0893b96d4c71d5c7bca2b09c9347e53a44a58da96ecfef4cf67200de0ab",
     "live_trading/burst_runtime.py": "8e66173a8c6536a3025084744bc374dbede4a3b5aa0ae15f1e63cb67d53875bc",
     "live_trading/burst_main.py": "36b274dc2806b2f50c42a497f067550c1e378d4e36a44ae3e264492dabbbaf46",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
     "indicator/research/atr.py": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024",
-    "indicator/research/_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca"
+    "indicator/research/_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca",
+    "live_trading/rolling_vp_runtime.py": "fe5d89f5ec6f6f928939eb69abf80feb1ae84d657a0ae54f29b833f0942d7138"
   },
   "model_files": {
     "btc_1/model_config.json": "7b2a777eb7616889c2dd733a69c2d9884f82d4c199e854824b916b11d6c5bf21",
@@ -32,14 +33,19 @@
     "checkpoint": "CHECKPOINT-002",
     "iteration": "ITER-017",
     "stage": "observe_selection",
-    "source_run": "model_development/models/mean_reversion_with_rolling_volume profile/runs/gui_20261213_163855_119642_3161079c",
+    "source_run": "model_development/models/mean_reversion_with_rolling_volume profile/runs/checkpoint_002_btcusdc_selected_4e97cdca2fc3",
     "source_commit": "5b8ab9604b8e5114a0498734a3fe0d343c7aa4fa",
     "grid": "model_development/models/mean_reversion_with_rolling_volume profile/observe_btcusdc_checkpoint_002.json",
     "grid_sha256": "bc05afb3b5d6bc2924ff3f16b19c265c2342f9eb5d7aaca321f5697f89dff363",
     "strategy_sha256": "c9be4959fc0ed30dcb3548af0394c43ce42dd31fe5471ab7aa09f6234750fb48",
     "snapshot_sha256": "7b3c2199b54218714e329e50e2882e3cd6b254b0b6c83432331d1aa7f78f5ab2",
-    "receipt_sha256": "9d25179b69f37121393f6f1ef5e728deeb9270d57e8d5e21f965f5bbfb33247a",
-    "master_sha256": "3fe89cecf58bbb91a3237cea8a0ada6bb30d57f8ef902a61aae15604cee4734d"
+    "receipt_sha256": "9a2189d4b7f5f8c01fd6e5783141d75c6a06f5d0b228df92fc42a1f0f2259045",
+    "master_sha256": "27a31039c9c72d061d73cec057a841f531cb702d79efc3d0d1b49a047d99869b",
+    "historical_source": {
+      "source_run": "model_development/models/mean_reversion_with_rolling_volume profile/runs/gui_20261213_163855_119642_3161079c",
+      "receipt_sha256": "9d25179b69f37121393f6f1ef5e728deeb9270d57e8d5e21f965f5bbfb33247a",
+      "master_sha256": "3fe89cecf58bbb91a3237cea8a0ada6bb30d57f8ef902a61aae15604cee4734d"
+    }
   },
   "live_policy": {
     "entry": "First print of next hour, recheck all selected gates at executable quote, market within 10s",
@@ -64,8 +70,10 @@
       "grid_position": 1,
       "configuration_id": "cdf64e3954b6c682fdba61cf17986a0ab7d248c40604751a27c727f0938ffca1",
       "closed_trades": 75,
-      "ledger": "checkpoints/00000123.parquet",
-      "ledger_sha256": "1c53af4736d85b7951d5ad988a8b41780640d754a816a24a59b28efecaba57d3"
+      "ledger": "checkpoints/00000000.parquet",
+      "ledger_sha256": "ffc5715161cea787d3e0bcd06a9a71e46dfe4bb3b9d96cad53f75b0c793435b1",
+      "historical_ledger": "checkpoints/00000123.parquet",
+      "historical_ledger_sha256": "1c53af4736d85b7951d5ad988a8b41780640d754a816a24a59b28efecaba57d3"
     },
     "mr_rolling_vp_btc_2_btcusdc": {
       "display_name": "MR-ROLLING-VP_BTC-2-BTCUSDC",
@@ -80,8 +88,10 @@
       "grid_position": 2,
       "configuration_id": "60c04d6f76555bf8a7c46ccee7746b36dbb838e35ff874ded1e4d58570503c7f",
       "closed_trades": 206,
-      "ledger": "checkpoints/00000121.parquet",
-      "ledger_sha256": "02d47943371c55876430412b17916ae728d2d30cf13a60f9540d1b946e10d945"
+      "ledger": "checkpoints/00000001.parquet",
+      "ledger_sha256": "2d222419d5f7363b29d9dccd32024f7300d591604169b005266290d5aaec039d",
+      "historical_ledger": "checkpoints/00000121.parquet",
+      "historical_ledger_sha256": "02d47943371c55876430412b17916ae728d2d30cf13a60f9540d1b946e10d945"
     }
   },
   "futures_capabilities": {
@@ -91,7 +101,7 @@
   "activation": {
     "activated": false,
     "account_uid": "external_required",
-    "peer_coordination": "pending_incumbent_roster_integration",
+    "peer_coordination": "account_roster_and_live_heartbeat_required",
     "margin": "isolated_required",
     "sizing": "one_percent_own_journal_equity",
     "execution_policy": "approved_quote_recheck_fixed_bracket"

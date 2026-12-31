@@ -49,6 +49,13 @@
 !live_trading/live_model/release.json
 !live_trading/live_model/mean_reversion_with_rolling_volume_profile/
 !live_trading/live_model/mean_reversion_with_rolling_volume_profile/*.py
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/strategy.py
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/contract.json
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/btc_1/
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/btc_1/model_config.json
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/btc_2/
+!live_trading/live_model/mean_reversion_with_rolling_volume_profile/btcusdc/btc_2/model_config.json
 !live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/
 !live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/strategy.py
 !live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/contract.json

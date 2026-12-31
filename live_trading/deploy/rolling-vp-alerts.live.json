@@ -332,6 +332,50 @@
       "freshness_max_age_seconds": 90,
       "performance_contract": "MR-ROLLING-VP_INJ-3-INJUSDT",
       "allow_initial_warmup": true
+    },
+    {
+      "id": "mr-rolling-vp-btc-1-btcusdc",
+      "label": "MR-ROLLING-VP_BTC-1-BTCUSDC",
+      "kind": "futures_executor",
+      "start_when_present": true,
+      "path": "/observed-rolling-vp/mr_rolling_vp_btc_1_btcusdc.sqlite",
+      "expected_metadata": {
+        "owner": "binance_futures_pilot",
+        "schema": "1",
+        "environment": "production",
+        "worker_symbol": "BTCUSDC",
+        "strategy_contract": "MR-ROLLING-VP_BTC-1-BTCUSDC",
+        "allocation_id": "mr_rolling_vp_btc_1_btcusdc",
+        "configuration_id": "cdf64e3954b6c682fdba61cf17986a0ab7d248c40604751a27c727f0938ffca1"
+      },
+      "heartbeat_key": "worker_heartbeat_ms",
+      "max_age_seconds": 90,
+      "freshness_key": "last_reconciliation_ms",
+      "freshness_max_age_seconds": 90,
+      "performance_contract": "MR-ROLLING-VP_BTC-1-BTCUSDC",
+      "allow_initial_warmup": true
+    },
+    {
+      "id": "mr-rolling-vp-btc-2-btcusdc",
+      "label": "MR-ROLLING-VP_BTC-2-BTCUSDC",
+      "kind": "futures_executor",
+      "start_when_present": true,
+      "path": "/observed-rolling-vp/mr_rolling_vp_btc_2_btcusdc.sqlite",
+      "expected_metadata": {
+        "owner": "binance_futures_pilot",
+        "schema": "1",
+        "environment": "production",
+        "worker_symbol": "BTCUSDC",
+        "strategy_contract": "MR-ROLLING-VP_BTC-2-BTCUSDC",
+        "allocation_id": "mr_rolling_vp_btc_2_btcusdc",
+        "configuration_id": "60c04d6f76555bf8a7c46ccee7746b36dbb838e35ff874ded1e4d58570503c7f"
+      },
+      "heartbeat_key": "worker_heartbeat_ms",
+      "max_age_seconds": 90,
+      "freshness_key": "last_reconciliation_ms",
+      "freshness_max_age_seconds": 90,
+      "performance_contract": "MR-ROLLING-VP_BTC-2-BTCUSDC",
+      "allow_initial_warmup": true
     }
   ]
 }
