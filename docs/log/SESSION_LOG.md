@@ -6,9 +6,11 @@ tidak perlu catatan. BRIEF/iterasi/runbook/bukti menyimpan konteks domain.
 
 ## Daily MR ETH006/SOL007 — menunggu readiness dan arming
 
-Catatan terakhir di HANDOFF. Verifikasi profil NY/ATR, broker, roster empat
-jurnal, preflight dan receipt sebelum arm. Tidak auto-arm. Lanjutkan dari
+Lanjutkan dari [HANDOFF](../../HANDOFF.md#status-domain) dan
 [runbook Daily MR](../../live_trading/deploy/DAILY_MEAN_REVERSION.md).
+Sebelum arm, verifikasi profil NY/ATR, broker, roster empat jurnal dan
+keterbacaan jurnal oleh [notifier pusat](../../live_trading/deploy/README.md#live-deployment-notification-contract).
+Periksa preflight dan receipt. Tidak auto-arm.
 
 ## Dataset — menunggu input/publikasi operator
 
