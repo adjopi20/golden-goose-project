@@ -25,7 +25,7 @@
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
     "utils/engine/execution/burst_futures.py": "80e07b976fb42269995f548c08e8be837327adc9bfa40b534bd1a09260057bf4",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
-    "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "ca488fa8728f1d331a26d19a1d8b310b80985b513dd35d7cccca171ac4fccf3f",
+    "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "b8f790b65c4d300e939a99347b4544a795712ad84bd104c679e417a595ca07eb",
     "live_trading/live_model/quiet_breakout/position_addition.py": "cfdbb766cb7128cb966a504e55d539884d3dd4dcb75602a00ec72a2b98f5488a"
   },
   "model_files": {

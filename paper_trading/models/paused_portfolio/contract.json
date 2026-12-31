@@ -8,8 +8,8 @@
   },
   "strategy_sha256": "ace0c002166dd4fd4cd5945861e3585e0546ed2d1a9c5cb5ab7020499da1fc46",
   "dependencies": {
-    "live_trading/live_model/burst_breakout/injusdt/contract.json": "bbc80d92ef6518edc6bb1d2ad06ac1e9116954f8415a9e03f9e843c34b0476d9",
-    "live_trading/live_model/quiet_breakout/hypeusdt/contract.json": "8bcbeb8636a020feef940051208e062cb290413e64e0ded9208a5af46fbce4b2"
+    "live_trading/live_model/burst_breakout/injusdt/contract.json": "6c43699aa2e701d2a277bd0f50123c8ca84c6b13eab5fbad3837c242aeeb0265",
+    "live_trading/live_model/quiet_breakout/hypeusdt/contract.json": "b3b9f52c42156fbb5f72eaed580572d9990ba3bc1e34cce2aeb7d6bf5ae9fefe"
   },
   "accounts": {
     "inj": {
