@@ -4,6 +4,10 @@ Hanya serah-terima belum selesai yang perlu chat lain. Update entri terkait;
 hapus setelah penyelesaian terverifikasi. Pertanyaan biasa dan tugas selesai
 tidak perlu catatan. BRIEF/iterasi/runbook/bukti menyimpan konteks domain.
 
+## Rolling VP — serah-terima persiapan live
+
+Empat pilihan dan nama notifier ada di [BRIEF](../../model_development/models/mean_reversion_with_rolling_volume%20profile/BRIEF.md). Sesi live perlu memverifikasi bukti BTC, kepemilikan akun/simbol, sizing dan kontrak notifier. Persiapan paket belum dimulai.
+
 ## Daily MR ETH006/SOL007 — menunggu readiness dan arming
 
 Lanjutkan dari [HANDOFF](../../HANDOFF.md#status-domain) dan

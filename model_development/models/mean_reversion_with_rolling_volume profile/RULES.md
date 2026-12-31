@@ -204,6 +204,8 @@ Pemilihan pengguna juga mempertimbangkan dua ilustrasi dari ledger yang sama. Co
 
 #### Bukti dan reproduksi
 
+**Prioritas uji Backtest dari hasil Observe.** Posisi 3 memberi hasil paling merata di tiga tahun dan tetap +2,29R pada 2026 dengan tambahan 1 bps per sisi. Posisi 5 memberi pembanding dengan net 2026 lebih tinggi dan DD lebih besar. Periksa apakah urutan ini bertahan dengan ekuitas berjalan dan batas leverage. Penilaian memakai tabel checkpoint karena dua folder sumber BTC di bawah belum tersedia di checkout ini.
+
 Snapshot bersama `research_events_v1`, segmen `oct-nov-2026-sequence`, 330.253.250 baris. SHA-256 snapshot `7b3c2199b54218714e329e50e2882e3cd6b254b0b6c83432331d1aa7f78f5ab2` telah diverifikasi. Batas print efektif `1706659199776` hingga `1795996800126` ms. Pin lengkap part bulanan dan bukti native repair tersedia di `research_data` dalam receipt historis.
 
 | Posisi grid | Receipt sumber | Configuration ID historis | Ledger checkpoint dan SHA-256 |
@@ -272,6 +274,8 @@ Gross, fee, net dan DD di bawah dalam R pada risiko tetap. Expectancy dalam R/tr
 Ketiga kandidat dipilih dengan mempertimbangkan trade-off frekuensi dan konsistensi. Kandidat 124 trade memiliki net 2026 negatif. Kandidat 100 trade menjadi negatif pada 2026 jika kemenangan terbesar tahun itu dikeluarkan. Kandidat 35 trade hanya memiliki sembilan trade pada 2026. Angka tersebut merupakan bukti development yang telah diperiksa pengguna.
 
 #### Pin bukti dan replay
+
+**Prioritas uji Backtest dari hasil Observe.** Posisi 1 paling konsisten. Pada 2026 net masih +1,69R dengan tambahan 1 bps per sisi atau +0,88R jika kemenangan terbesar dikeluarkan. Posisi 2 memberi pembanding dengan lebih banyak trade dan net 2026 −0,31R tanpa kemenangan terbesar. Verifikasi memakai tiga ledger terpin di bawah, tahun entry UTC dan stress biaya terpisah. Periksa dampak sizing pada sampel posisi 1 yang jarang.
 
 - Receipt sumber [run.json](runs/gui_20261214_170018_672098_60803b57/run.json), ITER-017. SHA-256 `220ba97e855bddf8ce81e22123d08a63fb223de45884da14ac060953b97764cf`. Master SHA-256 `b77f9c379b1b02f1ee354e837b8ee9b61b86c81401b528c1f3c05a4a0a805ff3`.
 - Dependensi repo pada receipt cocok dengan commit `e62af59080aabea7e4505b1c15326e66a9fe7120`. SHA-256 `strategy.py` `c9be4959fc0ed30dcb3548af0394c43ce42dd31fe5471ab7aa09f6234750fb48`. SHA-256 grid `b66f9e26a98568fac84fe1d2d2c896cf95312e4b741f7f06b4f7c612784446a3`.
