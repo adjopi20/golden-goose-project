@@ -1,0 +1,19 @@
+# Apply after the existing Daily MR overlay, with matching generated documents.
+services:
+  ops-alerts:
+    volumes:
+      - type: bind
+        source: ${ROLLING_VP_STATE:?set existing Rolling VP journal directory}
+        target: /observed-rolling-vp
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./rolling-vp-alerts.live.json
+        target: /app/config/alerts.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./rolling-vp-performance.json
+        target: /app/config/performance.json
+        read_only: true
+        bind: {create_host_path: false}

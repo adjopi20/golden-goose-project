@@ -6,7 +6,8 @@ tidak perlu catatan. BRIEF/iterasi/runbook/bukti menyimpan konteks domain.
 
 ## Rolling VP — serah-terima persiapan live
 
-Empat pilihan dan nama notifier ada di [BRIEF](../../model_development/models/mean_reversion_with_rolling_volume%20profile/BRIEF.md). Sesi live perlu memverifikasi bukti BTC, kepemilikan akun/simbol, sizing dan kontrak notifier. Persiapan paket belum dimulai.
+[Paket lokal](../../live_trading/live_model/mean_reversion_with_rolling_volume_profile/) dan [notifier kandidat](../../live_trading/deploy/rolling-vp.alerts.compose.yaml) memuat INJ terverifikasi. BTC perlu receipt, master dan ledger 123/121 dari run 3161079c sebelum registrasi.
+System perlu koordinasi dua arah. [Worker Rolling VP](../../live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py) mengenali peer existing, tetapi [Quiet](../../live_trading/burst_runtime.py) dan [Burst](../../live_trading/burst_main.py) belum mengenali order dan reservasi Rolling VP. Pastikan satu pemilik per akun/simbol, pin baru bila perlu dan uji kedua arah sebelum aktivasi. Simbol baru masih CROSSED. BTCUSDC perlu masuk collector.
 
 ## Daily MR ETH006/SOL007 — menunggu readiness dan arming
 

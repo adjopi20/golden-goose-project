@@ -237,8 +237,8 @@ def shuffle_trade_paths(returns, equity, *, simulations=500, seed=20260927):
     return paths
 
 
-def shuffled_performance_bands(paths):
-    """Mean and P95 for each prefix of a trade-shuffled equity path."""
+def shuffled_performance_metrics(paths):
+    """Per-prefix metrics shared by the research bands and live P99 profiles."""
     wealth = paths[:, 1:] / paths[:, :1]
     drawdown = 1 - paths[:, 1:] / np.maximum.accumulate(paths, axis=1)[:, 1:]
     losing = paths[:, 1:] < paths[:, :-1]
@@ -247,12 +247,17 @@ def shuffled_performance_bands(paths):
     for column in range(losing.shape[1]):
         current = np.where(losing[:, column], current + 1, 0)
         longest[:, column] = current
+    return {
+        "net_loss": np.maximum(0, 1 - wealth),
+        "drawdown": np.maximum.accumulate(drawdown, axis=1),
+        "loss_streak": np.maximum.accumulate(longest, axis=1),
+    }
+
+
+def shuffled_performance_bands(paths):
+    """Mean and P95 for each prefix of a trade-shuffled equity path."""
     return {name: np.column_stack((metric.mean(axis=0), np.quantile(metric, .95, axis=0))).tolist()
-            for name, metric in (
-                ("net_loss", np.maximum(0, 1 - wealth)),
-                ("drawdown", np.maximum.accumulate(drawdown, axis=1)),
-                ("loss_streak", np.maximum.accumulate(longest, axis=1)),
-            )}
+            for name, metric in shuffled_performance_metrics(paths).items()}
 
 
 def main():

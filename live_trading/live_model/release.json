@@ -17,7 +17,9 @@
     "mr_volume_profile_ltcusdc_checkpoint_005": "live_trading/live_model/mean_reversion_by_volume_profile/ltcusdc",
     "mr_volume_profile_ethusdc_checkpoint_006": "live_trading/live_model/mean_reversion_by_volume_profile/ethusdc",
     "mr_volume_profile_solusdc_checkpoint_007": "live_trading/live_model/mean_reversion_by_volume_profile/solusdc",
-    "burst_zecusdc_24h_b_5m10m_rm_e24_baseline": "live_trading/live_model/burst_breakout/zecusdc"
+    "burst_zecusdc_24h_b_5m10m_rm_e24_baseline": "live_trading/live_model/burst_breakout/zecusdc",
+    "mr_rolling_vp_inj_2_injusdt": "live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt",
+    "mr_rolling_vp_inj_3_injusdt": "live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt"
   },
   "files": {
     "live_trading/live_model/__init__.py": "a9410b6923336c59bc968c72ff49a320aef80d8ca59ab8af0d791057b82bfc66",
@@ -54,6 +56,13 @@
     "live_trading/live_model/mean_reversion_by_volume_profile/solusdc/contract.json": "a994879b69ac5de94ebe62c2e4d1dc35217945de66d6f7792b772fbbfc12d4d9",
     "live_trading/live_model/burst_breakout/zecusdc/strategy.py": "98f8100746875f319f8dd5117d99f2e044184e5d30501a1d50e09b20802752c3",
     "live_trading/live_model/burst_breakout/zecusdc/contract.json": "d005b78bd50f4908bda182be496e6b05cd1187ebd2235a03264fc8c72f3f458e",
-    "live_trading/live_model/burst_breakout/zecusdc/model_config.json": "5e5d0dff0e3cf6d46a66b8f78d64e9dcccd611170638378d2b2530df052f0d0e"
+    "live_trading/live_model/burst_breakout/zecusdc/model_config.json": "5e5d0dff0e3cf6d46a66b8f78d64e9dcccd611170638378d2b2530df052f0d0e",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/inj_2/model_config.json": "4450af06af52a318ff8f5b4c2ec963c0f2968063737f9fb42b1943f923ced8fd",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/inj_3/model_config.json": "05b9ab503602f16b6897e63a8503d3a5a55413e5ad84ebf3b9fbcbcd7f615e0b",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/policy.py": "5327fd18d1d768d2800021cc9739258097045bcc23f555b860a739d41726bbc2",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/strategy.py": "1e855b06a299c244bdec06bd20be75c351a8ce47774d83f78f5f61db88af29df",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/injusdt/contract.json": "c68eee3d869d4c34f68f82b38e4da7a57f9c0c84995c119ecfcee9e90010b4a8",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/execution.py": "48af0c57acd948d95b40b127bc14711f36f559e69e49f12ab4b2fba9e41942c0",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "f66974ad5a77553ced6b31c7180c6d8c4296d9c4d2c5fcb9af084ad2cb52500c"
   }
 }

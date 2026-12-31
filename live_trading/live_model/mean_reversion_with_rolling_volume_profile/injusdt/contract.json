@@ -1,0 +1,99 @@
+{
+  "schema": "operational_model_package_v1",
+  "model": "mean_reversion_with_rolling_volume_profile",
+  "symbol": "INJUSDT",
+  "venue": "binance",
+  "product": "linear_quote_margined",
+  "pnl_unit": "USDT",
+  "quantity_unit": "INJ",
+  "status": "prepared_offline_not_activated",
+  "engine_release": {
+    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
+    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
+  },
+  "strategy_sha256": "1e855b06a299c244bdec06bd20be75c351a8ce47774d83f78f5f61db88af29df",
+  "dependencies": {
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/policy.py": "5327fd18d1d768d2800021cc9739258097045bcc23f555b860a739d41726bbc2",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/execution.py": "48af0c57acd948d95b40b127bc14711f36f559e69e49f12ab4b2fba9e41942c0",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "f66974ad5a77553ced6b31c7180c6d8c4296d9c4d2c5fcb9af084ad2cb52500c",
+    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "live_trading/burst_main.py": "36b274dc2806b2f50c42a497f067550c1e378d4e36a44ae3e264492dabbbaf46",
+    "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
+    "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
+    "indicator/research/atr.py": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024",
+    "indicator/research/_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca"
+  },
+  "model_files": {
+    "inj_2/model_config.json": "4450af06af52a318ff8f5b4c2ec963c0f2968063737f9fb42b1943f923ced8fd",
+    "inj_3/model_config.json": "05b9ab503602f16b6897e63a8503d3a5a55413e5ad84ebf3b9fbcbcd7f615e0b"
+  },
+  "fee_bps_per_side": 5,
+  "research": {
+    "checkpoint": "CHECKPOINT-003",
+    "iteration": "ITER-017",
+    "stage": "observe_selection",
+    "source_run": "model_development/models/mean_reversion_with_rolling_volume profile/runs/gui_20261214_170018_672098_60803b57",
+    "source_commit": "e62af59080aabea7e4505b1c15326e66a9fe7120",
+    "grid": "model_development/models/mean_reversion_with_rolling_volume profile/observe_injusdt_checkpoint_003.json",
+    "grid_sha256": "b66f9e26a98568fac84fe1d2d2c896cf95312e4b741f7f06b4f7c612784446a3",
+    "strategy_sha256": "c9be4959fc0ed30dcb3548af0394c43ce42dd31fe5471ab7aa09f6234750fb48",
+    "snapshot_sha256": "e13bb2660b590b766f3e65d2e7a6689b94300715327e184570e0fe370b217660",
+    "receipt_sha256": "220ba97e855bddf8ce81e22123d08a63fb223de45884da14ac060953b97764cf",
+    "master_sha256": "b77f9c379b1b02f1ee354e837b8ee9b61b86c81401b528c1f3c05a4a0a805ff3"
+  },
+  "live_policy": {
+    "entry": "First print of next hour, recheck all selected gates at executable quote, market within 10s",
+    "tp": "Full reduce-only GTC limit at profile POC rounded outward",
+    "stop": "Fixed attempt extreme rounded outward, native closePosition STOP_MARKET CONTRACT_PRICE",
+    "deadline": "Market at first fill + 48h",
+    "quota": "4 fills per 24h from first touch, stop after 2 consecutive net losses in-window",
+    "sizing": "Own journal equity, actual single-asset collateral and shared 5x notional cap",
+    "account": "Named coordinated group, one worker and journal per UID and symbol"
+  },
+  "variants": {
+    "mr_rolling_vp_inj_2_injusdt": {
+      "display_name": "MR-ROLLING-VP_INJ-2-INJUSDT",
+      "contract": "MR-ROLLING-VP_INJ-2-INJUSDT",
+      "allocation_id": "mr_rolling_vp_inj_2_injusdt",
+      "initial_equity": 100,
+      "risk_fraction": 0.01,
+      "leverage": 5,
+      "account_group": "quiet-core",
+      "journal": "mr_rolling_vp_inj_2_injusdt.sqlite",
+      "model_config": "inj_2/model_config.json",
+      "grid_position": 2,
+      "configuration_id": "d183eb4ed7d6f2b169a4fadb6bba1b9a1369e69c3779b94ce90bb88d4a6650be",
+      "closed_trades": 100,
+      "ledger": "checkpoints/00000214.parquet",
+      "ledger_sha256": "49f4eac62d583c1b32f8aca90e6c7b5ef3d045eb0537901664443607b824eb45"
+    },
+    "mr_rolling_vp_inj_3_injusdt": {
+      "display_name": "MR-ROLLING-VP_INJ-3-INJUSDT",
+      "contract": "MR-ROLLING-VP_INJ-3-INJUSDT",
+      "allocation_id": "mr_rolling_vp_inj_3_injusdt",
+      "initial_equity": 100,
+      "risk_fraction": 0.01,
+      "leverage": 5,
+      "account_group": "quiet-tail",
+      "journal": "mr_rolling_vp_inj_3_injusdt.sqlite",
+      "model_config": "inj_3/model_config.json",
+      "grid_position": 3,
+      "configuration_id": "9373e99fa1468f2ec03f045d3ab311716cb377a8090a1e4df79c467412dc05d6",
+      "closed_trades": 124,
+      "ledger": "checkpoints/00000205.parquet",
+      "ledger_sha256": "ed972260efa7f1ff4af5527ca2e6227ac7077b2cfb8896f036948c92155fbac0"
+    }
+  },
+  "futures_capabilities": {
+    "mr_rolling_vp_inj_2_injusdt": "market",
+    "mr_rolling_vp_inj_3_injusdt": "market"
+  },
+  "activation": {
+    "activated": false,
+    "account_uid": "external_required",
+    "peer_coordination": "pending_incumbent_roster_integration",
+    "margin": "isolated_required",
+    "sizing": "one_percent_own_journal_equity",
+    "execution_policy": "approved_quote_recheck_fixed_bracket"
+  }
+}
