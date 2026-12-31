@@ -9,6 +9,7 @@
 !indicator/**/*.py
 !live_trading/
 !live_trading/burst_runtime.py
+!live_trading/rolling_vp_runtime.py
 !live_trading/burst_signals.py
 !live_trading/live_model/
 !live_trading/live_model/__init__.py
@@ -65,6 +66,8 @@
 !live_trading/live_model/mean_reversion_by_volume_profile/solusdc/strategy.py
 !live_trading/live_model/mean_reversion_by_volume_profile/solusdc/contract.json
 !tests/test_eth_volume_profile_live.py
+!tests/test_inj_volume_profile_live.py
+!tests/test_rolling_vp_peers.py
 !tests/test_sol_volume_profile_live.py
 !model_development/models/mean_reversion_by_volume_profile/
 !model_development/models/mean_reversion_by_volume_profile/checkpoints/

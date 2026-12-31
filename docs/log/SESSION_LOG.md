@@ -6,8 +6,8 @@ tidak perlu catatan. BRIEF/iterasi/runbook/bukti menyimpan konteks domain.
 
 ## Rolling VP — serah-terima persiapan live
 
-[Paket lokal](../../live_trading/live_model/mean_reversion_with_rolling_volume_profile/) dan [notifier kandidat](../../live_trading/deploy/rolling-vp.alerts.compose.yaml) memuat INJ terverifikasi. BTC perlu receipt, master dan ledger 123/121 dari run 3161079c sebelum registrasi.
-System perlu koordinasi dua arah. [Worker Rolling VP](../../live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py) mengenali peer existing, tetapi [Quiet](../../live_trading/burst_runtime.py) dan [Burst](../../live_trading/burst_main.py) belum mengenali order dan reservasi Rolling VP. Pastikan satu pemilik per akun/simbol, pin baru bila perlu dan uji kedua arah sebelum aktivasi. Simbol baru masih CROSSED. BTCUSDC perlu masuk collector.
+[INJ](../../live_trading/deploy/README.md#rolling-vp-injusdt) siap untuk review lokal dengan koordinasi Quiet dua arah dan notifier kandidat. Margin keempat pasangan terverifikasi isolated 5×. Tunggu persetujuan rilis, preflight, warm-up dan arming.
+BTC menunggu verifikasi Observe baru `checkpoint_002_btcusdc_selected_4e97cdca2fc3` terhadap CHECKPOINT-002. Setelah cocok, pin bukti baru, integrasikan BTCUSDC ke collector, roster Quiet dan Burst serta notifier.
 
 ## Daily MR ETH006/SOL007 — menunggu readiness dan arming
 

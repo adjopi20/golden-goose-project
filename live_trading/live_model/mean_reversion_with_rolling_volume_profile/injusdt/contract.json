@@ -14,14 +14,15 @@
   "strategy_sha256": "1e855b06a299c244bdec06bd20be75c351a8ce47774d83f78f5f61db88af29df",
   "dependencies": {
     "live_trading/live_model/mean_reversion_with_rolling_volume_profile/policy.py": "5327fd18d1d768d2800021cc9739258097045bcc23f555b860a739d41726bbc2",
-    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/execution.py": "48af0c57acd948d95b40b127bc14711f36f559e69e49f12ab4b2fba9e41942c0",
-    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "f66974ad5a77553ced6b31c7180c6d8c4296d9c4d2c5fcb9af084ad2cb52500c",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/execution.py": "ac98264d361e1e15c2b031072ae4450a76d88c5ed621c82fb8e5e57b93931894",
+    "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "6ff67ce8c0a86ada61530eca2a927354475ae728c1a3dcceb35b54ecc4fca6cc",
     "live_trading/burst_runtime.py": "8e66173a8c6536a3025084744bc374dbede4a3b5aa0ae15f1e63cb67d53875bc",
     "live_trading/burst_main.py": "36b274dc2806b2f50c42a497f067550c1e378d4e36a44ae3e264492dabbbaf46",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
     "indicator/research/atr.py": "324b0848204c67120a3d197a0b1966d9273d6ed99fb2620c760a0f0e86807024",
-    "indicator/research/_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca"
+    "indicator/research/_common.py": "96e92d3794202a8a87c1190d59e1c6b4d8ee4be687ecdad83a541b139aef0cca",
+    "live_trading/rolling_vp_runtime.py": "18a917e867909b94486b10c32285bde4303551d5e58f30495590d815961108e3"
   },
   "model_files": {
     "inj_2/model_config.json": "4450af06af52a318ff8f5b4c2ec963c0f2968063737f9fb42b1943f923ced8fd",
@@ -91,7 +92,7 @@
   "activation": {
     "activated": false,
     "account_uid": "external_required",
-    "peer_coordination": "pending_incumbent_roster_integration",
+    "peer_coordination": "quiet_roster_and_live_heartbeat_required",
     "margin": "isolated_required",
     "sizing": "one_percent_own_journal_equity",
     "execution_policy": "approved_quote_recheck_fixed_bracket"

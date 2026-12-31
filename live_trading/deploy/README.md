@@ -87,6 +87,25 @@ on a version that understands guarded replacement until the session is
 reconciled. A native stop can remain active while the worker is restarted.
 
 
+### Rolling VP INJUSDT
+
+Use [the INJ overlay](rolling-vp-inj.compose.yaml) with the existing
+`hype-burst.compose.yaml`. The opt-in `rolling-vp-inj` profile starts the new
+workers disarmed. Use the same portfolio state and REST budget as the Quiet
+workers. Each existing Quiet secrets directory needs an external
+`rolling-vp.json` with `account_group`, `expected_account_uid` and `rolling_vp_id`.
+Bind `quiet-core` to `mr_rolling_vp_inj_2_injusdt` and `quiet-tail` to
+`mr_rolling_vp_inj_3_injusdt`. Keep Quiet Tail in manage-only mode.
+
+Use [the notifier overlay](rolling-vp.alerts.compose.yaml) after the Daily MR
+overlay with `ROLLING_VP_STATE` pointing to the same directory as
+`HYPE_BURST_STATE`. Check both journal identities and the current P99 profiles
+before activation. Each Quiet worker must publish a fresh matching peer roster.
+The INJ entry guard checks these heartbeats at admission. Existing positions
+retain their reconciliation and exit path during peer outages. Require 24
+complete hourly candles and fresh prints for entry. Verify UID, isolated 5×,
+auto-add off, equity, collateral and ownership again at preflight.
+
 ## Release order and secrets
 
 Use the reviewed GitHub `main` exact published commit as the Biznet build input.

@@ -1,0 +1,115 @@
+# Apply with hype-burst.compose.yaml. The two new workers start disarmed.
+# Keep each group's external rolling-vp.json alongside its existing credentials.
+x-rolling-worker: &rolling-worker
+  image: ${HYPE_BURST_IMAGE:?set the verified Git image tag}
+  profiles: [rolling-vp-inj]
+  entrypoint: [python, -m, live_trading.rolling_vp_runtime]
+  restart: unless-stopped
+  stop_grace_period: 30s
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  group_add: ["${GG_BINANCE_REST_GID:-19901}"]
+  networks: [default, market]
+  logging:
+    driver: local
+    options: {max-size: "20m", max-file: "5"}
+
+x-rest: &rest
+  BINANCE_REST_BUDGET_DB: /rest-budget/binance.sqlite
+  BINANCE_REST_FUTURES_1M: ${GG_BINANCE_REST_FUTURES_1M:-1920}
+
+x-state: &state
+  type: bind
+  source: ${HYPE_BURST_STATE:?set the shared portfolio journal directory}
+  target: /data
+  bind: {create_host_path: false}
+
+x-budget: &budget
+  type: bind
+  source: ${GG_BINANCE_REST_BUDGET_DIR:?set the shared Binance REST directory}
+  target: /rest-budget
+  bind: {create_host_path: false}
+
+x-quiet-entrypoint: &quiet-entrypoint
+  [python, -m, live_trading.rolling_vp_runtime, --account-settings, /run/account-secrets/rolling-vp.json]
+
+services:
+  hype-quiet-stable:
+    entrypoint: *quiet-entrypoint
+  eth-quiet-stable:
+    entrypoint: *quiet-entrypoint
+  uni-quiet-stable:
+    entrypoint: *quiet-entrypoint
+  hype-quiet-tail:
+    entrypoint: [python, -m, live_trading.rolling_vp_runtime, --account-settings, /run/account-secrets/rolling-vp.json, --manage-only]
+
+  rolling-vp-inj-2:
+    <<: *rolling-worker
+    environment:
+      <<: *rest
+      BINANCE_REST_ACCOUNT: quiet-core
+      BINANCE_REST_SERVICE: rolling-vp-inj-2
+    volumes:
+      - *state
+      - *budget
+      - type: bind
+        source: ${QUIET_CORE_SECRETS:?set the existing quiet-core secrets directory}
+        target: /run/account-secrets
+        read_only: true
+        bind: {create_host_path: false}
+    command:
+      - --worker
+      - mr_rolling_vp_inj_2_injusdt
+      - --database
+      - /data/mr_rolling_vp_inj_2_injusdt.sqlite
+      - --account-settings
+      - /run/account-secrets/rolling-vp.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+    healthcheck:
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_rolling_vp_inj_2_injusdt.sqlite, --keys, worker_heartbeat_ms]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  rolling-vp-inj-3:
+    <<: *rolling-worker
+    environment:
+      <<: *rest
+      BINANCE_REST_ACCOUNT: quiet-tail
+      BINANCE_REST_SERVICE: rolling-vp-inj-3
+    volumes:
+      - *state
+      - *budget
+      - type: bind
+        source: ${QUIET_TAIL_SECRETS:?set the existing quiet-tail secrets directory}
+        target: /run/account-secrets
+        read_only: true
+        bind: {create_host_path: false}
+    command:
+      - --worker
+      - mr_rolling_vp_inj_3_injusdt
+      - --database
+      - /data/mr_rolling_vp_inj_3_injusdt.sqlite
+      - --account-settings
+      - /run/account-secrets/rolling-vp.json
+      - --api-key-file
+      - /run/account-secrets/api-key
+      - --hmac-secret-file
+      - /run/account-secrets/hmac-secret
+      - --market-nats-url
+      - nats://nats:4222
+    healthcheck:
+      test: [CMD, python, -m, utils.engine.monitoring.service_health, --database, /data/mr_rolling_vp_inj_3_injusdt.sqlite, --keys, worker_heartbeat_ms]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s

@@ -1,4 +1,5 @@
 """One Rolling VP journal and one consumer per worker."""
+from contextlib import closing
 from decimal import Decimal
 from itertools import groupby
 import json
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from utils.engine.contracts import canonical_json
+from utils.engine.contracts import canonical_json, content_hash
 from utils.engine.execution.burst_futures import BurstFuturesStore
 from utils.engine.execution.coordinated_account import CoordinatedAccount
 from .execution import Executor, execution_config
@@ -27,6 +28,42 @@ def incumbent_journals(directory, group, uid):
             config["portfolio_group"] = group
             journals[model.SYMBOL] = directory / model.DATABASE, config
     return journals
+
+
+def quiet_journals(directory, group, uid, package):
+    """The same manifest drives Quiet and Rolling VP admission on each account."""
+    journals = incumbent_journals(directory, group, uid)
+    account = dict(account_group=group, expected_account_uid=uid)
+    for identifier, variant in package["variants"].items():
+        if variant["account_group"] != group:
+            continue
+        config = execution_config(package, identifier, account, armed=False)
+        if config["symbol"] in journals or variant["journal"] in {p.name for p, _ in journals.values()}:
+            raise ValueError("Rolling VP duplicate account writer")
+        journals[config["symbol"]] = directory / variant["journal"], config
+    return journals
+
+
+def roster_hash(journals):
+    return content_hash({symbol: dict(journal=path.name, allocation=config["allocation_id"],
+                                     contract=config["contract"])
+                         for symbol, (path, config) in journals.items()})
+
+
+def require_quiet_peers(journals, symbol, now_ms):
+    """An armed Rolling VP lane needs live, matching peers on the new roster."""
+    expected = roster_hash(journals)
+    for peer_symbol, (path, config) in journals.items():
+        if peer_symbol == symbol:
+            continue
+        with closing(BurstFuturesStore(path, config, read_only=True)) as peer:
+            heartbeat = peer.meta("worker_heartbeat_ms", "0")
+            age = now_ms - int(heartbeat)
+            if (peer.meta("rolling_peer_roster") != expected or peer.meta("worker_armed") != "1"
+                    or peer.meta("rolling_peer_heartbeat_ms") != heartbeat
+                    or peer.meta("worker_symbol") != peer_symbol
+                    or not -5000 <= age <= 90_000 or peer.meta("worker_error")):
+                raise ValueError("Rolling VP reciprocal peer coordination is pending")
 
 
 class Worker:
@@ -124,16 +161,21 @@ def create_worker(package, identifier, policy, database, venue, account):
     if getattr(venue, "budget", None) and venue.budget.account != group:
         raise ValueError("REST budget must match the account group")
     peers = account["peer_journals"]
-    journals = incumbent_journals(path.parent, group, config["expected_account_uid"])
+    quiet = group in {"quiet-core", "quiet-tail"}
+    if quiet:
+        if peers:
+            raise ValueError("Quiet peers must use the pinned roster")
+        journals = quiet_journals(path.parent, group, config["expected_account_uid"], package)
+        if journals.pop(package["symbol"])[0] != path:
+            raise ValueError("Rolling VP journal mismatch")
+    else:
+        journals = incumbent_journals(path.parent, group, config["expected_account_uid"])
     if package["symbol"] in journals or journals.keys() & peers.keys():
         raise ValueError("Rolling VP incumbent symbol conflict")
     if any(not peer.is_file() for peer, _ in journals.values()):
         raise ValueError("Rolling VP requires existing peer journals")
-    if group in {"quiet-core", "quiet-tail", "burst"}:
-        # The incumbent worker must also recognize this journal. An open
-        # Rolling VP order would otherwise look unmanaged to that worker.
-        if venue.armed and package["activation"]["peer_coordination"] != "verified":
-            raise ValueError("Rolling VP reciprocal peer coordination is pending")
+    if group == "burst" and venue.armed:
+        raise ValueError("Burst reciprocal peer coordination is pending")
     if package["symbol"] in peers or any(
         data["config"]["symbol"] != symbol or data["config"]["portfolio_group"] != group
         or str(data["config"].get("expected_account_uid", config["expected_account_uid"])) != config["expected_account_uid"]
@@ -145,7 +187,7 @@ def create_worker(package, identifier, policy, database, venue, account):
     store = BurstFuturesStore(path, config)
     try:
         store.acquire_writer()
-        executor = Executor(store, venue, config, policy)
+        executor = Executor(store, venue, config, policy, peer_check=require_quiet_peers if quiet else None)
         CoordinatedAccount(executor, journals, group=group)
         with store.transaction():
             for key in ("allocation_id", "configuration_id"):

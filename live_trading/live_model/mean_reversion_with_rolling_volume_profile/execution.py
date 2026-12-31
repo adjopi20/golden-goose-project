@@ -40,11 +40,14 @@ def execution_config(package, identifier, account, *, armed):
 class Executor(BurstFuturesExecutor):
     """Fixed structural bracket with one position and Rolling VP window admission."""
 
-    def __init__(self, store, venue, config, policy):
+    def __init__(self, store, venue, config, policy, *, peer_check=None):
         super().__init__(store, venue, config)
         self.policy = policy
+        self.peer_check = peer_check
 
     def entry_guard(self, now_ms):
+        if self.peer_check is not None:
+            self.peer_check(self.shared_account.journals, self.symbol, now_ms)
         if str(self.v.account_uid()) != self.c["expected_account_uid"]:
             raise ValueError("Rolling VP account UID mismatch")
         if self.s.meta("portfolio_account_uid") is None:
@@ -135,8 +138,10 @@ class Executor(BurstFuturesExecutor):
     def _cycle(self, now_ms, *, new_entries_ok=True):
         session = self.s.active()
         if session and session["state"] == "PENDING":
-            if not self.v.armed or not self.c["accept_new_entries"]:
+            if not self.v.armed:
                 raise ValueError("Rolling VP entry disabled")
+            if not self.c["accept_new_entries"]:
+                return self._skip(session, "entries_paused")
             if now_ms > json.loads(session["intention"])["expires_timestamp_ms"]:
                 return self._skip(session, "entry_expired")
             if not new_entries_ok:

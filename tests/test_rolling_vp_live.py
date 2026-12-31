@@ -5,12 +5,14 @@ import hashlib
 import json
 
 import pytest
+import yaml
 
 from live_trading.live_model import ROOT, load_model, verify_release
 from live_trading.live_model.mean_reversion_with_rolling_volume_profile import execution, worker
 from live_trading.live_model.mean_reversion_with_rolling_volume_profile import policy
 from live_trading.live_model.mean_reversion_with_rolling_volume_profile.btcusdc import strategy as btc
 from live_trading.deploy import rolling_vp_notifier as notify
+from live_trading import rolling_vp_runtime
 from utils.engine.monitoring import alerts, engine_alerts
 from utils.engine.execution.burst_futures import HOLD_MS, BurstFuturesStore
 from utils.model_registry import verify_model
@@ -173,13 +175,12 @@ def test_quiet_core_peers_and_reserved_margin(tmp_path):
                 plan = dict(entry_leverage=5, actual_entry_price="100", actual_entry_quantity="1", notional="100")
                 store.db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?)",
                                  ("hype", "hype", "{}", json.dumps(plan), "OPEN", None))
-    with pytest.raises(ValueError, match="reciprocal peer coordination"):
-        inj.create_live_worker(INJ2, path, venue, account)
-    venue.armed = False
     model = inj.create_live_worker(INJ2, path, venue, account)
     with closing(model.store):
         coordinator = model.executor.shared_account
         coordinator.bind_portfolio_account(NOW)
+        with pytest.raises(ValueError, match="reciprocal peer coordination"):
+            model.executor.entry_guard(NOW)
         with coordinator.admission():
             assert coordinator._reserved_margin("USDT", include_local=False) == Decimal(20)
             assert coordinator._reserved_margin("USDC", include_local=False) == 0
@@ -272,6 +273,46 @@ def test_collector_candidate_preserves_existing_symbols():
     candidate = notify.collector_config()
     assert candidate["symbols"] == base["symbols"] + ["BTCUSDC"]
     assert candidate["symbols"].count("INJUSDT") == 1
+
+
+@pytest.mark.parametrize("number,identifier,group", [(2, INJ2, "quiet-core"), (3, INJ3, "quiet-tail")])
+def test_disarmed_compose_worker(tmp_path, monkeypatch, number, identifier, group):
+    base = yaml.safe_load((notify.DEPLOY / "hype-burst.compose.yaml").read_text())["services"]
+    overlay = yaml.safe_load((notify.DEPLOY / "rolling-vp-inj.compose.yaml").read_text())["services"]
+    service = overlay[f"rolling-vp-inj-{number}"]
+    assert service["environment"]["BINANCE_REST_ACCOUNT"] == group
+    assert "--armed" not in service["command"]
+    assert "env_file" not in service and service["read_only"]
+    assert service["volumes"][0]["target"] == "/data"
+    assert service["volumes"][2]["read_only"]
+    assert "--manage-only" in overlay["hype-quiet-tail"]["entrypoint"]
+    assert all(set(overlay[name]) == {"entrypoint"} for name in overlay.keys() & base.keys())
+    assert set(overlay) - set(base) == {"rolling-vp-inj-2", "rolling-vp-inj-3"}
+    account = dict(expected_account_uid=12345, account_group=group, rolling_vp_id=identifier)
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(account))
+    for path, config in worker.incumbent_journals(tmp_path, group, 12345).values():
+        with closing(BurstFuturesStore(path, config)):
+            pass
+    monkeypatch.setenv("BINANCE_REST_ACCOUNT", group)
+    monkeypatch.setenv("BINANCE_REST_BUDGET_DB", str(tmp_path / "budget.sqlite"))
+
+    def stream(models, venue, market, **kwargs):
+        model = models["INJUSDT"]
+        assert not venue.armed and not model.executor.c["accept_new_entries"]
+        assert model.store.meta("allocation_id") == identifier
+        assert market.model is model
+        for tick in ticks():
+            model.ingest(tick, tick["timestamp_ms"], allow_entry=True)
+        assert model.store.active() is None
+        assert model.policy.profile is not None
+
+    monkeypatch.setattr(rolling_vp_runtime, "run_stream", stream)
+    args = list(service["command"])
+    args[args.index("--database") + 1] = str(tmp_path / (identifier + ".sqlite"))
+    args[args.index("--account-settings") + 1] = str(settings)
+    assert rolling_vp_runtime.main(args) == 0
+
 
 def test_generated_notifier_matches_verified_ledgers():
     config, profiles = notify.prepare([INJ2, INJ3])
