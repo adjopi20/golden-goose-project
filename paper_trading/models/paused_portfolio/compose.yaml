@@ -1,0 +1,58 @@
+name: golden-goose-paper-paused
+
+x-paper: &paper
+  image: ${GG_PAPER_IMAGE:?verified portfolio image required}
+  entrypoint: ["python", "-m", "paper_trading.models.paused_portfolio.strategy"]
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  group_add: ["${GG_BINANCE_REST_GID:-19901}"]
+  networks: [default, market]
+  healthcheck:
+    test: ["CMD", "python", "-m", "utils.engine.monitoring.service_health", "--database", "/data/journal.sqlite", "--keys", "worker_heartbeat_ms"]
+    interval: 30s
+    timeout: 10s
+    start_period: 90s
+    retries: 3
+
+x-env: &env
+  BINANCE_REST_BUDGET_DB: /rest-budget/binance.sqlite
+  BINANCE_REST_FUTURES_1M: ${GG_BINANCE_REST_FUTURES_1M:-1920}
+  BINANCE_REST_ACCOUNT: paper-paused
+
+x-budget: &budget
+  type: bind
+  source: ${GG_BINANCE_REST_BUDGET_DIR:?shared REST coordinator required}
+  target: /rest-budget
+  bind: {create_host_path: false}
+
+services:
+  inj-paper:
+    <<: *paper
+    environment:
+      <<: *env
+      BINANCE_REST_SERVICE: inj-paper
+    command: ["--account", "inj", "--directory", "/data", "--market-nats-url", "nats://nats:4222"]
+    volumes:
+      - *budget
+      - inj_paper:/data
+  quiet-tail-paper:
+    <<: *paper
+    environment:
+      <<: *env
+      BINANCE_REST_SERVICE: quiet-tail-paper
+    command: ["--account", "quiet-tail", "--directory", "/data", "--market-nats-url", "nats://nats:4222"]
+    volumes:
+      - *budget
+      - quiet_tail_paper:/data
+
+volumes:
+  inj_paper:
+  quiet_tail_paper:
+
+networks:
+  market:
+    external: true
+    name: golden-goose-live-market_broker

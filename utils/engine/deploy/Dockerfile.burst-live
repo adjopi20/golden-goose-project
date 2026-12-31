@@ -8,14 +8,16 @@ RUN pip install --no-cache-dir -r /app/requirements.txt cryptography==50.0.2 nat
 COPY --chown=burst:burst utils/ /app/utils/
 COPY --chown=burst:burst indicator/ /app/indicator/
 COPY --chown=burst:burst live_trading/ /app/live_trading/
+COPY --chown=burst:burst paper_trading/models/paused_portfolio/ /app/paper_trading/models/paused_portfolio/
 FROM runtime AS conformance
 RUN pip install --no-cache-dir pytest==9.0.3
 COPY model_development/models/trend_following_preny_profile_15m/legacy/ /app/model_development/models/trend_following_preny_profile_15m/legacy/
 COPY tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py tests/test_btc_mvrv_signal_monitor.py tests/test_binance_private_shadow.py tests/test_ops_alerts.py /app/tests/
 COPY tests/test_burst_zec_live.py tests/test_burst_zec_worker.py tests/test_burst_zec_live_mode.py tests/test_burst_main.py /app/tests/
+COPY tests/test_paused_portfolio_paper.py tests/test_unified_lifecycle.py /app/tests/
 COPY tests/test_bnb_volume_profile_live.py tests/test_ltc_volume_profile_live.py tests/test_eth_volume_profile_live.py tests/test_sol_volume_profile_live.py tests/test_coordinated_account.py /app/tests/
 COPY model_development/models/mean_reversion_by_volume_profile/checkpoints/checkpoint_007_solusdc.json /app/model_development/models/mean_reversion_by_volume_profile/checkpoints/
-RUN --network=none python -m pytest -q -p no:cacheprovider tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py tests/test_btc_mvrv_signal_monitor.py tests/test_binance_private_shadow.py tests/test_ops_alerts.py tests/test_bnb_volume_profile_live.py tests/test_ltc_volume_profile_live.py tests/test_eth_volume_profile_live.py tests/test_sol_volume_profile_live.py tests/test_coordinated_account.py tests/test_burst_zec_live.py tests/test_burst_zec_worker.py tests/test_burst_zec_live_mode.py tests/test_burst_main.py && touch /conformance-passed
+RUN --network=none python -m pytest -q -p no:cacheprovider tests/test_futures_execution.py tests/test_burst_live_execution.py tests/test_quiet_live_execution.py tests/test_futures_preflight.py tests/test_btc_mvrv_signal_monitor.py tests/test_binance_private_shadow.py tests/test_ops_alerts.py tests/test_bnb_volume_profile_live.py tests/test_ltc_volume_profile_live.py tests/test_eth_volume_profile_live.py tests/test_sol_volume_profile_live.py tests/test_coordinated_account.py tests/test_burst_zec_live.py tests/test_burst_zec_worker.py tests/test_burst_zec_live_mode.py tests/test_burst_main.py tests/test_paused_portfolio_paper.py tests/test_unified_lifecycle.py && touch /conformance-passed
 
 FROM runtime
 ARG CODE_VERSION

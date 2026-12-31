@@ -16,12 +16,12 @@
   "fee_bps_per_side": 4.0,
   "max_configured_leverage": 5,
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
-    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
+    "path": "utils/engine/releases/shared_engine_20261231_v20.json",
+    "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
   },
   "strategy_sha256": "db09781a47a4010755fd1019706057f0a6912ebd00e03f578f4e5983a95b64bd",
   "dependencies": {
-    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "live_trading/burst_runtime.py": "8e66173a8c6536a3025084744bc374dbede4a3b5aa0ae15f1e63cb67d53875bc",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075"
   },

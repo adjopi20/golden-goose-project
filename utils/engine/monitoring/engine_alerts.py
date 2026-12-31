@@ -125,9 +125,25 @@ def performance_alerts(target, profile):
             meta.get(k) != v for k, v in target["expected_metadata"].items()
         ):
             raise ValueError("performance_journal_contract_mismatch")
-        horizon = len(profile["p99"]["drawdown"])
-        records = db.execute("""SELECT payload FROM audit WHERE kind='trade_closed'
-                                ORDER BY id DESC LIMIT ?""", (horizon,)).fetchall()
+        # A policy change keeps the original journal for position recovery. Count
+        # only trades admitted by the new rule, even if an older position closes later.
+        initiative = profile.get("initiative_only")
+        if initiative and db.execute("""SELECT 1 FROM audit WHERE kind='confirmation_filters'
+                AND json_extract(payload,'$.require_initiative')=1 LIMIT 1""").fetchone():
+            profile = initiative
+            horizon = len(profile["p99"]["drawdown"])
+            records = db.execute("""SELECT closed.payload FROM audit AS closed
+                WHERE closed.kind='trade_closed' AND EXISTS (
+                    SELECT 1 FROM audit AS confirmation
+                    WHERE confirmation.kind='confirmation_filters'
+                    AND json_extract(confirmation.payload,'$.require_initiative')=1
+                    AND json_extract(confirmation.payload,'$.passed')=1
+                    AND json_extract(confirmation.payload,'$.setup_id')=json_extract(closed.payload,'$.setup_id'))
+                ORDER BY closed.id DESC LIMIT ?""", (horizon,)).fetchall()
+        else:
+            horizon = len(profile["p99"]["drawdown"])
+            records = db.execute("""SELECT payload FROM audit WHERE kind='trade_closed'
+                                    ORDER BY id DESC LIMIT ?""", (horizon,)).fetchall()
     count = len(records)
     if count < profile["minimum_closed_trades"]:
         return []

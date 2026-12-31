@@ -128,6 +128,29 @@ def test_variant_config_tamper_is_rejected(tmp_path):
         verify_model(asset / "strategy.py")
 
 
+@pytest.mark.parametrize("model_type,mechanisms,accepted", [
+    (Stable, ["initiative_candidate"], True),
+    (Stable, ["initiative_candidate", "exhaustion_candidate"], False),
+    (Stable, ["absorption_candidate"], False),
+    (TailDependent, ["exhaustion_candidate"], True),
+    (UniStable, ["exhaustion_candidate"], True),
+    (EthStable, ["exhaustion_candidate"], True),
+])
+def test_initiative_gate_is_stable_hype_only(runtime, model_type, mechanisms, accepted):
+    model, _, _ = runtime(model_type)
+    frame = pd.DataFrame([dict(timestamp_ms=NOW-i*MINUTE, open=100, close=101)
+                          for i in range(12, 0, -1)])
+    signal = dict(sample_id="gate", direction="long", stop=98, entry_reference=101,
+                  entry_eligible_timestamp_ms=NOW, confirmation_mechanisms=mechanisms)
+    with model.store.transaction():
+        model._confirmation(signal, frame, NOW, allow_entry=True)
+        model._confirmation(signal, frame, NOW, allow_entry=True)
+    assert len(model.get("quiet_confirmation_history")) == 1
+    assert bool(model.store.active()) is accepted
+    if accepted and model_type is Stable:
+        assert json.loads(model.store.active()["intention"])["entry_risk_fraction"] == .015
+
+
 def test_hourly_breakout_and_closed_flow_evidence(runtime):
     model, venue, _ = runtime(TailDependent)
     closing = 100 * HOUR

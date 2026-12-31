@@ -103,3 +103,11 @@
 
 !live_trading/burst_main.py
 !tests/test_burst_main.py
+!utils/engine/releases/shared_engine_20261231_v20.json
+!paper_trading/
+!paper_trading/models/
+!paper_trading/models/paused_portfolio/
+!paper_trading/models/paused_portfolio/strategy.py
+!paper_trading/models/paused_portfolio/contract.json
+!tests/test_paused_portfolio_paper.py
+!tests/test_unified_lifecycle.py
