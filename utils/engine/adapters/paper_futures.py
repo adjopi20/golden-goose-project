@@ -21,12 +21,16 @@ class PaperFutures(FuturesOrders):
     execution_mode = 'paper'
 
     def __init__(self, database, *, symbol, specification, initial_equity,
-                 maker_fee_bps, taker_fee_bps, leverage, max_notional, enabled=True):
+                 maker_fee_bps, taker_fee_bps, leverage, max_notional, enabled=True,
+                 margin_asset='USDC', isolated=False):
         if type(enabled) is not bool:
             raise ValueError('enabled must be boolean')
         self.symbol, self.armed, self.offset = symbol, enabled, 0
-        if specification.get('symbol') != symbol or specification.get('marginAsset') != 'USDC':
-            raise ValueError('Paper contract must identify the selected USDC instrument')
+        if (margin_asset not in ('USDT', 'USDC') or type(isolated) is not bool
+                or specification.get('symbol') != symbol or specification.get('marginAsset') != margin_asset):
+            raise ValueError('Paper contract must identify the selected instrument and collateral')
+        self.asset = margin_asset
+        self.isolated = isolated
         self.rules = quantity_rules(specification)
         equity = positive(initial_equity)
         maker, taker = number(maker_fee_bps), number(taker_fee_bps)
@@ -40,6 +44,8 @@ class PaperFutures(FuturesOrders):
         cfg = dict(symbol=symbol,specification=specification,initial_equity=str(equity),
                    maker_fee_bps=str(maker),taker_fee_bps=str(taker),leverage=leverage,max_notional=str(positive(max_notional)),
                    fill_model='next_bbo_l1_ioc_trade_through_v1')
+        if isolated:
+            cfg['isolated'] = True
         try:
             StateStore.acquire_writer(self)
             tables={r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -90,6 +96,8 @@ class PaperFutures(FuturesOrders):
             r.update(clientAlgoId=cid,algoId=self._id(),orderType='STOP_MARKET',algoStatus='NEW',
                      workingType='CONTRACT_PRICE',closePosition=True,priceProtect=False,
                      triggerPrice=p['triggerPrice'],actualOrderId='')
+            if 'quantity' in p:
+                r.update(closePosition=False, reduceOnly=True, quantity=p['quantity'])
         else:
             r.update(clientOrderId=cid,orderId=self._id(),type=p['type'],origQty=p['quantity'],
                      executedQty='0',avgPrice='0',status='NEW',reduceOnly=p.get('reduceOnly')=='true',
@@ -119,7 +127,7 @@ class PaperFutures(FuturesOrders):
                  status='FILLED' if before+qty==D(r['origQty']) else 'PARTIALLY_FILLED',updateTime=self.state['clock'])
         self.state['fills'].append(dict(symbol=self.symbol,id=len(self.state['fills'])+1,orderId=r['orderId'],
             side=r['side'],qty=str(qty),price=str(price),realizedPnl=str(pnl),commission=str(fee),
-            commissionAsset='USDC',maker=maker,time=self.state['clock']))
+            commissionAsset=self.asset,maker=maker,time=self.state['clock']))
         return qty
 
     def on_event(self, raw):
@@ -173,6 +181,8 @@ class PaperFutures(FuturesOrders):
                             hit=price<=D(r['triggerPrice']) if r['side']=='SELL' else price>=D(r['triggerPrice'])
                             if hit:
                                 size=abs(D(self.state['position']))
+                                if not r['closePosition']:
+                                    size=min(size, D(r['quantity']))
                                 if not size:r['algoStatus']='EXPIRED';continue
                                 child=self._order('CLOSE',dict(symbol=self.symbol,side=r['side'],type='MARKET',
                                     quantity=str(size),newClientOrderId='paper-stop-'+str(r['algoId']),reduceOnly='true'))
@@ -183,9 +193,13 @@ class PaperFutures(FuturesOrders):
                             if hit:quantity-=self._fill(r,quantity,D(r['price']),maker=True)
             elif kind=='funding':
                 rate=number(p['funding_rate'],signed=True);mark=positive(p['mark_price'])
-                amount=-D(self.state['position'])*mark*rate
+                # Published funding can arrive after an exit. Use the exposure
+                # at settlement, never the position at publication time.
+                exposure = sum((D(f['qty']) * (1 if f['side']=='BUY' else -1)
+                                for f in self.state['fills'] if f['time'] <= event['event_timestamp_ms']), D(0))
+                amount=-exposure*mark*rate
                 self.state['wallet']=str(D(self.state['wallet'])+amount)
-                self.state['funding'].append(dict(symbol=self.symbol,asset='USDC',incomeType='FUNDING_FEE',
+                self.state['funding'].append(dict(symbol=self.symbol,asset=self.asset,incomeType='FUNDING_FEE',
                     income=str(amount),tranId=eid,time=event['event_timestamp_ms']))
             else:raise ValueError('Unsupported paper execution event; use quote/trade/funding')
             self.db.execute('INSERT INTO paper_events VALUES(?,?)',(eid,encoded));self._commit()
@@ -216,9 +230,15 @@ class PaperFutures(FuturesOrders):
             if path=='/fapi/v1/accountConfig':return dict(canTrade=True,dualSidePosition=False,multiAssetsMargin=False)
             if path=='/fapi/v3/account':
                 margin=abs(D(self.state['position']))*D(self.state['entry'])/self.state['config']['leverage']
-                return dict(assets=[dict(asset='USDC',walletBalance=self.state['wallet'],availableBalance=str(max(D(0),D(self.state['wallet'])-margin)))])
+                return dict(assets=[dict(asset=self.asset,walletBalance=self.state['wallet'],availableBalance=str(max(D(0),D(self.state['wallet'])-margin)))])
             if path=='/fapi/v3/positionRisk':return [] if not D(self.state['position']) else [dict(symbol=self.symbol,positionSide='BOTH',positionAmt=self.state['position'])]
-            if path=='/fapi/v1/symbolConfig':return [dict(symbol=self.symbol,leverage=self.state['config']['leverage'],marginType='CROSSED',maxNotionalValue=self.state['config']['max_notional'])]
+            if path=='/fapi/v1/symbolConfig':
+                settings = dict(symbol=self.symbol,leverage=self.state['config']['leverage'],
+                                marginType='ISOLATED' if self.isolated else 'CROSSED',
+                                maxNotionalValue=self.state['config']['max_notional'])
+                if self.isolated:
+                    settings['isAutoAddMargin'] = False
+                return [settings]
             if path=='/fapi/v1/openOrders':return deepcopy([r for r in orders.values() if r.get('status') in ('NEW','PARTIALLY_FILLED')])
             if path=='/fapi/v1/openAlgoOrders':return deepcopy([r for r in orders.values() if r.get('algoStatus') in ('NEW','TRIGGERING','TRIGGERED')])
             if path=='/fapi/v1/userTrades':return deepcopy([r for r in self.state['fills'] if str(r['orderId'])==str(params['orderId'])])

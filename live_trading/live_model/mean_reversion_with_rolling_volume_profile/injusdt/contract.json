@@ -8,15 +8,15 @@
   "quantity_unit": "INJ",
   "status": "prepared_offline_not_activated",
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261221_v19.json",
-    "sha256": "07d017f58753bee94376ea55843bf9b24f703643353ca02ebf3a0422df48e1cd"
+    "path": "utils/engine/releases/shared_engine_20261231_v20.json",
+    "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
   },
   "strategy_sha256": "1e855b06a299c244bdec06bd20be75c351a8ce47774d83f78f5f61db88af29df",
   "dependencies": {
     "live_trading/live_model/mean_reversion_with_rolling_volume_profile/policy.py": "5327fd18d1d768d2800021cc9739258097045bcc23f555b860a739d41726bbc2",
     "live_trading/live_model/mean_reversion_with_rolling_volume_profile/execution.py": "48af0c57acd948d95b40b127bc14711f36f559e69e49f12ab4b2fba9e41942c0",
     "live_trading/live_model/mean_reversion_with_rolling_volume_profile/worker.py": "f66974ad5a77553ced6b31c7180c6d8c4296d9c4d2c5fcb9af084ad2cb52500c",
-    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "live_trading/burst_runtime.py": "8e66173a8c6536a3025084744bc374dbede4a3b5aa0ae15f1e63cb67d53875bc",
     "live_trading/burst_main.py": "36b274dc2806b2f50c42a497f067550c1e378d4e36a44ae3e264492dabbbaf46",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",

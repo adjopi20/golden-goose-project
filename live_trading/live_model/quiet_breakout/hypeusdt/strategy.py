@@ -92,6 +92,7 @@ class QuietBreakout(NativeBurst):
     PACKAGE_SOURCE = __file__
     VARIANT_FILE = None
     POSITION_ADDITION = False
+    REQUIRE_INITIATIVE = False
     SYMBOL = "HYPEUSDT"
     MARGIN_ASSET = "USDT"
     FLOW = (3, 12)
@@ -123,6 +124,8 @@ class QuietBreakout(NativeBurst):
         variant = json.loads((source.parent / config_file).read_text(
             encoding="utf-8"))
         policy = cls.model_config()
+        if variant.get("require_initiative", False) is not cls.REQUIRE_INITIATIVE:
+            raise ValueError("quiet_entry_requirement_mismatch")
         if (
             (package["symbol"], package["pnl_unit"], package["risk_fraction"], package["notional_equity_cap"])
             != (cls.SYMBOL, cls.MARGIN_ASSET, float(BASE_RISK), NOTIONAL_CAP)
@@ -210,13 +213,17 @@ class QuietBreakout(NativeBurst):
             history + [dict(efficiency=efficiency, distance=distance)])[-HISTORY_SIZE:])
         self.put("quiet_last_confirmation_ms", eligible)
         mechanisms = signal["confirmation_mechanisms"]
-        risk_fraction = float(BASE_RISK * (Decimal(1) if self.SYMBOL == "ETHUSDC" else risk_multiplier(mechanisms)))
-        passed = (p5 is None or efficiency >= p5) and (p85 is None or distance <= p85)
+        multiplier = risk_multiplier(mechanisms)
+        risk_fraction = float(BASE_RISK * (Decimal(1) if self.SYMBOL == "ETHUSDC" else multiplier))
+        filters_passed = (p5 is None or efficiency >= p5) and (p85 is None or distance <= p85)
+        initiative_passed = not self.REQUIRE_INITIATIVE or multiplier == INITIATIVE_MULTIPLIER
+        passed = filters_passed and initiative_passed
         identity = signal["sample_id"]
         self.store.audit("confirmation_filters", dict(
             setup_id=identity, eligible_ms=eligible, history_count=len(history),
             efficiency=efficiency, path_p5=p5, distance=distance, risk_p85=p85,
-            passed=passed, risk_fraction=risk_fraction, confirmation_mechanisms=mechanisms,
+            passed=passed, filters_passed=filters_passed, require_initiative=self.REQUIRE_INITIATIVE,
+            initiative_passed=initiative_passed, risk_fraction=risk_fraction, confirmation_mechanisms=mechanisms,
         ))
         if passed and allow_entry and eligible <= received_ms < eligible + MINUTE:
             self.executor.offer(dict(
@@ -263,6 +270,7 @@ class QuietBreakout(NativeBurst):
 
 class Stable(QuietBreakout):
     VARIANT = "stable"
+    REQUIRE_INITIATIVE = True
     CONTRACT = "QUIET-HYPE-STABLE-P5-INIT15-LIVE-001"
     ALLOCATION_ID = "quiet_breakout_stable"
     DATABASE = "quiet_breakout_stable.sqlite"

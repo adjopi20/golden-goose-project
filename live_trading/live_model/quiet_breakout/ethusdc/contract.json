@@ -15,17 +15,17 @@
   "source_run": "model_development/models/quiet_breakout/runs/ethusdc_combined_v01_p85_after/run.json",
   "source_run_sha256": "1b869cc3ee8918f5a8f3a110bf84df9fab7ceef27f69c43a6390fea7a38c9d9d",
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261217_v18.json",
-    "sha256": "a3883601c0b71ff1640c675a0822a3d070cdbecdb6a5e5a9931929f34e8aaf17"
+    "path": "utils/engine/releases/shared_engine_20261231_v20.json",
+    "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
   },
   "strategy_sha256": "d2eda25407de44b5b87c03a436d659d0d5ddbeba9ec9a77b6273931ee60a5b92",
   "dependencies": {
     "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
-    "live_trading/burst_runtime.py": "5a733da7edfb093eae714f2efe9046e0a8276487125e063c1c3586e2ada1427b",
+    "live_trading/burst_runtime.py": "8e66173a8c6536a3025084744bc374dbede4a3b5aa0ae15f1e63cb67d53875bc",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
     "utils/engine/execution/burst_futures.py": "80e07b976fb42269995f548c08e8be837327adc9bfa40b534bd1a09260057bf4",
     "utils/engine/adapters/burst_market.py": "e97a454f621dd75b9ecb58428cf33ccc7e7690770ede2a1efbb9b3c95327672c",
-    "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "9e855a61b050656c864ff924eb7c2e4747e6ef8f6a13b3652613dbf8e82013b4",
+    "live_trading/live_model/quiet_breakout/hypeusdt/strategy.py": "ca488fa8728f1d331a26d19a1d8b310b80985b513dd35d7cccca171ac4fccf3f",
     "live_trading/live_model/quiet_breakout/position_addition.py": "cfdbb766cb7128cb966a504e55d539884d3dd4dcb75602a00ec72a2b98f5488a"
   },
   "model_files": {

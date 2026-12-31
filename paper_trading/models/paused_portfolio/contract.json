@@ -1,0 +1,40 @@
+{
+  "schema": "operational_model_package_v1",
+  "model": "paused_portfolio",
+  "status": "paper",
+  "engine_release": {
+    "path": "utils/engine/releases/shared_engine_20261231_v20.json",
+    "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
+  },
+  "strategy_sha256": "ace0c002166dd4fd4cd5945861e3585e0546ed2d1a9c5cb5ab7020499da1fc46",
+  "dependencies": {
+    "live_trading/live_model/burst_breakout/injusdt/contract.json": "bbc80d92ef6518edc6bb1d2ad06ac1e9116954f8415a9e03f9e843c34b0476d9",
+    "live_trading/live_model/quiet_breakout/hypeusdt/contract.json": "8bcbeb8636a020feef940051208e062cb290413e64e0ded9208a5af46fbce4b2"
+  },
+  "accounts": {
+    "inj": {
+      "model": "burst_injusdt_24h_f_p15_initiative",
+      "symbol": "INJUSDT",
+      "source_contract": "BURST-INJUSDT-24H-B-5M10M-RME48-P15-LIVE-002",
+      "contract": "BURST-INJUSDT-24H-B-5M10M-RME48-P15-PAPER-002",
+      "settings": {
+        "maker_fee_bps": 2,
+        "taker_fee_bps": 5,
+        "leverage": 5,
+        "max_notional": "5000000"
+      }
+    },
+    "quiet-tail": {
+      "model": "quiet_breakout_tail_dependent_position_addition",
+      "symbol": "HYPEUSDT",
+      "source_contract": "QUIET-HYPE-TAIL-P5-INIT15-ADD-LIVE-002",
+      "contract": "QUIET-HYPE-TAIL-P5-INIT15-ADD-PAPER-002",
+      "settings": {
+        "maker_fee_bps": 2,
+        "taker_fee_bps": 5,
+        "leverage": 5,
+        "max_notional": "7500000"
+      }
+    }
+  }
+}

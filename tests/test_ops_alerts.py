@@ -369,6 +369,23 @@ def closed_return(store, pnl, equity=100):
     store.audit("trade_closed", dict(net_pnl=str(pnl), plan=dict(equity_before_entry=str(equity))))
 
 
+def test_initiative_profile_excludes_prechange_positions(ledger):
+    store = ledger[0]
+    target, profile = performance_target(ledger, drawdown=.08)
+    profile["initiative_only"] = dict(profile)
+    closed_return(store, -10)
+    closed_return(store, -10)
+    assert engine_alerts.performance_alerts(target, profile)
+    for setup in ("one", "two"):
+        store.audit("confirmation_filters", dict(setup_id=setup, require_initiative=True, passed=True))
+        store.audit("trade_closed", dict(setup_id=setup, net_pnl="-5", plan=dict(equity_before_entry="100")))
+        if setup == "one":
+            closed_return(store, -10)
+            assert engine_alerts.performance_alerts(target, profile) == []
+    alert, = engine_alerts.performance_alerts(target, profile)
+    assert "9.75%" in alert["detail"]
+
+
 def test_current_drawdown_recovers_even_though_historical_max_stays_high(ledger):
     s = ledger[0]
     target, profile = performance_target(ledger, drawdown=.08)
