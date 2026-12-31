@@ -3,6 +3,9 @@
   "allocation_id": "quiet_breakout_stable",
   "journal": "quiet_breakout_stable.sqlite",
   "require_initiative": true,
+  "journal_policy_overrides": {
+    "initiative_risk_multiplier": 1.5
+  },
   "source_run": "model_development/models/quiet_breakout/runs/hypeusdt_combined_v01_stable_after/run.json",
   "source_run_sha256": "ffd385388344b1e20f5174c3eb1cca08deebaab6c5f8838fdeb7460c0d79b004",
   "model_config": {
@@ -13,7 +16,7 @@
     "one_entry_per_utc_day": true,
     "require_volume_p75": true,
     "entry_filter": "path_p5",
-    "initiative_risk_multiplier": 1.5
+    "initiative_risk_multiplier": 1.0
   },
   "tags": [
     "stabil"

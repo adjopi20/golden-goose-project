@@ -77,6 +77,9 @@ def test_combined_source_runs_and_journals(tmp_path):
         expected = {k: v for k, v in run["requested_model_config"].items() if k not in ("start_date", "end_date")}
         if model is TailDependent:
             expected["pyramid_add"] = False  # Approved live no-new-ADD policy.
+        if model is Stable:
+            assert source["journal_policy_overrides"] == {"initiative_risk_multiplier": expected["initiative_risk_multiplier"]}
+            expected["initiative_risk_multiplier"] = 1.0
         assert source["model_config"] == expected
     path = tmp_path / Stable.DATABASE
     BurstFuturesStore(path, Stable.execution_config(100, False)).close()
@@ -111,7 +114,7 @@ def test_quiet_live_variant_tags_and_uni_research_receipt():
         expected = {key: value for key, value in run["requested_model_config"].items() if key not in ("start_date", "end_date")}
         if model in (TailDependent, UniStable):
             expected["pyramid_add"] = False
-        if model is EthStable:
+        if model in (EthStable, Stable):
             expected["initiative_risk_multiplier"] = 1.0
         assert model.model_config() == expected
 
@@ -148,7 +151,16 @@ def test_initiative_gate_is_stable_hype_only(runtime, model_type, mechanisms, ac
     assert len(model.get("quiet_confirmation_history")) == 1
     assert bool(model.store.active()) is accepted
     if accepted and model_type is Stable:
-        assert json.loads(model.store.active()["intention"])["entry_risk_fraction"] == .015
+        assert json.loads(model.store.active()["intention"])["entry_risk_fraction"] == .01
+
+
+def test_stable_legacy_pending_entry_cannot_bypass_initiative(runtime):
+    model, venue, clock = runtime(Stable)
+    model.executor.offer(intent(Stable, clock[0], confirmation_mechanisms=["exhaustion_candidate"]), clock[0])
+    model.executor.cycle(clock[0])
+    assert model.store.active() is None
+    assert not venue.posts
+    assert model.store.db.execute("SELECT reason FROM sessions").fetchone()[0] == "initiative_required"
 
 
 def test_hourly_breakout_and_closed_flow_evidence(runtime):
@@ -237,7 +249,7 @@ def test_sizing_and_exit_lifecycle(runtime, model_type, direction, at_one_r, pos
     executor.offer(intent(model, clock[0], direction=direction, initial_stop=1000 - 10 * sign), clock[0])
     executor.cycle(clock[0])
     plan = json.loads(store.active()["plan"])
-    assert Decimal(plan["risk_budget"]) == Decimal("1.5")
+    assert Decimal(plan["risk_budget"]) == Decimal("1" if model_type is Stable else "1.5")
     assert Decimal(plan["notional_cap"]) == Decimal("500")
     assert [role for role, _ in venue.posts] == posts
     if model_type is Stable:

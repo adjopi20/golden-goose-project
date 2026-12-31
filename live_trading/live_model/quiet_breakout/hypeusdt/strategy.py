@@ -29,10 +29,12 @@ PATH_QUANTILE = .05
 RISK_QUANTILE = .85
 
 
+def has_initiative(mechanisms):
+    return "initiative_candidate" in mechanisms and "exhaustion_candidate" not in mechanisms
+
+
 def risk_multiplier(mechanisms):
-    if "initiative_candidate" in mechanisms and "exhaustion_candidate" not in mechanisms:
-        return INITIATIVE_MULTIPLIER
-    return Decimal(1)
+    return INITIATIVE_MULTIPLIER if has_initiative(mechanisms) else Decimal(1)
 
 
 def exceeds_stop_cap(intention, price):
@@ -44,7 +46,9 @@ class QuietFuturesExecutor(BurstFuturesExecutor):
     """Bind Quiet's entry sizing, distance cap and RM-E to the shared lifecycle."""
 
     def entry_risk_fraction(self, intention):
-        return BASE_RISK * (Decimal(1) if self.c["symbol"] == "ETHUSDC" else risk_multiplier(intention["confirmation_mechanisms"]))
+        if self.c["allocation_id"] == Stable.ALLOCATION_ID or self.c["symbol"] == "ETHUSDC":
+            return BASE_RISK
+        return BASE_RISK * risk_multiplier(intention["confirmation_mechanisms"])
 
     def quote(self, now_ms):
         quote = super().quote(now_ms)
@@ -58,6 +62,11 @@ class QuietFuturesExecutor(BurstFuturesExecutor):
         return quote
 
     def _cycle(self, now_ms, *, new_entries_ok=True):
+        session = self.s.active()
+        if self.c["allocation_id"] == Stable.ALLOCATION_ID and session and session["state"] == "PENDING":
+            intention = json.loads(session["intention"])
+            if not has_initiative(intention["confirmation_mechanisms"]):
+                return self._skip(session, "initiative_required")
         super()._cycle(now_ms, new_entries_ok=new_entries_ok)
         session = self.s.active()
         if session is None or session["state"] != "OPEN":
@@ -106,7 +115,7 @@ class QuietBreakout(NativeBurst):
             risk_management=cls.RISK_MANAGEMENT, risk_exit_hours=cls.HOLD_HOURS,
             one_entry_per_utc_day=True, require_volume_p75=True,
             entry_filter="risk_p85" if cls.RISK_P85 else "path_p5",
-            initiative_risk_multiplier=1.0 if cls.SYMBOL == "ETHUSDC" else float(INITIATIVE_MULTIPLIER),
+            initiative_risk_multiplier=1.0 if cls.REQUIRE_INITIATIVE or cls.SYMBOL == "ETHUSDC" else float(INITIATIVE_MULTIPLIER),
         )
         if cls.RISK_P85:
             config["additional_path_filter"] = "path_p5"
@@ -134,10 +143,14 @@ class QuietBreakout(NativeBurst):
             or HOLD_MS != cls.HOLD_HOURS * HOUR
         ):
             raise ValueError("quiet_contract_identity_mismatch")
+        # The same journal is shared with the old worker and checked by its peers.
+        # Keep its original identity for recovery, with the effective entry rule
+        # separately pinned in the variant and enforced at admission and sizing.
+        journal_policy = dict(policy, **variant.get("journal_policy_overrides", {}))
         return dict(
             symbol=cls.SYMBOL, contract=cls.CONTRACT, allocation_id=cls.ALLOCATION_ID,
             initial_equity=str(positive(allocation)), execution_mode="live", margin_asset=cls.MARGIN_ASSET,
-            execution_enabled=armed, accept_new_entries=armed, model_config=policy,
+            execution_enabled=armed, accept_new_entries=armed, model_config=journal_policy,
             # The shared RM-D adapter owns the 10% +1R limit. Quiet supplies
             # its RM-E stop policy through QuietFuturesExecutor._trail_stop.
             risk_management="rm-d" if cls.RISK_MANAGEMENT == "rm-e" else cls.RISK_MANAGEMENT,
@@ -213,10 +226,10 @@ class QuietBreakout(NativeBurst):
             history + [dict(efficiency=efficiency, distance=distance)])[-HISTORY_SIZE:])
         self.put("quiet_last_confirmation_ms", eligible)
         mechanisms = signal["confirmation_mechanisms"]
-        multiplier = risk_multiplier(mechanisms)
-        risk_fraction = float(BASE_RISK * (Decimal(1) if self.SYMBOL == "ETHUSDC" else multiplier))
+        initiative_passed = not self.REQUIRE_INITIATIVE or has_initiative(mechanisms)
+        multiplier = Decimal(1) if self.REQUIRE_INITIATIVE or self.SYMBOL == "ETHUSDC" else risk_multiplier(mechanisms)
+        risk_fraction = float(BASE_RISK * multiplier)
         filters_passed = (p5 is None or efficiency >= p5) and (p85 is None or distance <= p85)
-        initiative_passed = not self.REQUIRE_INITIATIVE or multiplier == INITIATIVE_MULTIPLIER
         passed = filters_passed and initiative_passed
         identity = signal["sample_id"]
         self.store.audit("confirmation_filters", dict(
