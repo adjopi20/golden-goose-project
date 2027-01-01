@@ -1,7 +1,7 @@
 """Independent Binance/Lighter public collectors; never evaluates or places orders."""
 import argparse
 import asyncio
-from collections import defaultdict
+from collections import defaultdict, deque
 import json
 from pathlib import Path
 import signal
@@ -36,9 +36,11 @@ def next_item(iterator):
         return True,None
 
 
+LIVE_GAP_LIMIT = 5000
+
+
 def repair_binance_gap(api, symbol, previous, incoming, *, live):
-    # A long repair holds the combined WebSocket and prevents fresh prints for every symbol.
-    if live and incoming["agg_trade_id"] - previous["agg_trade_id"] - 1 > 5000:
+    if live and incoming["agg_trade_id"] - previous["agg_trade_id"] - 1 > LIVE_GAP_LIMIT:
         raise UnrecoverableGap(f"{symbol}: live repair exceeds 5000 aggregate trades")
     return iter(api.repair(symbol, previous, incoming))
 
@@ -51,6 +53,91 @@ def repair_batch(iterator):
         except StopIteration:
             break
     return rows
+
+
+def fetch_live_gap(api, symbol, previous, incoming):
+    rows = []
+    try:
+        rows.extend(repair_binance_gap(api, symbol, previous, incoming, live=True))
+    except (RestDeferred, requests.RequestException, OSError, ValueError, UnrecoverableGap) as exc:
+        # Preserve completed pages if the next request runs out of budget.
+        return rows, exc
+    return rows, None
+
+
+class LiveRepairs:
+    """Keep the shared REST session single-threaded and all collector writes on the feed loop."""
+
+    def __init__(self, api, collector, buffers, flush):
+        self.api, self.collector = api, collector
+        self.buffers, self.flush = buffers, flush
+        self.pending = {}
+        self.retry_at = {}
+        self.job = None
+
+    def previous(self, symbol):
+        if self.buffers[symbol]:
+            return self.buffers[symbol][-1]
+        return (self.collector.market.state(symbol) or {}).get('cursor')
+
+    async def reset(self, symbol, reason):
+        await self.flush()
+        self.collector.gap(symbol, int(time.time()*1000), reason)
+        self.retry_at.pop(symbol, None)
+
+    async def accept(self, item):
+        if item is not None:
+            symbol = item['symbol']
+            queue = self.pending.get(symbol)
+            if queue is not None:
+                if len(queue) >= LIVE_GAP_LIMIT:
+                    await self.reset(symbol, 'live_repair_queue_overflow')
+                    del self.pending[symbol]
+                    self.buffers[symbol].append(item)
+                else:
+                    queue.append(item)
+            else:
+                prev = self.previous(symbol)
+                if prev and item['agg_trade_id'] > prev['agg_trade_id'] + 1:
+                    self.pending[symbol] = deque([item])
+                else:
+                    self.buffers[symbol].append(item)
+
+        # Idle WebSocket ticks also drive completion and delayed retries.
+        if self.job:
+            symbol, queue, task = self.job
+            if not task.done():
+                return
+            self.job = None
+            rows, exc = task.result()
+            if self.pending.get(symbol) is queue:
+                self.buffers[symbol].extend(rows)
+                if isinstance(exc, UnrecoverableGap):
+                    await self.reset(symbol, str(exc))
+                elif exc is not None:
+                    delay = exc.delay if isinstance(exc, RestDeferred) else 5
+                    self.retry_at[symbol] = time.monotonic() + max(0.1, delay)
+                    print(json.dumps(dict(state='REPAIR_DEFERRED', symbol=symbol,
+                        reason=getattr(exc, 'reason', type(exc).__name__), retry_seconds=delay)), flush=True)
+
+        for symbol, queue in list(self.pending.items()):
+            if time.monotonic() < self.retry_at.get(symbol, 0):
+                continue
+            self.retry_at.pop(symbol, None)
+            prev = self.previous(symbol)
+            while queue and (not prev or queue[0]['agg_trade_id'] <= prev['agg_trade_id'] + 1):
+                prev = queue.popleft()
+                self.buffers[symbol].append(prev)
+            if not queue:
+                del self.pending[symbol]
+                continue
+            task = asyncio.create_task(asyncio.to_thread(fetch_live_gap, self.api, symbol, prev, queue[0]))
+            self.job = symbol, queue, task
+            break
+
+    async def close(self):
+        if self.job:
+            await asyncio.gather(self.job[2], return_exceptions=True)
 
 
 async def run(cfg, database, action):
@@ -129,6 +216,9 @@ async def run(cfg, database, action):
                     store.set_meta('last_loop_ms',int(time.time()*1000))
                 last_flush = time.monotonic()
 
+            repairs = None
+            if cfg['venue']=='binance' and cfg['environment']=='shared-market':
+                repairs = LiveRepairs(api, collector, buffers, flush)
             delay = 1
             while not stopping:
                 try:
@@ -141,13 +231,15 @@ async def run(cfg, database, action):
                         ended, item = await asyncio.to_thread(next_item,iterator)
                         if ended:
                             raise OSError('Public feed ended')
-                        if cfg['venue']=='binance' and item is not None:
+                        if repairs is not None:
+                            await repairs.accept(item)
+                        elif cfg['venue']=='binance' and item is not None:
                             symbol = item['symbol']
                             prev = buffers[symbol][-1] if buffers[symbol] else (collector.market.state(symbol) or {}).get('cursor')
                             try:
                                 if prev:
                                     repaired_iterator = repair_binance_gap(
-                                        api, symbol, prev, item, live=cfg["environment"] == "shared-market",
+                                        api, symbol, prev, item, live=False,
                                     )
                                     while True:
                                         repaired=await asyncio.to_thread(repair_batch,repaired_iterator)
@@ -181,6 +273,8 @@ async def run(cfg, database, action):
                     print(json.dumps(dict(state='FEED_DISCONNECTED',venue=cfg['venue'],error=type(exc).__name__,retry_seconds=delay)),flush=True)
                     await asyncio.sleep(delay)
                     delay = min(delay*2,30)
+            if repairs is not None:
+                await repairs.close()
             await flush()
         finally:
             await nc.close()

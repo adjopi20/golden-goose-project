@@ -10,8 +10,8 @@
   "capital_required": false,
   "strategy_sha256": "ab3423112cefe3ba10f90a2d1b6bc1239b3c174ec7e786a46d99dc4a1af99068",
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261231_v20.json",
-    "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
+    "path": "utils/engine/releases/shared_engine_20261231_v21.json",
+    "sha256": "8aacfe82b0480703aa032158bd8bb1350442ef00a31ab55da41041c11a38a203"
   },
   "dependencies": {
     "utils/model_registry.py": "bb0ce739c0d9268890f9b81575006c2a1c4a571100a0e89847535e518bdca750",

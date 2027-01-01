@@ -151,6 +151,7 @@
 !live_trading/burst_main.py
 !tests/test_burst_main.py
 !utils/engine/releases/shared_engine_20261231_v20.json
+!utils/engine/releases/shared_engine_20261231_v21.json
 !paper_trading/
 !paper_trading/models/
 !paper_trading/models/paused_portfolio/

@@ -13,13 +13,13 @@
   "quantity_unit": "INJ",
   "pnl_unit": "USDT",
   "engine_release": {
-    "path": "utils/engine/releases/shared_engine_20261231_v20.json",
-    "sha256": "8815d873afaa718657a0f2a2f8c06275d10739845c65fe823e9ba901ff3be973"
+    "path": "utils/engine/releases/shared_engine_20261231_v21.json",
+    "sha256": "8aacfe82b0480703aa032158bd8bb1350442ef00a31ab55da41041c11a38a203"
   },
   "strategy_sha256": "c50db8f10161a576325836909ad8c61a442db231f298c54dd64c15b37bc00c6d",
   "dependencies": {
     "live_trading/live_model/burst_breakout/policy.py": "77d705b0dc436903a41bb5b1165981937bd99846867fd6e6892afaef5043cb86",
-    "live_trading/burst_runtime.py": "8e66173a8c6536a3025084744bc374dbede4a3b5aa0ae15f1e63cb67d53875bc",
+    "live_trading/burst_runtime.py": "a43ad15e3a3d82dd663214558905d1bd43755055c894bcc731da85a319d2af16",
     "live_trading/burst_signals.py": "7d12e64233179266c6f2061b897bb265151ea9612cf526d6456400a070ce41bb",
     "indicator/volume_profile.py": "84536122366bd0f70b9770474bc930e17a31d56046b4aef5218742708a309075",
     "utils/engine/execution/burst_futures.py": "80e07b976fb42269995f548c08e8be837327adc9bfa40b534bd1a09260057bf4",

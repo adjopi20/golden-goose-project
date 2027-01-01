@@ -39,7 +39,7 @@ def test_checkpoint_pins_exact_selected_baseline_and_no_operational_capital():
     assert research["trailing"]=="initial_stop_until_2r_double_r"
     assert research["partial_exit"]=="tp10_at_1r" and research["risk_exit_hours"]==24
     assert contract["initial_equity"] is None and contract["activation"]["allowed"] is False
-    assert contract["engine_release"]["path"].endswith("shared_engine_20261231_v20.json")
+    assert contract["engine_release"]["path"].endswith("shared_engine_20261231_v21.json")
     assert hashlib.sha256((ROOT/contract["checkpoint"]["path"]).read_bytes()).hexdigest()==contract["checkpoint"]["sha256"]
     index=json.loads((ROOT/'model_development/models/burst_breakout/checkpoints/index.json').read_text())
     assert index["legacy_checkpoint_ids"]==["breakout_kontol_cp001_a","breakout_kontol_cp001_b"]

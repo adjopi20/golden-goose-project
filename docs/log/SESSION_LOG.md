@@ -6,8 +6,8 @@ tidak perlu catatan. BRIEF/iterasi/runbook/bukti menyimpan konteks domain.
 
 ## Rolling VP — serah-terima persiapan live
 
-[INJ](../../live_trading/deploy/README.md#rolling-vp-injusdt) dan [BTC](../../live_trading/deploy/README.md#rolling-vp-btcusdc) siap review lokal. Observe BTC `4e97cdca2fc3` cocok dengan CHECKPOINT-002. Koordinasi Quiet, Burst, ZEC dan notifier kandidat sudah disiapkan. Margin keempat pasangan terverifikasi isolated 5×.
-Tunggu persetujuan rilis. Periksa roster dan setting eksternal tiga akun, collector BTC, preflight, warm-up dan notifier sebelum meminta arming terpisah.
+[INJ](../../live_trading/deploy/README.md#rolling-vp-injusdt) dan [BTC](../../live_trading/deploy/README.md#rolling-vp-btcusdc) lolos preflight `14f4147`. Observe BTC `4e97cdca2fc3` cocok dengan CHECKPOINT-002. Biznet `/home/adjopi20/reports/deploy/rolling-vp-14f4147` mencatat rollback collector ke 8 simbol setelah gap BTCUSDC menahan feed bersama. Empat worker belum dimulai.
+Tunggu persetujuan rilis engine v21 dengan perbaikan gap per simbol. Verifikasi sembilan feed, pemakaian REST, preflight dan notifier sebelum warm-up. Arming perlu persetujuan terpisah.
 
 ## Daily MR ETH006/SOL007 — menunggu readiness dan arming
 

@@ -285,3 +285,79 @@ def test_live_collector_records_large_gap_instead_of_blocking_combined_stream():
     assert list(repair_binance_gap(api, "UNIUSDC", previous, {"agg_trade_id": 12}, live=True)) == []
     assert list(repair_binance_gap(api, "HYPEUSDT", previous, incoming, live=False)) == []
     assert api.calls == ["UNIUSDC", "HYPEUSDT"]
+
+
+def test_shared_feed_defers_only_gapped_symbol_and_resumes_on_idle(tmp_path):
+    from collections import defaultdict
+    from utils.engine.adapters.binance_public import BinancePublic
+    from utils.engine.adapters.binance_rest_budget import RestDeferred
+    from utils.engine.collectors.market_data.run import LiveRepairs
+
+    def trade(i, symbol='BTCUSDC'):
+        return dict(tick(i, 1700000000000 + i), symbol=symbol)
+
+    async def scenario():
+        store = DataStore(tmp_path/'collector.sqlite', 'binance', environment='shared-market')
+        collector = Collector(store, {s:s for s in ('BTCUSDC', 'ETHUSDC')})
+        buffers = defaultdict(list)
+        published = defaultdict(list)
+
+        async def flush():
+            for symbol, rows in buffers.items():
+                collector.consume(symbol, rows, 1700000010000)
+                rows.clear()
+            for row in store.pending():
+                event = json.loads(row['payload'])
+                if event['event_type'] == 'trade':
+                    published[event['instrument_id']].extend(
+                        trade['agg_trade_id'] for trade in event['payload']['trades'])
+                store.published(row['sequence'])
+
+        starts = []
+
+        class Rest:
+            repair = BinancePublic.repair
+
+            def get(self, path, *, symbol, fromId, limit):
+                assert path == '/fapi/v1/aggTrades' and symbol == 'BTCUSDC' and limit == 1000
+                starts.append(fromId)
+                if len(starts) == 2:
+                    raise RestDeferred('weight_budget', 60)
+                if len(starts) == 3:
+                    raise RestDeferred('coordinator_unavailable', 60)
+                return [dict(a=fromId, T=1700000000000 + fromId, p='100', q='0.3', m=False)]
+
+        repairs = LiveRepairs(Rest(), collector, buffers, flush)
+        try:
+            await repairs.accept(trade(1))
+            await repairs.accept(trade(4))
+            await repairs.accept(trade(5))
+            for i in (1, 2):
+                await repairs.job[2]
+                await repairs.accept(trade(i, 'ETHUSDC'))
+                await flush()
+                assert published['ETHUSDC'] == list(range(1, i+1))
+                assert published['BTCUSDC'] == [1, 2]
+                await repairs.accept(None)
+                assert repairs.job is None
+                repairs.retry_at['BTCUSDC'] = 0
+                await repairs.accept(None)
+            await repairs.job[2]
+            await repairs.accept(None)
+            await flush()
+            assert starts == [2, 3, 3, 3]
+            assert published['BTCUSDC'] == [1, 2, 3, 4, 5]
+            assert collector.market.state('BTCUSDC')['cursor']['agg_trade_id'] == 5
+
+            await repairs.accept(trade(5007))
+            await repairs.job[2]
+            await repairs.accept(None)
+            await flush()
+            assert published['BTCUSDC'][-1] == 5007
+            assert collector.market.state('ETHUSDC')['cursor']['agg_trade_id'] == 2
+            assert starts == [2, 3, 3, 3]
+        finally:
+            await repairs.close()
+            store.close()
+
+    asyncio.run(scenario())

@@ -279,5 +279,5 @@ def test_paper_current_release_preserves_strategy_bytes(name):
     from utils.model_registry import verify_model
     source = ROOT / 'paper_trading/models' / name / 'strategy.py'
     contract = verify_model(source)
-    assert contract['engine_release']['path'].endswith('shared_engine_20261231_v20.json')
+    assert contract['engine_release']['path'].endswith('shared_engine_20261231_v21.json')
     assert contract['strategy_sha256'] == digest(source)
