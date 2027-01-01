@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from utils.engine.operations.deployment_receipt import assess, selected_container, write_receipt
+from utils.engine.operations.deployment_receipt import assess, selected_container, service_configuration_id, write_receipt
 from utils.engine.operations.install_host_boundary import install, reviewed_rule
 
 
@@ -116,6 +116,53 @@ def test_local_image_without_repo_digest_and_mixed_fleet_pass():
     assert result["outcome"] == "PASS"
     assert result["image"]["repo_digest"] is None
     assert result["checks"]["preserve:hype-quiet-stable:image"] == "PASS"
+
+
+@pytest.mark.parametrize("service,project", [
+    ("binance-collector", "golden-goose-live-market"),
+    ("ops-alerts", "golden-goose-engine-alerts"),
+])
+def test_service_replacement_pins_both_configurations_and_mounts(service, project):
+    plan, evidence = fixture()
+    plan["compose"]["project"] = evidence["compose"]["project"] = project
+    target, candidate = plan["targets"][0], evidence["candidates"][0]
+    old = evidence["baseline"][0]
+    config = service_configuration_id(service)
+    target.update(kind="service", service=service, model_id=None, armed=False, configuration_id=config,
+                  baseline_mounts_sha256=HASH, mounts_sha256=CONFIG)
+    candidate.update(service=service, model_id=None, armed=False, configuration_id=config,
+                     pinned_configuration_id=config, mounts_sha256=CONFIG, configuration_verified=True)
+    old.update(service=service)
+    assert assess(plan, evidence)["outcome"] == "PASS"
+    old["mounts_sha256"] = CONFIG
+    assert assess(plan, evidence)["outcome"] == "FAIL"
+    old["mounts_sha256"] = HASH
+    target["configuration_id"] = candidate["configuration_id"] = candidate["pinned_configuration_id"] = CONFIG
+    assert assess(plan, evidence)["outcome"] == "FAIL"
+
+
+def test_new_disarmed_worker_requires_fresh_journal_and_pinned_variant():
+    plan, evidence = fixture()
+    plan["compose"]["project"] = evidence["compose"]["project"] = "golden-goose-hype-burst"
+    model = "mr_rolling_vp_btc_1_btcusdc"
+    path = Path(__file__).resolve().parents[1] / "live_trading/live_model/mean_reversion_with_rolling_volume_profile"
+    variant = json.loads((path / "btcusdc/contract.json").read_bytes())["variants"][model]
+    cfg = variant["configuration_id"]
+    target, candidate = plan["targets"][0], evidence["candidates"][0]
+    target.update(kind="new_worker", service="rolling-vp-btc-1", model_id=model, armed=False, configuration_id=cfg)
+    candidate.update(service=target["service"], model_id=model, armed=False, configuration_id=cfg,
+                     pinned_configuration_id=cfg, journal=variant["journal"], journal_absent=True,
+                     account_group=variant["account_group"], symbol="BTCUSDC", allocation_id=model)
+    evidence["baseline"].pop(0)
+    plan["rollback_action"] = evidence["rollback"]["action"] = "stop_disarmed"
+    assert assess(plan, evidence)["outcome"] == "PASS"
+    for field, invalid in (("journal_absent", False), ("account_group", "burst"), ("armed", True)):
+        value = candidate[field]
+        candidate[field] = invalid
+        assert assess(plan, evidence)["outcome"] == "FAIL"
+        candidate[field] = value
+    evidence["baseline"].append(dict(service=target["service"]))
+    assert assess(plan, evidence)["outcome"] == "FAIL"
 
 
 @pytest.mark.parametrize("mutation", [

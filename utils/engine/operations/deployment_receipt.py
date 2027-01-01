@@ -16,6 +16,11 @@ COMMIT = re.compile(r"^[0-9a-f]{40}$")
 IMAGE_ID = re.compile(r"^sha256:[0-9a-f]{64}$")
 TEST_COMMAND = re.compile(r"^(?:python -m pytest|pytest)(?: [A-Za-z0-9_./:-]+)+$")
 LOG_REF = re.compile(r"^[A-Za-z0-9_./-]{1,200}$")
+SERVICE_CONFIGS = {
+    "binance-collector": ("golden-goose-live-market", ("utils/engine/deploy/market_feed/burst-binance.json",)),
+    "ops-alerts": ("golden-goose-engine-alerts", ("live_trading/deploy/rolling-vp-alerts.live.json",
+                                                  "live_trading/deploy/rolling-vp-performance.json")),
+}
 
 
 def safe(value):
@@ -69,6 +74,13 @@ def selected_container(raw: dict | list) -> dict:
             "ports_sha256": digest(ports), "armed": "--armed" in command,
             "manage_only": "--manage-only" in command,
             "running": (item.get("State") or {}).get("Running") is True}
+
+
+def service_configuration_id(service):
+    """Hash the ordered public configuration inputs from the published tree."""
+    _, paths = SERVICE_CONFIGS[service]
+    hashes = [hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths]
+    return hashlib.sha256("\n".join(hashes).encode()).hexdigest()
 
 
 def assess(plan: dict, evidence: dict) -> dict:
@@ -128,16 +140,43 @@ def assess(plan: dict, evidence: dict) -> dict:
     candidates = {x.get("service"): x for x in evidence.get("candidates", [])}
     running = {x.get("service"): x for x in evidence.get("runtime", [])}
     baseline = {x.get("service"): x for x in evidence.get("baseline", [])}
-    planned_names = {x.get("service") for x in targets + plan.get("preserve", [])}
+    additions = [x for x in targets if x.get("kind") == "new_worker"]
+    planned_names = {x.get("service") for x in targets + plan.get("preserve", []) if x not in additions}
     check("fleet_scope", planned_names or None, set(baseline) if baseline else None)
     for target in targets:
         name = target["service"]
         candidate = candidates.get(name, {})
         prefix = f"target:{name}:"
+        kind = target.get("kind", "model")
+        check(prefix + "kind", True, kind in ("model", "new_worker", "service"))
         model_path = registry.get(target.get("model_id"))
         contract = json.loads((ROOT / model_path / "contract.json").read_text(encoding="utf-8")) if model_path else {}
-        check(prefix + "registered_model", True, bool(contract))
-        check(prefix + "model_id", target.get("model_id"), candidate.get("model_id"))
+        if kind == "service":
+            check(prefix + "known_service", True, name in SERVICE_CONFIGS)
+            check(prefix + "service_only", True, not target.get("model_id") and not candidate.get("model_id"))
+            check(prefix + "disarmed", False, target.get("armed"))
+            check(prefix + "configuration_verified", True, candidate.get("configuration_verified"))
+            if name in SERVICE_CONFIGS:
+                check(prefix + "project", SERVICE_CONFIGS[name][0], plan.get("compose", {}).get("project"))
+                check(prefix + "published_config", service_configuration_id(name), target.get("configuration_id"))
+        else:
+            check(prefix + "registered_model", True, bool(contract))
+            check(prefix + "model_id", target.get("model_id"), candidate.get("model_id"))
+            check(prefix + "verify_model", True, candidate.get("verify_model"))
+        if kind == "new_worker":
+            variant = contract.get("variants", {}).get(target.get("model_id"), {})
+            check(prefix + "fresh_service", True, name not in baseline and name not in planned_names)
+            check(prefix + "rolling_vp", "mean_reversion_with_rolling_volume_profile", contract.get("model"))
+            check(prefix + "project", "golden-goose-hype-burst", plan.get("compose", {}).get("project"))
+            check(prefix + "disarmed", False, target.get("armed"))
+            check(prefix + "not_manage_only", False, target.get("manage_only"))
+            check(prefix + "fresh_journal", True, candidate.get("journal_absent"))
+            check(prefix + "journal", variant.get("journal"), candidate.get("journal"))
+            check(prefix + "allocation", variant.get("allocation_id"), candidate.get("allocation_id"))
+            check(prefix + "variant_config", variant.get("configuration_id"), target.get("configuration_id"))
+            check(prefix + "account_group", variant.get("account_group"), candidate.get("account_group"))
+            allocation = variant.get("allocation_id", "")
+            check(prefix + "service_name", allocation.removeprefix("mr_").rsplit("_", 1)[0].replace("_", "-"), name)
         check(prefix + "reason", True, isinstance(target.get("reason"), str)
               and bool(safe(target["reason"])))
         for field in ("symbol", "allocation_id"):
@@ -146,16 +185,18 @@ def assess(plan: dict, evidence: dict) -> dict:
         check(prefix + "image", image.get("inspect_image_id"), candidate.get("image_id"))
         check(prefix + "configuration_id", target.get("configuration_id"), candidate.get("configuration_id"))
         check(prefix + "pinned_configuration_id", target.get("configuration_id"), candidate.get("pinned_configuration_id"))
-        check(prefix + "verify_model", True, candidate.get("verify_model"))
-        check(prefix + "baseline_image", target.get("baseline_image_id"),
-              baseline.get(name, {}).get("image_id"))
-        check(prefix + "baseline_config", target.get("baseline_configuration_id"),
-              baseline.get(name, {}).get("configuration_id"))
+        if kind != "new_worker":
+            check(prefix + "baseline_image", target.get("baseline_image_id"),
+                  baseline.get(name, {}).get("image_id"))
+            check(prefix + "baseline_config", target.get("baseline_configuration_id"),
+                  baseline.get(name, {}).get("configuration_id"))
         check(prefix + "armed", target.get("armed"), candidate.get("armed"))
         check(prefix + "manage_only", target.get("manage_only"), candidate.get("manage_only"))
         for field in ("command_sha256", "mounts_sha256", "ports_sha256"):
             check(prefix + field, target.get(field), candidate.get(field))
-            check(prefix + "baseline_" + field, target.get(field), baseline.get(name, {}).get(field))
+            if kind != "new_worker":
+                check(prefix + "baseline_" + field, target.get("baseline_" + field, target.get(field)),
+                      baseline.get(name, {}).get(field))
         policy = candidate.get("policy", {})
         if contract.get("symbol") == "ETHUSDC":
             check(prefix + "eth_base_risk", "0.01", policy.get("base_risk"))
@@ -166,6 +207,9 @@ def assess(plan: dict, evidence: dict) -> dict:
             check(prefix + "new_add_disabled", False, policy.get("add_enabled"))
             check(prefix + "old_add_recovery", True, policy.get("old_add_recovery"))
         if plan.get("stage") == "post":
+            if kind in ("new_worker", "service"):
+                for field in ("command_sha256", "mounts_sha256", "ports_sha256", "armed", "manage_only"):
+                    check(prefix + "runtime_" + field, target.get(field), running.get(name, {}).get(field))
             check(prefix + "runtime_image", image.get("inspect_image_id"), running.get(name, {}).get("image_id"))
             check(prefix + "runtime_config", target.get("configuration_id"), running.get(name, {}).get("configuration_id"))
             check(prefix + "runtime_running", True, running.get(name, {}).get("running"))
@@ -186,9 +230,13 @@ def assess(plan: dict, evidence: dict) -> dict:
               and safe(group.get("key")) for group in writer_groups)
           and len({group["key"] for group in writer_groups}) == len(writer_groups)
           if writer_groups else None)
-    check("rollback_image", plan.get("rollback_image_id"),
-          evidence.get("rollback", {}).get("target_image_id"))
-    check("rollback_state_compatible", True, evidence.get("rollback", {}).get("state_compatible"))
+    if additions:
+        check("rollback_disarmed_only", "stop_disarmed", plan.get("rollback_action"))
+        check("rollback_action", plan.get("rollback_action"), evidence.get("rollback", {}).get("action"))
+    else:
+        check("rollback_image", plan.get("rollback_image_id"),
+              evidence.get("rollback", {}).get("target_image_id"))
+        check("rollback_state_compatible", True, evidence.get("rollback", {}).get("state_compatible"))
     if plan.get("stage") == "post":
         runtime_checks = evidence.get("runtime_checks")
         checks["runtime_verified"] = ("UNVERIFIED" if not runtime_checks else "FAIL" if any(
@@ -220,6 +268,7 @@ def assess(plan: dict, evidence: dict) -> dict:
                     "files": [{"path": safe(x.get("path")), "sha256": safe(x.get("sha256"))}
                               for x in expected_files]},
         "targets": [{"service": safe(x.get("service")), "reason": safe(x.get("reason")),
+                     "kind": safe(x.get("kind", "model")),
                      "configuration_id": safe(x.get("configuration_id")),
                      "baseline_image_id": safe(x.get("baseline_image_id")),
                      "baseline_configuration_id": safe(x.get("baseline_configuration_id"))}
@@ -228,6 +277,7 @@ def assess(plan: dict, evidence: dict) -> dict:
                       "configuration_id": safe(x.get("configuration_id"))}
                      for x in plan.get("preserve", [])],
         "rollback": {"target_image_id": safe(evidence.get("rollback", {}).get("target_image_id")),
+                     "action": safe(evidence.get("rollback", {}).get("action")),
                      "state_compatible": evidence.get("rollback", {}).get("state_compatible")},
         "runtime_checks": [{"name": safe(x.get("name")), "result": safe(x.get("result")),
                             "log_ref": safe_log_ref(x.get("log_ref"))}

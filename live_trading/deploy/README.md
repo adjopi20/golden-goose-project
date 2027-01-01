@@ -201,6 +201,24 @@ corresponding pinned contract; ETH and legacy ADD requirements come from that
 contract, not an extra policy registry. It does not call Docker or Binance.
 Collect the allowlisted inputs before invoking it, and retain the test logs.
 
+Use one target per attempt. For the Rolling VP rollout, set `kind` on the target
+as follows.
+
+- For `binance-collector` or `ops-alerts`, use `service` with the actual
+  baseline image and configuration. Use `service_configuration_id(service)`
+  for the new configuration ID. Verify the mounted files against the archive
+  and set `configuration_verified` on the candidate. Omit `model_id`.
+- For a first disarmed Rolling VP start, use `new_worker` with the registered
+  model ID. Preserve the whole existing roster. Verify the service and journal
+  are absent before starting. Record the candidate's `journal_absent`, `journal`,
+  `account_group` and pinned variant identity. Use `rollback_action` and
+  `rollback.action` set to `stop_disarmed`. Keep the journal on rollback.
+  Post checks must include the actual runtime hashes and flags.
+- For an existing service with an approved command or mount change, record the
+  original hash in `baseline_command_sha256` or `baseline_mounts_sha256`
+  alongside the expected candidate hash. Keep the original image and state
+  compatibility checks.
+
 Before a build, record the full SHA returned by `git ls-remote origin
 refs/heads/main` and require it to equal the approved commit. Fetch that
 commit, verify its Git tree (`git rev-parse COMMIT^{tree}`), then make an archive
